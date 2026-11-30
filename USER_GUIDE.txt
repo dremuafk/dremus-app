@@ -1,0 +1,344 @@
+================================================================================
+  DREMU'S APP — WEBSITE USER GUIDE
+  How to add apps, change pictures, update About, and publish to GitHub
+================================================================================
+
+Live website:  https://dremuafk.github.io/dremus-app/
+GitHub repo:   https://github.com/dremuafk/dremus-app
+Project folder on this PC:
+  C:\Users\HP\Desktop\flutter_projects\myappswebsite
+
+Contact email used by the site: murtessaafework@gmail.com
+
+
+--------------------------------------------------------------------------------
+0) QUICK TOOLS YOU NEED
+--------------------------------------------------------------------------------
+
+1. Open Cursor (or VS Code) in the project folder above.
+2. Open a terminal in that folder.
+3. Node.js must be installed (you already use it for this site).
+4. GitHub login must work in the terminal:
+
+     gh auth status
+
+   If it says you are not logged in:
+
+     gh auth login
+
+5. After every change you want public, you will:
+     - edit files
+     - commit
+     - push
+   GitHub Actions then rebuilds the live site automatically (usually 1–2 minutes).
+
+
+--------------------------------------------------------------------------------
+1) FOLDER MAP (WHERE THINGS LIVE)
+--------------------------------------------------------------------------------
+
+  app\                  Website pages and UI code
+    page.tsx            Home page
+    apps\page.tsx       Apps catalog page
+    about\page.tsx      About me page (your story + photos)
+    contact\page.tsx    Contact form
+    components\home\Banner.tsx
+                        Home hero slider (the 4 sliding pictures)
+
+  lib\apps.ts           LIST OF ALL APPS (add/edit/remove apps here)
+  lib\paths.ts          Helper so pictures work on GitHub Pages
+
+  public\               Files that are served as-is (pictures, installers)
+    apps\
+      landplot-mapper\  LandPlot Mapper icons, screenshots, promos
+      smart-cv\         Smart CV icons and screenshots
+    about\              Put your personal About photos here
+    downloads\          Windows .exe installers
+
+  USER_GUIDE.txt        This file
+  .github\workflows\deploy.yml
+                        Auto-deploys to GitHub Pages when you push to main
+
+
+--------------------------------------------------------------------------------
+2) ADD A NEW APP
+--------------------------------------------------------------------------------
+
+A) Prepare pictures
+   Create a new folder, example:
+
+     public\apps\my-new-app\
+
+   Put files in it, for example:
+     icon-transparent.png     App icon (PNG, ideally transparent background)
+     screenshot-1.jpg         Phone or desktop screenshots
+     screenshot-2.jpg
+     promo.jpg                Optional wide banner
+
+   Tip: Use JPG/PNG. Prefer PNG for icons with transparent backgrounds.
+
+B) Open lib\apps.ts
+   Copy one existing app block (LandPlot Mapper or Smart CV) and paste a new
+   object inside the apps array. Change these fields:
+
+     id:                 "my-new-app"          (unique, lowercase, no spaces)
+     name:               "My New App"
+     tagline:            Short one-line pitch
+     description:        Longer text
+     version:            "1.0.0" or "Play Store"
+     category:           e.g. "Productivity"
+     platforms:          ["windows", "android"]  or only ["android"]
+     windowsDownloadUrl: asset("/downloads/MyNewApp-Setup.exe")
+                         (only if you have a Windows installer)
+     playStoreUrl:       "https://play.google.com/store/apps/details?id=...."
+                         (only if published on Google Play)
+     accent:             "#3d7ea6"             (any blue-ish hex color)
+     icon:               asset("/apps/my-new-app/icon-transparent.png")
+     screenshots: [
+       asset("/apps/my-new-app/screenshot-1.jpg"),
+       asset("/apps/my-new-app/screenshot-2.jpg"),
+     ]
+     features: [ "Feature one", "Feature two", ... ]
+
+C) Windows installer (optional)
+   Copy your .exe into:
+
+     public\downloads\MyNewApp-Setup.exe
+
+   Make sure windowsDownloadUrl matches that exact filename.
+
+D) Optional: add the new app to the HOME HERO slider
+   Open app\components\home\Banner.tsx
+   Find the "slides" list (4 items today).
+   Add or replace a slide like:
+
+     {
+       image: asset("/apps/my-new-app/screenshot-1.jpg"),
+       icon: asset("/apps/my-new-app/icon-transparent.png"),
+       gradient: "linear-gradient(145deg, #0b1220 0%, #1a2d45 50%, #3d7ea6 120%)",
+       position: "center",
+     },
+
+   "image" = big background photo
+   "icon"  = floating app icon on top of the color/photo slide
+   "position" = "center" | "top" | "bottom" (where the photo focuses)
+
+E) Save files, then publish (see section 6).
+
+
+--------------------------------------------------------------------------------
+3) CHANGE / ADD / REMOVE APP PICTURES
+--------------------------------------------------------------------------------
+
+A) CHANGE an existing picture
+   1. Replace the file with the SAME name in the same folder.
+      Example: overwrite
+        public\apps\landplot-mapper\screenshot-home.jpg
+      with your new photo (keep the filename).
+   2. Commit and push (section 6).
+   No code edit needed if the filename stays the same.
+
+B) ADD a new picture to an app
+   1. Copy the new file into that app's folder, e.g.
+        public\apps\landplot-mapper\screenshot-new.jpg
+   2. Open lib\apps.ts
+   3. Add a line inside that app's screenshots array:
+        asset("/apps/landplot-mapper/screenshot-new.jpg"),
+   4. Commit and push.
+
+C) REMOVE a picture
+   1. Open lib\apps.ts and delete the asset("...") line from screenshots
+      (or remove the whole icon/cover line if removing those).
+   2. Optionally delete the unused file from public\apps\...
+   3. Commit and push.
+
+D) HOME PAGE SLIDER PICTURES (the 4 sliding slides)
+   File: app\components\home\Banner.tsx
+
+   Today the slides alternate:
+     1 LandPlot photo + LandPlot icon
+     2 Smart CV photo + Smart CV icon
+     3 LandPlot photo + LandPlot icon
+     4 Smart CV photo + Smart CV icon
+
+   To change a slide photo:
+     - Put your new image in public\apps\...
+     - Change that slide's "image:" path to the new file.
+
+   To add a 5th slide later:
+     - Copy one slide object and paste it after the others inside the slides array.
+     - Point image/icon to your new files.
+
+   The color gradient behind each photo stays — photos sit ABOVE the colors
+   with a dark blue wash so the big "DREMU'S APP" title stays readable.
+
+
+--------------------------------------------------------------------------------
+4) TRANSPARENT APP ICONS
+--------------------------------------------------------------------------------
+
+Best practice for icons on the home slider and app cards:
+
+  - Use a PNG with a transparent background.
+  - Recommended size: 512 x 512 pixels.
+  - Save as:
+      public\apps\<app-folder>\icon-transparent.png
+
+LandPlot Mapper already uses a transparent icon.
+Smart CV uses the store icon with rounded corners on the site.
+
+If you export a new icon from Canva / Figma / Photoshop:
+  1. Export PNG with transparency (no white or black box behind it).
+  2. Replace icon-transparent.png
+  3. Commit and push.
+
+
+--------------------------------------------------------------------------------
+5) UPDATE THE ABOUT PAGE (YOUR STORY + PICTURES)
+--------------------------------------------------------------------------------
+
+File to edit:  app\about\page.tsx
+Photos folder: public\about\
+
+A) Add more story text
+   1. Open app\about\page.tsx
+   2. Find the paragraphs under the comment:
+        YOUR STORY — edit these paragraphs anytime
+   3. Edit the existing <p>...</p> text, or copy a paragraph block and paste
+      another one below it. Write in plain English.
+
+B) Add your photos
+   1. Copy photos into:
+        public\about\
+      Examples:
+        public\about\me-1.jpg
+        public\about\me-2.jpg
+        public\about\studio.jpg
+
+   2. Open app\about\page.tsx
+   3. Find:
+
+        const aboutPhotos: { src: string; alt: string }[] = [
+          // Example (uncomment after you add the file):
+          // { src: asset("/about/me-1.jpg"), alt: "Murtessa Afework" },
+        ];
+
+   4. Change it to something like:
+
+        const aboutPhotos: { src: string; alt: string }[] = [
+          { src: asset("/about/me-1.jpg"), alt: "Murtessa Afework" },
+          { src: asset("/about/me-2.jpg"), alt: "Working on apps" },
+        ];
+
+   5. The About page will show them in a photo grid automatically.
+
+C) Remove an About photo
+   - Delete its line from aboutPhotos
+   - Optionally delete the file from public\about\
+
+D) Commit and push (section 6).
+
+
+--------------------------------------------------------------------------------
+6) PUBLISH TO GITHUB (FROM START TO LIVE)
+--------------------------------------------------------------------------------
+
+Do this every time you want the world to see your changes.
+
+STEP 1 — Open terminal in the project folder
+  cd C:\Users\HP\Desktop\flutter_projects\myappswebsite
+
+STEP 2 — Check what changed
+  git status
+
+STEP 3 — Add all changes
+  git add -A
+
+STEP 4 — Commit (save a snapshot)
+  git commit -m "Describe your change in a short sentence"
+
+  Examples:
+    git commit -m "Add new app screenshots to LandPlot Mapper"
+    git commit -m "Update About story and add photos"
+    git commit -m "Add My New App to the catalog"
+
+  If Git asks for your name/email once, use:
+    git -c user.name="Murtessa Afework" -c user.email="murtessaafework@gmail.com" commit -m "Your message"
+
+STEP 5 — Push to GitHub
+  git push origin main
+
+STEP 6 — Wait for deploy
+  Open: https://github.com/dremuafk/dremus-app/actions
+  Wait until "Deploy to GitHub Pages" shows a green check (about 1–2 minutes).
+
+STEP 7 — View the live site
+  https://dremuafk.github.io/dremus-app/
+  Hard-refresh the browser if you still see old pictures:
+    Ctrl + F5
+
+
+--------------------------------------------------------------------------------
+7) TEST LOCALLY BEFORE PUSHING (OPTIONAL BUT SMART)
+--------------------------------------------------------------------------------
+
+  npm install
+  npm run dev
+
+Then open: http://localhost:3000
+
+Stop the server with Ctrl + C when finished.
+
+
+--------------------------------------------------------------------------------
+8) WINDOWS DOWNLOADS (.EXE)
+--------------------------------------------------------------------------------
+
+1. Build or copy your installer, e.g. MyApp-Setup-1.0.0.exe
+2. Put it in:
+     public\downloads\
+3. In lib\apps.ts set:
+     windowsDownloadUrl: asset("/downloads/MyApp-Setup-1.0.0.exe")
+4. Commit and push.
+
+Current LandPlot Mapper installer:
+  public\downloads\LandPlotMapper-Setup-1.0.0.exe
+  Live URL:
+  https://dremuafk.github.io/dremus-app/downloads/LandPlotMapper-Setup-1.0.0.exe
+
+
+--------------------------------------------------------------------------------
+9) CONTACT EMAIL
+--------------------------------------------------------------------------------
+
+Visitor messages use mailto to:
+  murtessaafework@gmail.com
+
+To change it later, edit CONTACT_EMAIL in:
+  lib\apps.ts
+
+
+--------------------------------------------------------------------------------
+10) COMMON PROBLEMS
+--------------------------------------------------------------------------------
+
+Pictures missing on the live site
+  - Did you use asset("/...") in lib\apps.ts or Banner.tsx?
+  - Did you push to GitHub and wait for Actions to finish?
+  - Hard-refresh (Ctrl + F5).
+
+git push rejected
+  - Run: gh auth status
+  - Re-login if needed: gh auth login
+
+Commit says "nothing to commit"
+  - You did not save the files, or git add was not run.
+
+Want a custom domain later (dremuapps.com)
+  - Buy the domain, then in GitHub repo Settings → Pages → Custom domain.
+  - You may need to adjust basePath in next.config.ts — ask for help when ready.
+
+
+--------------------------------------------------------------------------------
+END OF GUIDE
+================================================================================

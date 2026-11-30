@@ -2,12 +2,37 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion, useScroll, useTransform, AnimatePresence } from "framer-motion";
+import { asset } from "@/lib/paths";
 
+/**
+ * Home hero slides — alternate LandPlot Mapper and Smart CV photos.
+ * To change later: edit this list (image + icon + gradient). See USER_GUIDE.txt.
+ */
 const slides = [
-  { gradient: "linear-gradient(145deg, #0b1220 0%, #0f1a2a 40%, #1a2d45 70%, #3d7ea6 120%)" },
-  { gradient: "linear-gradient(160deg, #0f1a2a 0%, #243b5c 45%, #4a90c8 110%)" },
-  { gradient: "linear-gradient(135deg, #0b1220 0%, #152238 50%, #2b4c7e 100%)" },
-  { gradient: "linear-gradient(150deg, #1a2d45 0%, #243b5c 50%, #3d7ea6 100%)" },
+  {
+    image: asset("/apps/landplot-mapper/promo-landscape.jpg"),
+    icon: asset("/apps/landplot-mapper/icon-transparent.png"),
+    gradient: "linear-gradient(145deg, #0b1220 0%, #0f1a2a 40%, #1a2d45 70%, #3d7ea6 120%)",
+    position: "center",
+  },
+  {
+    image: asset("/apps/smart-cv/screenshot-2.jpg"),
+    icon: asset("/apps/smart-cv/icon-transparent.png"),
+    gradient: "linear-gradient(160deg, #0f1a2a 0%, #243b5c 45%, #4a90c8 110%)",
+    position: "top",
+  },
+  {
+    image: asset("/apps/landplot-mapper/screenshot-home.jpg"),
+    icon: asset("/apps/landplot-mapper/icon-transparent.png"),
+    gradient: "linear-gradient(135deg, #0b1220 0%, #152238 50%, #2b4c7e 100%)",
+    position: "center",
+  },
+  {
+    image: asset("/apps/smart-cv/screenshot-3.jpg"),
+    icon: asset("/apps/smart-cv/icon-transparent.png"),
+    gradient: "linear-gradient(150deg, #1a2d45 0%, #243b5c 50%, #3d7ea6 100%)",
+    position: "top",
+  },
 ];
 
 function Banner() {
@@ -79,7 +104,7 @@ function Banner() {
                     initial={{ x: 1000, opacity: 0, scale: 1.1 }}
                     animate={{
                       x: 0,
-                      opacity: 0.95,
+                      opacity: 1,
                       scale: 1,
                       transition: {
                         x: { type: "spring", stiffness: 300, damping: 30 },
@@ -100,13 +125,31 @@ function Banner() {
                     className="absolute left-0 w-full h-[100vh]"
                     style={{ background: slides[currentSlide].gradient }}
                   >
+                    {/* App photo over the color slide */}
                     <div
-                      className="absolute inset-0 opacity-35"
+                      className="absolute inset-0 bg-cover opacity-45"
                       style={{
-                        backgroundImage:
-                          "radial-gradient(circle at 20% 30%, rgba(74,144,200,0.35) 0%, transparent 40%), radial-gradient(circle at 80% 70%, rgba(61,126,166,0.4) 0%, transparent 35%)",
+                        backgroundImage: `url(${slides[currentSlide].image})`,
+                        backgroundPosition: slides[currentSlide].position,
                       }}
                     />
+                    {/* Dark blue wash so DREMU'S APP text stays readable */}
+                    <div
+                      className="absolute inset-0"
+                      style={{
+                        background:
+                          "linear-gradient(180deg, rgba(11,18,32,0.55) 0%, rgba(15,26,42,0.35) 45%, rgba(11,18,32,0.75) 100%)",
+                      }}
+                    />
+                    {/* App icon (transparent PNG when available; rounded mask for store icons) */}
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none pb-[18vh]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={slides[currentSlide].icon}
+                        alt=""
+                        className="w-[26vw] max-w-[200px] min-w-[110px] h-auto drop-shadow-2xl opacity-95 rounded-[22%]"
+                      />
+                    </div>
                   </motion.div>
                 </AnimatePresence>
               </div>
@@ -140,7 +183,7 @@ function Banner() {
                     }}
                     className="inline-block"
                   >
-                    {char}
+                    {char === " " ? "\u00A0" : char}
                   </motion.span>
                 ))}
               </motion.div>

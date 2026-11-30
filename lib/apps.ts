@@ -39,7 +39,7 @@ export const apps: AppItem[] = [
     playStoreUrl:
       "https://play.google.com/store/apps/details?id=com.landplotmapper.landplot_mapper",
     accent: "#3d7ea6",
-    icon: asset("/apps/landplot-mapper/icon-512.png"),
+    icon: asset("/apps/landplot-mapper/icon-transparent.png"),
     cover: asset("/apps/landplot-mapper/promo-landscape.jpg"),
     screenshots: [
       asset("/apps/landplot-mapper/screenshot-home.jpg"),
@@ -68,7 +68,7 @@ export const apps: AppItem[] = [
     platforms: ["android"],
     playStoreUrl: "https://play.google.com/store/apps/details?id=com.smartcv.resumeapp",
     accent: "#4a90c8",
-    icon: asset("/apps/smart-cv/icon.png"),
+    icon: asset("/apps/smart-cv/icon-transparent.png"),
     screenshots: [
       asset("/apps/smart-cv/screenshot-2.jpg"),
       asset("/apps/smart-cv/screenshot-3.jpg"),
