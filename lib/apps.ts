@@ -1,0 +1,86 @@
+export type AppPlatform = "windows" | "android";
+
+export interface AppItem {
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+  version: string;
+  category: string;
+  platforms: AppPlatform[];
+  windowsDownloadUrl?: string;
+  playStoreUrl?: string;
+  accent: string;
+  icon?: string;
+  cover?: string;
+  screenshots?: string[];
+  features?: string[];
+}
+
+export const CONTACT_EMAIL = "murtessaafework@gmail.com";
+export const SUPPORT_EMAIL = "smartcvsolution@gmail.com";
+export const CONTACT_PHONE = "+251 92 033 0498";
+
+/** Set at build time for GitHub Pages project sites, e.g. "/dremus-app" */
+export const siteBasePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+
+export const apps: AppItem[] = [
+  {
+    id: "landplot-mapper",
+    name: "LandPlot Mapper",
+    tagline: "Save land plots, measure area, and share a map report.",
+    description:
+      "Record a land plot on your phone or PC. Enter coordinates, draw on the map, or import Excel, CSV, KML, or KMZ. Save notes and pictures, measure area and perimeter, and export a shareable map report. Includes Ethiopia coordinate systems used in the field. This is a field notebook for plots — not a survey-grade instrument.",
+    version: "1.0.0",
+    category: "Maps & Navigation",
+    platforms: ["windows", "android"],
+    windowsDownloadUrl: `${siteBasePath}/downloads/LandPlotMapper-Setup-1.0.0.exe`,
+    playStoreUrl:
+      "https://play.google.com/store/apps/details?id=com.landplotmapper.landplot_mapper",
+    accent: "#3d7ea6",
+    icon: "/apps/landplot-mapper/icon-512.png",
+    cover: "/apps/landplot-mapper/promo-landscape.jpg",
+    screenshots: [
+      "/apps/landplot-mapper/screenshot-home.jpg",
+      "/apps/landplot-mapper/screenshot-draw.jpg",
+      "/apps/landplot-mapper/screenshot-coordinates.jpg",
+      "/apps/landplot-mapper/screenshot-import.jpg",
+      "/apps/landplot-mapper/screenshot-report.jpg",
+      "/apps/landplot-mapper/screenshot-saved.jpg",
+    ],
+    features: [
+      "Enter coordinates or draw plots on the map",
+      "Import Excel, CSV, KML, or KMZ files",
+      "Area and perimeter calculations",
+      "Notes, pictures, and PDF map reports",
+      "Windows desktop + Android",
+    ],
+  },
+  {
+    id: "smart-cv",
+    name: "Smart CV",
+    tagline: "Create professional resumes & CVs offline. Pro templates & instant PDF export.",
+    description:
+      "A professional resume builder designed to help you land your dream job. Build, edit, and export a polished PDF resume directly on your phone in minutes. Works 100% offline — your data stays on your device. Choose modern templates, fill guided sections, manage multiple profiles, and write cover letters.",
+    version: "Play Store",
+    category: "Productivity",
+    platforms: ["android"],
+    playStoreUrl: "https://play.google.com/store/apps/details?id=com.smartcv.resumeapp",
+    accent: "#4a90c8",
+    icon: "/apps/smart-cv/icon.png",
+    screenshots: [
+      "/apps/smart-cv/screenshot-2.jpg",
+      "/apps/smart-cv/screenshot-3.jpg",
+      "/apps/smart-cv/screenshot-4.jpg",
+      "/apps/smart-cv/screenshot-5.jpg",
+      "/apps/smart-cv/screenshot-6.jpg",
+    ],
+    features: [
+      "Modern resume templates with live preview",
+      "Guided sections for experience, education, skills",
+      "Multiple resume profiles for different jobs",
+      "Instant PDF export — works offline",
+      "Cover letters tied to your profile",
+    ],
+  },
+];

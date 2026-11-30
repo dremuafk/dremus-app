@@ -1,0 +1,96 @@
+import Link from "next/link";
+import { Icon } from "@iconify/react";
+import { CONTACT_EMAIL, CONTACT_PHONE } from "@/lib/apps";
+
+function Footer() {
+  return (
+    <div className="pt-[120px] pb-[20px] bg-[#0f1a2a]">
+      <div className="flex items-center justify-center">
+        <span className="font-black tracking-[0.4em] uppercase text-[#f4f7fb] lg:text-[2vw] text-[22px]">
+          Dremu&apos;s App
+        </span>
+      </div>
+
+      <div className="w-full pt-[80px] lg:px-[80px] px-[30px] max-w-full">
+        <div className="flex lg:flex-row flex-col pt-[20px] border-t border-t-[#2f4563] flex-wrap">
+          <div className="lg:w-[50%] w-full pt-[54px] pb-[80px] lg:border-r border-r-[#2f4563]">
+            <div className="lg:max-w-[35vw] max-w-full">
+              <p className="text-[#a8b6c8] lg:text-[0.75vw] text-[11.5px] lg:leading-[1.5vw] leading-[15.2px] tracking-[.2em] text-left uppercase">
+                Desktop downloads and Google Play links — apps by Murtessa Afework.
+              </p>
+
+              <div className="mt-[35px] flex flex-col gap-[20px] text-[#a8b6c8] lg:text-[0.75vw] text-[11.5px] leading-[1.5vw] tracking-[.2em] text-left uppercase">
+                <a
+                  href={`mailto:${CONTACT_EMAIL}`}
+                  className="flex items-center justify-start gap-2.5 hover:text-white transition-colors duration-300"
+                >
+                  <Icon icon="entypo:email" className="lg:w-[1.3vw] w-[20px] lg:h-[1.3vw] h-[20px]" />
+                  <p>{CONTACT_EMAIL}</p>
+                </a>
+                <a
+                  href={`tel:${CONTACT_PHONE.replace(/\s/g, "")}`}
+                  className="flex items-center justify-start gap-2.5 hover:text-white transition-colors duration-300"
+                >
+                  <Icon icon="solar:phone-outline" className="lg:w-[1.3vw] w-[20px] lg:h-[1.3vw] h-[20px]" />
+                  <p>{CONTACT_PHONE}</p>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:w-[50%] w-full pt-[54px] pb-[54px]">
+            <div className="flex lg:justify-end">
+              <div className="lg:w-[70%] w-full flex lg:flex-row flex-col justify-between gap-10">
+                <div>
+                  <div className="text-[#7a8ba0] lg:text-[0.7vw] text-[11px] font-normal leading-[1vw] tracking-[.08em] text-left uppercase">
+                    Explore
+                  </div>
+                  <ul className="flex mt-[20px] flex-col">
+                    <li className="mt-[10px]">
+                      <Link className="lg:text-[0.9vw] text-[14px] text-[#a8b6c8]" href="/about/">
+                        About
+                      </Link>
+                    </li>
+                    <li className="mt-[10px]">
+                      <Link className="lg:text-[0.9vw] text-[14px] text-[#a8b6c8]" href="/apps/">
+                        Apps
+                      </Link>
+                    </li>
+                    <li className="mt-[10px]">
+                      <Link className="lg:text-[0.9vw] text-[14px] text-[#a8b6c8]" href="/contact/">
+                        Contact
+                      </Link>
+                    </li>
+                  </ul>
+                </div>
+
+                <div>
+                  <div className="text-[#7a8ba0] lg:text-[0.7vw] text-[11px] font-normal leading-[1vw] tracking-[.08em] text-left uppercase">
+                    Platforms
+                  </div>
+                  <ul className="flex mt-[20px] flex-col">
+                    <li className="mt-[10px] lg:text-[0.9vw] text-[14px] text-[#a8b6c8]">Windows PC</li>
+                    <li className="mt-[10px] lg:text-[0.9vw] text-[14px] text-[#a8b6c8]">Google Play</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-[20px]">
+          <div className="flex lg:flex-row flex-col flex-wrap justify-between">
+            <div className="text-[12px] leading-[18px] text-left text-[#7a8ba0] lg:w-[50%] w-full">
+              © {new Date().getFullYear()} Dremu&apos;s App · Murtessa Afework
+            </div>
+            <div className="lg:w-[40%] w-full text-[12px] leading-[18px] lg:text-right text-left text-[#7a8ba0]">
+              dremuapps.com
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default Footer;
