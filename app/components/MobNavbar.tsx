@@ -62,9 +62,9 @@ function MobNavbar() {
               <Link href="/apps/" onClick={close}>
                 Apps
               </Link>
-              <a href="/#platforms" onClick={close}>
+              <Link href="/#platforms" onClick={close}>
                 Platforms
-              </a>
+              </Link>
               <Link href="/contact/" onClick={close}>
                 Contact
               </Link>

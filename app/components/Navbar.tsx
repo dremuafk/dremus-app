@@ -39,12 +39,12 @@ function Navbar() {
             </Link>
           </li>
           <li className="px-[12px]">
-            <a
+            <Link
               href="/#platforms"
               className="py-[2px] lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center uppercase text-[#f4f7fb]"
             >
               Platforms
-            </a>
+            </Link>
           </li>
         </ul>
       </nav>

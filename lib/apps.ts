@@ -1,3 +1,5 @@
+import { asset, basePath } from "./paths";
+
 export type AppPlatform = "windows" | "android";
 
 export interface AppItem {
@@ -21,8 +23,7 @@ export const CONTACT_EMAIL = "murtessaafework@gmail.com";
 export const SUPPORT_EMAIL = "smartcvsolution@gmail.com";
 export const CONTACT_PHONE = "+251 92 033 0498";
 
-/** Set at build time for GitHub Pages project sites, e.g. "/dremus-app" */
-export const siteBasePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+export const siteBasePath = basePath;
 
 export const apps: AppItem[] = [
   {
@@ -34,19 +35,19 @@ export const apps: AppItem[] = [
     version: "1.0.0",
     category: "Maps & Navigation",
     platforms: ["windows", "android"],
-    windowsDownloadUrl: `${siteBasePath}/downloads/LandPlotMapper-Setup-1.0.0.exe`,
+    windowsDownloadUrl: asset("/downloads/LandPlotMapper-Setup-1.0.0.exe"),
     playStoreUrl:
       "https://play.google.com/store/apps/details?id=com.landplotmapper.landplot_mapper",
     accent: "#3d7ea6",
-    icon: "/apps/landplot-mapper/icon-512.png",
-    cover: "/apps/landplot-mapper/promo-landscape.jpg",
+    icon: asset("/apps/landplot-mapper/icon-512.png"),
+    cover: asset("/apps/landplot-mapper/promo-landscape.jpg"),
     screenshots: [
-      "/apps/landplot-mapper/screenshot-home.jpg",
-      "/apps/landplot-mapper/screenshot-draw.jpg",
-      "/apps/landplot-mapper/screenshot-coordinates.jpg",
-      "/apps/landplot-mapper/screenshot-import.jpg",
-      "/apps/landplot-mapper/screenshot-report.jpg",
-      "/apps/landplot-mapper/screenshot-saved.jpg",
+      asset("/apps/landplot-mapper/screenshot-home.jpg"),
+      asset("/apps/landplot-mapper/screenshot-draw.jpg"),
+      asset("/apps/landplot-mapper/screenshot-coordinates.jpg"),
+      asset("/apps/landplot-mapper/screenshot-import.jpg"),
+      asset("/apps/landplot-mapper/screenshot-report.jpg"),
+      asset("/apps/landplot-mapper/screenshot-saved.jpg"),
     ],
     features: [
       "Enter coordinates or draw plots on the map",
@@ -67,13 +68,13 @@ export const apps: AppItem[] = [
     platforms: ["android"],
     playStoreUrl: "https://play.google.com/store/apps/details?id=com.smartcv.resumeapp",
     accent: "#4a90c8",
-    icon: "/apps/smart-cv/icon.png",
+    icon: asset("/apps/smart-cv/icon.png"),
     screenshots: [
-      "/apps/smart-cv/screenshot-2.jpg",
-      "/apps/smart-cv/screenshot-3.jpg",
-      "/apps/smart-cv/screenshot-4.jpg",
-      "/apps/smart-cv/screenshot-5.jpg",
-      "/apps/smart-cv/screenshot-6.jpg",
+      asset("/apps/smart-cv/screenshot-2.jpg"),
+      asset("/apps/smart-cv/screenshot-3.jpg"),
+      asset("/apps/smart-cv/screenshot-4.jpg"),
+      asset("/apps/smart-cv/screenshot-5.jpg"),
+      asset("/apps/smart-cv/screenshot-6.jpg"),
     ],
     features: [
       "Modern resume templates with live preview",

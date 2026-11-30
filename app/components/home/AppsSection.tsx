@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { Icon } from "@iconify/react";
 import { motion } from "framer-motion";
 import { apps } from "@/lib/apps";
@@ -29,12 +28,13 @@ function AppsSection() {
             <div className="lg:w-[42%] w-full">
               <div className="flex items-center gap-4 mb-4">
                 {app.icon && (
-                  <Image
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
                     src={app.icon}
                     alt={`${app.name} icon`}
                     width={56}
                     height={56}
-                    className="rounded-[14px]"
+                    className="rounded-[14px] w-14 h-14 object-cover"
                   />
                 )}
                 <p className="lg:text-[0.75vw] text-[11.5px] tracking-[0.2em] uppercase text-[#152238]/70">
@@ -98,13 +98,19 @@ function AppsSection() {
                 <div className="grid grid-cols-3 gap-3">
                   {app.screenshots.slice(0, 3).map((src) => (
                     <div key={src} className="relative aspect-[9/16] overflow-hidden bg-[#0f1a2a]">
-                      <Image src={src} alt={`${app.name} screenshot`} fill className="object-cover" sizes="200px" />
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={src}
+                        alt={`${app.name} screenshot`}
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
                     </div>
                   ))}
                 </div>
               ) : app.cover ? (
                 <div className="relative w-full aspect-[16/10] overflow-hidden">
-                  <Image src={app.cover} alt={app.name} fill className="object-cover" sizes="600px" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={app.cover} alt={app.name} className="absolute inset-0 w-full h-full object-cover" />
                 </div>
               ) : (
                 <div
@@ -114,7 +120,8 @@ function AppsSection() {
                   }}
                 >
                   {app.icon ? (
-                    <Image src={app.icon} alt={app.name} width={120} height={120} className="rounded-[28px]" />
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={app.icon} alt={app.name} width={120} height={120} className="rounded-[28px]" />
                   ) : (
                     <Icon icon="mdi:cellphone" className="w-16 h-16 text-[#e8eef5]" />
                   )}

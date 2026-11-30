@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { Icon } from "@iconify/react";
 import InnerPageShell from "../components/InnerPageShell";
 import PageHero from "../components/PageHero";
@@ -26,12 +25,13 @@ export default function AppsPage() {
               <div>
                 <div className="flex items-center gap-4 mb-3">
                   {app.icon && (
-                    <Image
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
                       src={app.icon}
                       alt={`${app.name} icon`}
                       width={48}
                       height={48}
-                      className="rounded-[12px]"
+                      className="rounded-[12px] w-12 h-12 object-cover"
                     />
                   )}
                   <p className="text-[11.5px] tracking-[0.2em] uppercase text-[#152238]/70">
@@ -82,7 +82,12 @@ export default function AppsPage() {
                   <div className="grid grid-cols-3 gap-3">
                     {app.screenshots.slice(0, 6).map((src) => (
                       <div key={src} className="relative aspect-[9/16] overflow-hidden bg-[#0f1a2a]">
-                        <Image src={src} alt={`${app.name} screenshot`} fill className="object-cover" sizes="180px" />
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={src}
+                          alt={`${app.name} screenshot`}
+                          className="absolute inset-0 w-full h-full object-cover"
+                        />
                       </div>
                     ))}
                   </div>
@@ -94,7 +99,8 @@ export default function AppsPage() {
                     }}
                   >
                     {app.icon ? (
-                      <Image src={app.icon} alt={app.name} width={120} height={120} className="rounded-[28px]" />
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={app.icon} alt={app.name} width={120} height={120} className="rounded-[28px]" />
                     ) : (
                       <Icon icon="mdi:application-outline" className="w-14 h-14 text-[#e8eef5]" />
                     )}
