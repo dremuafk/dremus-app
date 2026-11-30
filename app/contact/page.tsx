@@ -1,9 +1,23 @@
-"use client";
-
-import { Icon } from "@iconify/react";
 import InnerPageShell from "../components/InnerPageShell";
 import PageHero from "../components/PageHero";
+import ContactForm from "../components/ContactForm";
 import { CONTACT_EMAIL, CONTACT_PHONE } from "@/lib/apps";
+
+function MailIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor" aria-hidden>
+      <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z" />
+    </svg>
+  );
+}
+
+function PhoneIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor" aria-hidden>
+      <path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1.1-.3 1.2.4 2.5.6 3.8.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.6.6 3.8.1.4 0 .8-.3 1.1L6.6 10.8z" />
+    </svg>
+  );
+}
 
 export default function ContactPage() {
   return (
@@ -22,7 +36,7 @@ export default function ContactPage() {
               className="flex items-center gap-4 text-[#152238] hover:opacity-80 transition-opacity"
             >
               <span className="w-12 h-12 rounded-full border border-[#152238] flex items-center justify-center">
-                <Icon icon="entypo:email" className="w-5 h-5" />
+                <MailIcon />
               </span>
               <span className="tracking-[0.08em] text-[14px]">{CONTACT_EMAIL}</span>
             </a>
@@ -31,7 +45,7 @@ export default function ContactPage() {
               className="flex items-center gap-4 text-[#152238] hover:opacity-80 transition-opacity"
             >
               <span className="w-12 h-12 rounded-full border border-[#152238] flex items-center justify-center">
-                <Icon icon="solar:phone-outline" className="w-5 h-5" />
+                <PhoneIcon />
               </span>
               <span className="tracking-[0.08em] text-[14px]">{CONTACT_PHONE}</span>
             </a>
@@ -42,55 +56,7 @@ export default function ContactPage() {
             <strong>{CONTACT_EMAIL}</strong> — there is no hidden or fake address in the background.
           </p>
 
-          <form
-            className="flex flex-col gap-6"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const form = e.currentTarget;
-              const data = new FormData(form);
-              const name = String(data.get("name") || "");
-              const email = String(data.get("email") || "");
-              const message = String(data.get("message") || "");
-              const subject = encodeURIComponent(`Dremu's App — message from ${name || "visitor"}`);
-              const body = encodeURIComponent(
-                `From: ${name}\nReply-to: ${email}\n\n${message}`
-              );
-              window.location.href = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`;
-            }}
-          >
-            <label className="flex flex-col gap-2">
-              <span className="text-[11px] tracking-[0.2em] uppercase text-[#152238]/70">Name</span>
-              <input
-                name="name"
-                required
-                className="h-12 px-4 bg-transparent border border-[#152238]/30 text-[#152238] outline-none focus:border-[#3d7ea6]"
-              />
-            </label>
-            <label className="flex flex-col gap-2">
-              <span className="text-[11px] tracking-[0.2em] uppercase text-[#152238]/70">Your email</span>
-              <input
-                name="email"
-                type="email"
-                required
-                className="h-12 px-4 bg-transparent border border-[#152238]/30 text-[#152238] outline-none focus:border-[#3d7ea6]"
-              />
-            </label>
-            <label className="flex flex-col gap-2">
-              <span className="text-[11px] tracking-[0.2em] uppercase text-[#152238]/70">Message</span>
-              <textarea
-                name="message"
-                required
-                rows={5}
-                className="p-4 bg-transparent border border-[#152238]/30 text-[#152238] outline-none focus:border-[#3d7ea6] resize-y"
-              />
-            </label>
-            <button
-              type="submit"
-              className="mt-2 w-fit px-8 h-12 rounded-[60px] bg-[#3d7ea6] text-[#f4f7fb] text-[12px] tracking-[0.2em] uppercase"
-            >
-              Send message
-            </button>
-          </form>
+          <ContactForm />
         </div>
       </section>
     </InnerPageShell>

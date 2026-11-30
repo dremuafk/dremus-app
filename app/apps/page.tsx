@@ -31,6 +31,8 @@ export default function AppsPage() {
                       alt={`${app.name} icon`}
                       width={48}
                       height={48}
+                      loading="lazy"
+                      decoding="async"
                       className="rounded-[12px] w-12 h-12 object-cover"
                     />
                   )}
@@ -86,6 +88,8 @@ export default function AppsPage() {
                         <img
                           src={src}
                           alt={`${app.name} screenshot`}
+                          loading="lazy"
+                          decoding="async"
                           className="absolute inset-0 w-full h-full object-cover"
                         />
                       </div>
@@ -100,7 +104,15 @@ export default function AppsPage() {
                   >
                     {app.icon ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={app.icon} alt={app.name} width={120} height={120} className="rounded-[28px]" />
+                      <img
+                        src={app.icon}
+                        alt={app.name}
+                        width={120}
+                        height={120}
+                        loading="lazy"
+                        decoding="async"
+                        className="rounded-[28px]"
+                      />
                     ) : (
                       <Icon icon="mdi:application-outline" className="w-14 h-14 text-[#e8eef5]" />
                     )}

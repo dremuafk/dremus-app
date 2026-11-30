@@ -1,10 +1,7 @@
-"use client";
-
 import InnerPageShell from "../components/InnerPageShell";
 import PageHero from "../components/PageHero";
 import ButtonLink from "../components/ButtonLink";
 import { CONTACT_EMAIL, CONTACT_PHONE } from "@/lib/apps";
-import { asset } from "@/lib/paths";
 
 /**
  * About photos — add files under public/about/ then list them here.
@@ -12,7 +9,7 @@ import { asset } from "@/lib/paths";
  */
 const aboutPhotos: { src: string; alt: string }[] = [
   // Example (uncomment after you add the file):
-  // { src: asset("/about/me-1.jpg"), alt: "Murtessa Afework" },
+  // { src: "/about/me-1.jpg", alt: "Murtessa Afework" },
 ];
 
 export default function AboutPage() {
@@ -31,7 +28,6 @@ export default function AboutPage() {
             Independent developer behind Dremu&apos;s App.
           </h2>
 
-          {/* YOUR STORY — edit these paragraphs anytime */}
           <p className="mt-8 text-[16px] leading-[1.7] text-[#152238]/85">
             I build practical software for Android and Windows. Dremu&apos;s App is the public home for those products —
             desktop installers you can download here, and Android apps on Google Play.
@@ -40,14 +36,19 @@ export default function AboutPage() {
             Based in Addis Ababa, Ethiopia. This About page will grow with more personal detail later — for now, the
             apps and how to reach me are what matter most.
           </p>
-          {/* Add more <p>...</p> blocks here as your story grows. */}
 
           {aboutPhotos.length > 0 && (
             <div className="mt-12 grid grid-cols-2 gap-4">
               {aboutPhotos.map((photo) => (
                 <div key={photo.src} className="relative aspect-[4/5] overflow-hidden bg-[#0f1a2a]/10">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photo.src} alt={photo.alt} className="absolute inset-0 w-full h-full object-cover" />
+                  <img
+                    src={photo.src}
+                    alt={photo.alt}
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
                 </div>
               ))}
             </div>

@@ -1,7 +1,6 @@
 "use client";
 
 import { Icon } from "@iconify/react";
-import { motion } from "framer-motion";
 
 const platforms = [
   {
@@ -27,21 +26,14 @@ function PlatformsSection() {
       </h2>
 
       <div className="mt-[60px] grid lg:grid-cols-2 grid-cols-1 gap-[40px]">
-        {platforms.map((item, i) => (
-          <motion.div
-            key={item.title}
-            initial={{ opacity: 0, y: 28 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.55, delay: i * 0.1 }}
-            className="border-t border-[#152238]/20 pt-8"
-          >
+        {platforms.map((item) => (
+          <div key={item.title} className="border-t border-[#152238]/20 pt-8">
             <Icon icon={item.icon} className="w-10 h-10 text-[#3d7ea6] mb-6" />
             <h3 className="lg:text-[1.6vw] text-[24px] font-medium text-[#152238]">{item.title}</h3>
             <p className="mt-4 lg:text-[1vw] text-[15px] leading-[1.6] text-[#152238]/80 max-w-[40ch]">
               {item.body}
             </p>
-          </motion.div>
+          </div>
         ))}
       </div>
     </section>

@@ -1,20 +1,9 @@
-"use client";
-
-import { motion, useScroll, useTransform } from "framer-motion";
-import { useRef } from "react";
 import ButtonLink from "../ButtonLink";
 
 function IntroSection() {
-  const ref = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start end", "end start"],
-  });
-  const y = useTransform(scrollYProgress, [0, 1], [40, -40]);
-
   return (
-    <section ref={ref} className="relative bg-[#e8eef5] lg:px-[80px] px-[24px] lg:py-[140px] py-[100px]">
-      <motion.div style={{ y }} className="max-w-[1100px] mx-auto">
+    <section className="relative bg-[#e8eef5] lg:px-[80px] px-[24px] lg:py-[140px] py-[100px]">
+      <div className="max-w-[1100px] mx-auto">
         <p className="lg:text-[0.75vw] text-[11.5px] font-normal tracking-[0.2em] uppercase text-[#152238]">
           Welcome
         </p>
@@ -26,7 +15,7 @@ function IntroSection() {
           pages, real install notes, and links that point where they should.
         </p>
         <ButtonLink href="/apps/" color="#152238" text="Browse apps" />
-      </motion.div>
+      </div>
     </section>
   );
 }

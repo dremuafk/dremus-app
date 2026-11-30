@@ -37,20 +37,29 @@ const slides = [
 
 function Banner() {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [enableParallax, setEnableParallax] = useState(false);
+
   const { scrollYProgress } = useScroll({
     target: containerRef,
     offset: ["start start", "end start"],
   });
-  const scale = useTransform(scrollYProgress, [0, 1], [1, 1.3]);
+  const scale = useTransform(scrollYProgress, [0, 1], [1, enableParallax ? 1.15 : 1]);
 
   const [currentSlide, setCurrentSlide] = useState(0);
   const [progress, setProgress] = useState(0);
   const [completedSlides, setCompletedSlides] = useState<number[]>([]);
-
-  const line1 = "DREMU'S";
-  const line2 = "APP";
+  const [allowMotion, setAllowMotion] = useState(false);
 
   useEffect(() => {
+    setAllowMotion(true);
+    setEnableParallax(window.matchMedia("(min-width: 1024px) and (pointer: fine)").matches);
+  }, []);
+
+  useEffect(() => {
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion) return;
+
+    // ~5s per slide; 50ms ticks instead of 10ms to cut main-thread work
     const interval = setInterval(() => {
       setProgress((prev) => {
         if (prev >= 100) {
@@ -62,11 +71,13 @@ function Banner() {
           if (nextSlide === 0) setCompletedSlides([]);
           return 0;
         }
-        return prev + 0.2;
+        return prev + 1;
       });
-    }, 10);
+    }, 50);
     return () => clearInterval(interval);
   }, [currentSlide]);
+
+  const slide = slides[currentSlide];
 
   return (
     <motion.div ref={containerRef} style={{ scale }} className="fixed left-0 top-0 w-screen z-[1]">
@@ -77,12 +88,11 @@ function Banner() {
               {slides.map((_, index) => (
                 <div
                   key={index}
-                  className="relative md:w-[23.5%] w-[21%] md:h-[.25vh] h-[.75vw] rounded-[100px] bg-[#e8eef510] backdrop-blur-[3px]"
+                  className="relative md:w-[23.5%] w-[21%] md:h-[.25vh] h-[.75vw] rounded-[100px] bg-[#e8eef510]"
                 >
-                  <motion.div
-                    className="absolute top-0 left-0 md:h-[.25vh] h-[.75vw] rounded-[100px] bg-[#e8eef5]"
-                    initial={{ width: "0%" }}
-                    animate={{
+                  <div
+                    className="absolute top-0 left-0 md:h-[.25vh] h-[.75vw] rounded-[100px] bg-[#e8eef5] transition-[width] duration-100 ease-linear"
+                    style={{
                       width:
                         currentSlide === index
                           ? `${progress}%`
@@ -90,7 +100,6 @@ function Banner() {
                             ? "100%"
                             : "0%",
                     }}
-                    transition={{ duration: 0.1 }}
                   />
                 </div>
               ))}
@@ -98,42 +107,19 @@ function Banner() {
 
             <div className="bg-[#0b1220] h-[100vh] relative">
               <div className="overflow-hidden relative h-full">
-                <AnimatePresence custom={1} initial={false}>
-                  <motion.div
-                    key={currentSlide}
-                    initial={{ x: 1000, opacity: 0, scale: 1.1 }}
-                    animate={{
-                      x: 0,
-                      opacity: 1,
-                      scale: 1,
-                      transition: {
-                        x: { type: "spring", stiffness: 300, damping: 30 },
-                        opacity: { duration: 0.5 },
-                        scale: { duration: 0.8 },
-                      },
-                    }}
-                    exit={{
-                      x: -1000,
-                      opacity: 0,
-                      scale: 1.1,
-                      transition: {
-                        x: { type: "spring", stiffness: 300, damping: 30 },
-                        opacity: { duration: 0.3 },
-                        scale: { duration: 0.5 },
-                      },
-                    }}
+                {/* First paint: static slide so phones see content before JS animations */}
+                {!allowMotion && (
+                  <div
                     className="absolute left-0 w-full h-[100vh]"
-                    style={{ background: slides[currentSlide].gradient }}
+                    style={{ background: slides[0].gradient }}
                   >
-                    {/* App photo over the color slide */}
                     <div
                       className="absolute inset-0 bg-cover opacity-45"
                       style={{
-                        backgroundImage: `url(${slides[currentSlide].image})`,
-                        backgroundPosition: slides[currentSlide].position,
+                        backgroundImage: `url(${slides[0].image})`,
+                        backgroundPosition: slides[0].position,
                       }}
                     />
-                    {/* Dark blue wash so DREMU'S APP text stays readable */}
                     <div
                       className="absolute inset-0"
                       style={{
@@ -141,90 +127,78 @@ function Banner() {
                           "linear-gradient(180deg, rgba(11,18,32,0.55) 0%, rgba(15,26,42,0.35) 45%, rgba(11,18,32,0.75) 100%)",
                       }}
                     />
-                    {/* App icon (transparent PNG when available; rounded mask for store icons) */}
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none pb-[18vh]">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={slides[currentSlide].icon}
+                        src={slides[0].icon}
                         alt=""
+                        width={200}
+                        height={200}
+                        fetchPriority="high"
+                        decoding="async"
                         className="w-[26vw] max-w-[200px] min-w-[110px] h-auto drop-shadow-2xl opacity-95 rounded-[22%]"
                       />
                     </div>
-                  </motion.div>
-                </AnimatePresence>
+                  </div>
+                )}
+
+                {allowMotion && (
+                  <AnimatePresence custom={1} initial={false}>
+                    <motion.div
+                      key={currentSlide}
+                      initial={{ opacity: 0.35, scale: 1.04 }}
+                      animate={{
+                        opacity: 1,
+                        scale: 1,
+                        transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] },
+                      }}
+                      exit={{
+                        opacity: 0,
+                        transition: { duration: 0.25 },
+                      }}
+                      className="absolute left-0 w-full h-[100vh]"
+                      style={{ background: slide.gradient }}
+                    >
+                      <div
+                        className="absolute inset-0 bg-cover opacity-45"
+                        style={{
+                          backgroundImage: `url(${slide.image})`,
+                          backgroundPosition: slide.position,
+                        }}
+                      />
+                      <div
+                        className="absolute inset-0"
+                        style={{
+                          background:
+                            "linear-gradient(180deg, rgba(11,18,32,0.55) 0%, rgba(15,26,42,0.35) 45%, rgba(11,18,32,0.75) 100%)",
+                        }}
+                      />
+                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none pb-[18vh]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={slide.icon}
+                          alt=""
+                          width={200}
+                          height={200}
+                          decoding="async"
+                          className="w-[26vw] max-w-[200px] min-w-[110px] h-auto drop-shadow-2xl opacity-95 rounded-[22%]"
+                        />
+                      </div>
+                    </motion.div>
+                  </AnimatePresence>
+                )}
               </div>
             </div>
           </div>
 
           <div className="text-center z-50 w-full px-[4vw] md:m-0 md:mb-0 mb-[17.5vw] overflow-hidden">
             <h1 className="text-[#e8eef5] font-black lg:text-[9vw] text-[14vw] lg:leading-[9vw] leading-[13vw] uppercase">
-              <motion.div
-                className="block"
-                initial="hidden"
-                animate="visible"
-                variants={{
-                  hidden: { opacity: 0 },
-                  visible: {
-                    opacity: 1,
-                    transition: { staggerChildren: 0.05, delayChildren: 0.2 },
-                  },
-                }}
-              >
-                {line1.split("").map((char, index) => (
-                  <motion.span
-                    key={`l1-${index}`}
-                    variants={{
-                      hidden: { opacity: 0, y: 20 },
-                      visible: {
-                        opacity: 1,
-                        y: 0,
-                        transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] },
-                      },
-                    }}
-                    className="inline-block"
-                  >
-                    {char === " " ? "\u00A0" : char}
-                  </motion.span>
-                ))}
-              </motion.div>
-              <motion.div
-                className="block"
-                initial="hidden"
-                animate="visible"
-                variants={{
-                  hidden: { opacity: 0 },
-                  visible: {
-                    opacity: 1,
-                    transition: { staggerChildren: 0.05, delayChildren: 0.5 },
-                  },
-                }}
-              >
-                {line2.split("").map((char, index) => (
-                  <motion.span
-                    key={`l2-${index}`}
-                    variants={{
-                      hidden: { opacity: 0, y: 20 },
-                      visible: {
-                        opacity: 1,
-                        y: 0,
-                        transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] },
-                      },
-                    }}
-                    className="inline-block"
-                  >
-                    {char}
-                  </motion.span>
-                ))}
-              </motion.div>
+              <span className="block">DREMU&apos;S</span>
+              <span className="block">APP</span>
             </h1>
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 1, duration: 0.6 }}
-              className="mt-6 text-[#e8eef5]/85 lg:text-[1vw] text-[13px] tracking-[0.25em] uppercase px-6"
-            >
+            <p className="mt-6 text-[#e8eef5]/85 lg:text-[1vw] text-[13px] tracking-[0.25em] uppercase px-6">
               Desktop & Android apps
-            </motion.p>
+            </p>
           </div>
         </div>
       </section>

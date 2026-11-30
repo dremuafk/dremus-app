@@ -1,6 +1,9 @@
+"use client";
+
 import Link from "next/link";
 import { Icon } from "@iconify/react";
 import { CONTACT_EMAIL, CONTACT_PHONE } from "@/lib/apps";
+import { SITE_URL } from "@/lib/site";
 
 function Footer() {
   return (
@@ -84,7 +87,9 @@ function Footer() {
               © {new Date().getFullYear()} Dremu&apos;s App · Murtessa Afework
             </div>
             <div className="lg:w-[40%] w-full text-[12px] leading-[18px] lg:text-right text-left text-[#7a8ba0]">
-              dremuapps.com
+              <a href={SITE_URL + "/"} className="hover:text-white transition-colors">
+                {SITE_URL.replace(/^https?:\/\//, "")}
+              </a>
             </div>
           </div>
         </div>

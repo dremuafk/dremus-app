@@ -1,7 +1,6 @@
 "use client";
 
 import { Icon } from "@iconify/react";
-import { motion } from "framer-motion";
 import { apps } from "@/lib/apps";
 import ButtonLink from "../ButtonLink";
 
@@ -15,12 +14,8 @@ function AppsSection() {
 
       <div className="mt-[60px] flex flex-col gap-[100px]">
         {apps.map((app, index) => (
-          <motion.article
+          <article
             key={app.id}
-            initial={{ opacity: 0, y: 36 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.6, delay: index * 0.08 }}
             className={`flex lg:flex-row flex-col items-start justify-between gap-[40px] ${
               index % 2 === 1 ? "lg:flex-row-reverse" : ""
             }`}
@@ -34,6 +29,8 @@ function AppsSection() {
                     alt={`${app.name} icon`}
                     width={56}
                     height={56}
+                    loading="lazy"
+                    decoding="async"
                     className="rounded-[14px] w-14 h-14 object-cover"
                   />
                 )}
@@ -102,6 +99,8 @@ function AppsSection() {
                       <img
                         src={src}
                         alt={`${app.name} screenshot`}
+                        loading="lazy"
+                        decoding="async"
                         className="absolute inset-0 w-full h-full object-cover"
                       />
                     </div>
@@ -110,7 +109,13 @@ function AppsSection() {
               ) : app.cover ? (
                 <div className="relative w-full aspect-[16/10] overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={app.cover} alt={app.name} className="absolute inset-0 w-full h-full object-cover" />
+                  <img
+                    src={app.cover}
+                    alt={app.name}
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
                 </div>
               ) : (
                 <div
@@ -121,14 +126,22 @@ function AppsSection() {
                 >
                   {app.icon ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={app.icon} alt={app.name} width={120} height={120} className="rounded-[28px]" />
+                    <img
+                      src={app.icon}
+                      alt={app.name}
+                      width={120}
+                      height={120}
+                      loading="lazy"
+                      decoding="async"
+                      className="rounded-[28px]"
+                    />
                   ) : (
                     <Icon icon="mdi:cellphone" className="w-16 h-16 text-[#e8eef5]" />
                   )}
                 </div>
               )}
             </div>
-          </motion.article>
+          </article>
         ))}
       </div>
 

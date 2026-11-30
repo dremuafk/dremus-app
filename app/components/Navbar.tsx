@@ -16,7 +16,7 @@ function Navbar() {
     <div
       className={`w-full mx-auto lg:grid hidden grid-cols-3 items-center z-50 top-0 transition-all duration-300 fixed px-[30px] ${
         isScrolled
-          ? "bg-[#0f1a2a]/85 backdrop-blur-3xl h-[5vw]"
+          ? "bg-[#0f1a2a]/92 backdrop-blur-md h-[5vw]"
           : "bg-transparent h-[7vw]"
       }`}
     >

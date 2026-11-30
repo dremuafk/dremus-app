@@ -1,7 +1,3 @@
-"use client";
-
-import { motion } from "framer-motion";
-
 interface PageHeroProps {
   eyebrow: string;
   title: string;
@@ -26,14 +22,9 @@ function PageHero({ eyebrow, title, subtitle }: PageHeroProps) {
       />
       <div className="relative z-10 max-w-[900px]">
         <p className="text-[#e8eef5]/70 tracking-[0.25em] uppercase text-[12px]">{eyebrow}</p>
-        <motion.h1
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className="mt-4 text-[#e8eef5] font-black uppercase lg:text-[6vw] text-[42px] lg:leading-[6.2vw] leading-[46px]"
-        >
+        <h1 className="mt-4 text-[#e8eef5] font-black uppercase lg:text-[6vw] text-[42px] lg:leading-[6.2vw] leading-[46px]">
           {title}
-        </motion.h1>
+        </h1>
         {subtitle && (
           <p className="mt-5 text-[#e8eef5]/85 lg:text-[1.1vw] text-[15px] max-w-[46ch] leading-relaxed">
             {subtitle}

@@ -28,7 +28,7 @@ function MobNavbar() {
     <>
       <div
         className={`lg:hidden flex items-center justify-between fixed z-50 px-[1.25rem] py-[.875rem] w-full transition-all duration-300 ${
-          isScrolled ? "bg-[#0f1a2a]/90 backdrop-blur-3xl" : "bg-transparent"
+          isScrolled ? "bg-[#0f1a2a]/95 backdrop-blur-md" : "bg-transparent"
         }`}
       >
         <Link href="/#top" className="font-black tracking-[0.28em] uppercase text-[#f4f7fb] text-[14px]">
