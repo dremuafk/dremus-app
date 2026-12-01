@@ -13,6 +13,7 @@ import { auth, googleProvider, storage } from "@/lib/firebase";
 import { useAuth } from "../components/AuthProvider";
 import InnerPageShell from "../components/InnerPageShell";
 import {
+  deleteDownload,
   deletePhrase,
   deleteSiteApp,
   listActivations,
@@ -62,6 +63,12 @@ export default function AdminPage() {
 
   const [appForm, setAppForm] = useState<SiteApp | null>(null);
   const [aboutForm, setAboutForm] = useState<AboutContent>(defaultAbout);
+  const [downloadQuery, setDownloadQuery] = useState("");
+  const [downloadStatus, setDownloadStatus] = useState<"all" | "ok" | "revoked">("all");
+  const [downloadActivated, setDownloadActivated] = useState<"all" | "yes" | "no">("all");
+  const [downloadSort, setDownloadSort] = useState<
+    "when-desc" | "when-asc" | "phrase-asc" | "phrase-desc" | "ip-asc" | "status-asc"
+  >("when-desc");
 
   useEffect(() => {
     getRedirectResult(auth).catch(() => {
@@ -76,7 +83,7 @@ export default function AdminPage() {
       await seedAppsFromStatic();
       const [p, d, a, appsList, about] = await Promise.all([
         listPhrases(),
-        listDownloads(150),
+        listDownloads(500),
         listActivations(150),
         loadAllAppsAdmin(),
         loadAboutContent(),
@@ -415,39 +422,155 @@ export default function AdminPage() {
 
         {tab === "downloads" && (
           <section className="bg-white rounded-2xl p-5 shadow-sm overflow-x-auto">
-            <h2 className="text-lg font-medium">Download log</h2>
-            <table className="mt-4 w-full text-sm">
-              <thead>
-                <tr className="text-left border-b">
-                  <th className="py-2">When</th>
-                  <th>Phrase</th>
-                  <th>IP</th>
-                  <th>Activated</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {downloads.map((d) => (
-                  <tr key={d.id} className="border-b border-black/5">
-                    <td className="py-2 whitespace-nowrap">{d.at.slice(0, 19)}</td>
-                    <td className="font-mono">{d.phraseCode}</td>
-                    <td>{d.ip}</td>
-                    <td>{d.activated ? "Yes" : "No"}</td>
-                    <td>{d.revoked ? "Revoked" : "OK"}</td>
-                    <td className="text-right">
-                      <button
-                        type="button"
-                        className="underline"
-                        onClick={() => void revokeDownload(d.id, !d.revoked).then(refresh)}
-                      >
-                        {d.revoked ? "Restore" : "Revoke"}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-medium">Download log</h2>
+                <p className="mt-1 text-sm opacity-70">
+                  Filter and sort seats. Remove deletes the log row and frees a phrase seat when it was still valid.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              <input
+                className="h-10 min-w-[12rem] flex-1 rounded-xl border px-3 text-sm"
+                placeholder="Search phrase or IP"
+                value={downloadQuery}
+                onChange={(e) => setDownloadQuery(e.target.value)}
+              />
+              <select
+                className="h-10 rounded-xl border px-3 text-sm"
+                value={downloadStatus}
+                onChange={(e) => setDownloadStatus(e.target.value as typeof downloadStatus)}
+              >
+                <option value="all">All statuses</option>
+                <option value="ok">OK only</option>
+                <option value="revoked">Revoked only</option>
+              </select>
+              <select
+                className="h-10 rounded-xl border px-3 text-sm"
+                value={downloadActivated}
+                onChange={(e) => setDownloadActivated(e.target.value as typeof downloadActivated)}
+              >
+                <option value="all">All activation</option>
+                <option value="yes">Activated</option>
+                <option value="no">Not activated</option>
+              </select>
+              <select
+                className="h-10 rounded-xl border px-3 text-sm"
+                value={downloadSort}
+                onChange={(e) => setDownloadSort(e.target.value as typeof downloadSort)}
+              >
+                <option value="when-desc">Newest first</option>
+                <option value="when-asc">Oldest first</option>
+                <option value="phrase-asc">Phrase A–Z</option>
+                <option value="phrase-desc">Phrase Z–A</option>
+                <option value="ip-asc">IP A–Z</option>
+                <option value="status-asc">Status</option>
+              </select>
+            </div>
+
+            {(() => {
+              const q = downloadQuery.trim().toLowerCase();
+              const filtered = downloads
+                .filter((d) => {
+                  if (downloadStatus === "ok" && d.revoked) return false;
+                  if (downloadStatus === "revoked" && !d.revoked) return false;
+                  if (downloadActivated === "yes" && !d.activated) return false;
+                  if (downloadActivated === "no" && d.activated) return false;
+                  if (!q) return true;
+                  return (
+                    d.phraseCode.toLowerCase().includes(q) ||
+                    d.ip.toLowerCase().includes(q) ||
+                    d.appId.toLowerCase().includes(q)
+                  );
+                })
+                .sort((a, b) => {
+                  switch (downloadSort) {
+                    case "when-asc":
+                      return a.at.localeCompare(b.at);
+                    case "phrase-asc":
+                      return a.phraseCode.localeCompare(b.phraseCode);
+                    case "phrase-desc":
+                      return b.phraseCode.localeCompare(a.phraseCode);
+                    case "ip-asc":
+                      return a.ip.localeCompare(b.ip);
+                    case "status-asc": {
+                      const av = `${a.revoked ? 1 : 0}${a.activated ? 1 : 0}`;
+                      const bv = `${b.revoked ? 1 : 0}${b.activated ? 1 : 0}`;
+                      return av.localeCompare(bv) || b.at.localeCompare(a.at);
+                    }
+                    case "when-desc":
+                    default:
+                      return b.at.localeCompare(a.at);
+                  }
+                });
+
+              return (
+                <>
+                  <p className="mt-3 text-sm opacity-70">
+                    Showing {filtered.length} of {downloads.length}
+                  </p>
+                  <table className="mt-2 w-full text-sm">
+                    <thead>
+                      <tr className="text-left border-b">
+                        <th className="py-2">When</th>
+                        <th>Phrase</th>
+                        <th>IP</th>
+                        <th>Activated</th>
+                        <th>Status</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filtered.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="py-6 opacity-60">
+                            No downloads match these filters.
+                          </td>
+                        </tr>
+                      )}
+                      {filtered.map((d) => (
+                        <tr key={d.id} className="border-b border-black/5">
+                          <td className="py-2 whitespace-nowrap">{d.at.slice(0, 19)}</td>
+                          <td className="font-mono">{d.phraseCode}</td>
+                          <td>{d.ip}</td>
+                          <td>{d.activated ? "Yes" : "No"}</td>
+                          <td>{d.revoked ? "Revoked" : "OK"}</td>
+                          <td className="text-right space-x-3 whitespace-nowrap">
+                            <button
+                              type="button"
+                              className="underline"
+                              onClick={() => void revokeDownload(d.id, !d.revoked).then(refresh)}
+                            >
+                              {d.revoked ? "Restore" : "Revoke"}
+                            </button>
+                            <button
+                              type="button"
+                              className="underline text-red-700"
+                              onClick={() => {
+                                if (
+                                  !window.confirm(
+                                    `Remove download ${d.phraseCode} from ${d.at.slice(0, 19)}? This cannot be undone.`,
+                                  )
+                                ) {
+                                  return;
+                                }
+                                void deleteDownload(d.id)
+                                  .then(refresh)
+                                  .catch((err) => setError(String(err)));
+                              }}
+                            >
+                              Remove
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              );
+            })()}
           </section>
         )}
 

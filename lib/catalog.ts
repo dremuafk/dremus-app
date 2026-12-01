@@ -237,6 +237,30 @@ export async function revokeDownload(id: string, revoked = true): Promise<void> 
   });
 }
 
+/** Permanently delete a download log row. Frees one phrase seat when the event was still valid. */
+export async function deleteDownload(id: string): Promise<void> {
+  const eventRef = doc(db, "download_events", id);
+  const snap = await getDoc(eventRef);
+  if (!snap.exists()) return;
+  const data = snap.data();
+  const phraseCode = String(data.phraseCode || data.phraseId || "");
+  const wasCounted = data.revoked !== true;
+
+  await deleteDoc(eventRef);
+
+  if (wasCounted && phraseCode) {
+    const phraseRef = doc(db, "download_phrases", phraseCode);
+    const phraseSnap = await getDoc(phraseRef);
+    if (phraseSnap.exists()) {
+      const count = Number(phraseSnap.data()?.downloadCount || 0);
+      await updateDoc(phraseRef, {
+        downloadCount: Math.max(0, count - 1),
+        updatedAt: Timestamp.now(),
+      });
+    }
+  }
+}
+
 export async function listActivations(limitCount = 100) {
   const snap = await getDocs(
     query(collection(db, "pc_activations"), orderBy("activatedAt", "desc"), limit(limitCount)),
