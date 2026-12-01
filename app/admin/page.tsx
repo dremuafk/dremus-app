@@ -28,8 +28,14 @@ import {
   type PhraseCode,
   type SiteApp,
 } from "@/lib/catalog";
+import {
+  defaultAbout,
+  loadAboutContent,
+  saveAboutContent,
+  type AboutContent,
+} from "@/lib/about";
 
-type Tab = "phrases" | "downloads" | "activations" | "apps";
+type Tab = "phrases" | "downloads" | "activations" | "apps" | "about";
 
 export default function AdminPage() {
   const { user, ready, isAdmin, logout } = useAuth();
@@ -55,6 +61,7 @@ export default function AdminPage() {
   });
 
   const [appForm, setAppForm] = useState<SiteApp | null>(null);
+  const [aboutForm, setAboutForm] = useState<AboutContent>(defaultAbout);
 
   useEffect(() => {
     getRedirectResult(auth).catch(() => {
@@ -67,16 +74,18 @@ export default function AdminPage() {
     setError("");
     try {
       await seedAppsFromStatic();
-      const [p, d, a, appsList] = await Promise.all([
+      const [p, d, a, appsList, about] = await Promise.all([
         listPhrases(),
         listDownloads(150),
         listActivations(150),
         loadAllAppsAdmin(),
+        loadAboutContent(),
       ]);
       setPhrases(p);
       setDownloads(d);
       setActivations(a);
       setApps(appsList);
+      setAboutForm(about);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load admin data.");
     } finally {
@@ -264,6 +273,7 @@ export default function AdminPage() {
             ["downloads", "Downloads"],
             ["activations", "PC activations"],
             ["apps", "Apps"],
+            ["about", "About page"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -679,6 +689,169 @@ export default function AdminPage() {
                   </li>
                 ))}
               </ul>
+            </div>
+          </section>
+        )}
+
+        {tab === "about" && (
+          <section className="bg-white rounded-2xl p-5 shadow-sm max-w-3xl">
+            <h2 className="text-lg font-medium">Edit About page</h2>
+            <p className="mt-2 text-sm opacity-70">
+              Changes show on the public About page after you save. Photos upload to Firebase Storage.
+            </p>
+            <div className="mt-4 grid gap-3">
+              <input
+                className="h-10 rounded-xl border px-3"
+                value={aboutForm.eyebrow}
+                onChange={(e) => setAboutForm({ ...aboutForm, eyebrow: e.target.value })}
+                placeholder="Eyebrow"
+              />
+              <input
+                className="h-10 rounded-xl border px-3"
+                value={aboutForm.title}
+                onChange={(e) => setAboutForm({ ...aboutForm, title: e.target.value })}
+                placeholder="Hero title"
+              />
+              <input
+                className="h-10 rounded-xl border px-3"
+                value={aboutForm.subtitle}
+                onChange={(e) => setAboutForm({ ...aboutForm, subtitle: e.target.value })}
+                placeholder="Hero subtitle"
+              />
+              <input
+                className="h-10 rounded-xl border px-3"
+                value={aboutForm.nameLabel}
+                onChange={(e) => setAboutForm({ ...aboutForm, nameLabel: e.target.value })}
+                placeholder="Name label"
+              />
+              <input
+                className="h-10 rounded-xl border px-3"
+                value={aboutForm.headline}
+                onChange={(e) => setAboutForm({ ...aboutForm, headline: e.target.value })}
+                placeholder="Headline"
+              />
+              <textarea
+                className="min-h-36 rounded-xl border px-3 py-2"
+                value={aboutForm.paragraphs.join("\n\n")}
+                onChange={(e) =>
+                  setAboutForm({
+                    ...aboutForm,
+                    paragraphs: e.target.value
+                      .split(/\n\s*\n/)
+                      .map((p) => p.trim())
+                      .filter(Boolean),
+                  })
+                }
+                placeholder="Paragraphs — separate with a blank line"
+              />
+              <input
+                className="h-10 rounded-xl border px-3"
+                value={aboutForm.email}
+                onChange={(e) => setAboutForm({ ...aboutForm, email: e.target.value })}
+                placeholder="Email"
+              />
+              <input
+                className="h-10 rounded-xl border px-3"
+                value={aboutForm.phone}
+                onChange={(e) => setAboutForm({ ...aboutForm, phone: e.target.value })}
+                placeholder="Phone"
+              />
+              <input
+                className="h-10 rounded-xl border px-3"
+                value={aboutForm.location}
+                onChange={(e) => setAboutForm({ ...aboutForm, location: e.target.value })}
+                placeholder="Location"
+              />
+
+              <div className="rounded-xl border p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="font-medium">Photos</h3>
+                  <label className="text-sm underline cursor-pointer">
+                    Upload photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setBusy(true);
+                        setError("");
+                        const path = `site_about/${Date.now()}-${file.name}`;
+                        const storageRef = ref(storage, path);
+                        void uploadBytes(storageRef, file)
+                          .then(() => getDownloadURL(storageRef))
+                          .then((url) => {
+                            setAboutForm((prev) => ({
+                              ...prev,
+                              photos: [...prev.photos, { url, alt: file.name }],
+                            }));
+                            setNotice("Photo uploaded. Click Save About to publish.");
+                          })
+                          .catch((err) => setError(String(err)))
+                          .finally(() => setBusy(false));
+                      }}
+                    />
+                  </label>
+                </div>
+                <ul className="mt-3 space-y-3">
+                  {aboutForm.photos.length === 0 && (
+                    <li className="text-sm opacity-60">No photos yet.</li>
+                  )}
+                  {aboutForm.photos.map((photo, index) => (
+                    <li key={`${photo.url}-${index}`} className="flex gap-3 items-start">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={photo.url} alt={photo.alt} className="w-16 h-20 object-cover rounded" />
+                      <div className="flex-1 grid gap-2">
+                        <input
+                          className="h-9 rounded-lg border px-2 text-sm"
+                          value={photo.alt}
+                          onChange={(e) => {
+                            const photos = [...aboutForm.photos];
+                            photos[index] = { ...photo, alt: e.target.value };
+                            setAboutForm({ ...aboutForm, photos });
+                          }}
+                          placeholder="Alt text"
+                        />
+                        <button
+                          type="button"
+                          className="text-sm text-red-700 underline justify-self-start"
+                          onClick={() =>
+                            setAboutForm({
+                              ...aboutForm,
+                              photos: aboutForm.photos.filter((_, i) => i !== index),
+                            })
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <button
+                type="button"
+                className="h-11 rounded-[60px] bg-[#152238] text-white text-[12px] tracking-[0.15em] uppercase"
+                onClick={() => {
+                  setBusy(true);
+                  setError("");
+                  setNotice("");
+                  void saveAboutContent(aboutForm)
+                    .then(() => {
+                      setNotice("About page saved.");
+                      return refresh();
+                    })
+                    .catch((err) => setError(String(err)))
+                    .finally(() => setBusy(false));
+                }}
+              >
+                Save About
+              </button>
+              <Link href="/about/" className="text-sm underline opacity-80">
+                Open public About page
+              </Link>
             </div>
           </section>
         )}

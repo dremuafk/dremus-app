@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 import { Icon } from "@iconify/react";
-import { redeemPhraseForDownload, type SiteApp } from "@/lib/catalog";
+import {
+  beginPhraseDownload,
+  cancelPhraseDownload,
+  confirmPhraseDownload,
+  type SiteApp,
+} from "@/lib/catalog";
 
 type Props = {
   app: SiteApp;
@@ -32,24 +37,61 @@ export default function PhraseDownloadButton({
     setBusy(true);
     setError("");
     setSuccess("");
+    let reservationId = "";
     try {
-      const result = await redeemPhraseForDownload(phrase, app.id);
-      if (!result.ok) {
-        setError(result.error);
+      const started = await beginPhraseDownload(phrase, app.id);
+      if (!started.ok) {
+        setError(started.error);
         return;
       }
-      setSuccess(
-        "Download started. Enter the same phrase once when the PC app activates on that computer.",
-      );
+      reservationId = started.reservationId;
+      setSuccess("Downloading installer… seat counts only after the file finishes.");
+
+      const response = await fetch(started.downloadUrl);
+      if (!response.ok) {
+        await cancelPhraseDownload(reservationId);
+        reservationId = "";
+        setError("Could not download the installer from the site. Your phrase was not used.");
+        setSuccess("");
+        return;
+      }
+
+      const blob = await response.blob();
+      if (!blob.size) {
+        await cancelPhraseDownload(reservationId);
+        reservationId = "";
+        setError("The installer file was empty. Your phrase was not used.");
+        setSuccess("");
+        return;
+      }
+
+      const confirmed = await confirmPhraseDownload(reservationId);
+      reservationId = "";
+      if (!confirmed.ok) {
+        setError(confirmed.error);
+        setSuccess("");
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = result.downloadUrl;
-      a.download = "";
+      a.href = objectUrl;
+      a.download = "LandPlotMapper-Setup-1.0.0.exe";
       a.rel = "noopener";
       document.body.appendChild(a);
       a.click();
       a.remove();
+      URL.revokeObjectURL(objectUrl);
+
+      setSuccess(
+        "Download complete. Enter the same phrase once when the PC app activates on that computer.",
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Download failed.");
+      if (reservationId) {
+        await cancelPhraseDownload(reservationId);
+      }
+      setSuccess("");
+      setError(err instanceof Error ? err.message : "Download failed. Your phrase was not used.");
     } finally {
       setBusy(false);
     }
@@ -103,8 +145,8 @@ export default function PhraseDownloadButton({
                 <p className="text-[11px] tracking-[0.2em] uppercase text-[#152238]/60">Windows PC</p>
                 <h3 className="mt-1 text-xl font-medium text-[#152238]">{app.name}</h3>
                 <p className="mt-2 text-sm text-[#152238]/75">
-                  Enter the phrase code from your admin. Each phrase allows a limited number of
-                  downloads. Each PC needs its own download and activation.
+                  Enter the phrase code from your admin. A seat is used only after the installer
+                  file finishes downloading. Each PC still needs its own activation.
                 </p>
               </div>
               <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="text-[#152238]">
@@ -127,7 +169,7 @@ export default function PhraseDownloadButton({
                 disabled={busy}
                 className="h-11 rounded-[60px] bg-[#152238] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase disabled:opacity-60"
               >
-                {busy ? "Checking…" : "Verify & download"}
+                {busy ? "Downloading…" : "Verify & download"}
               </button>
             </form>
           </div>
