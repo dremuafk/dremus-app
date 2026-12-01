@@ -1609,7 +1609,9 @@ export default function AdminPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="font-medium">Profile picture</h3>
-                    <p className="text-xs opacity-60">Fixed on the About page — does not slide.</p>
+                    <p className="text-xs opacity-60">
+                      Large fixed portrait on About (same size as the photo frame).
+                    </p>
                   </div>
                   <label className="text-sm underline cursor-pointer">
                     Upload profile picture
@@ -1678,7 +1680,7 @@ export default function AdminPage() {
                   <div>
                     <h3 className="font-medium">Slideshow photos</h3>
                     <p className="text-xs opacity-60">
-                      These slide back-to-back on About, like the home page hero.
+                      Slow background slideshow behind the About page.
                     </p>
                   </div>
                   <label className="text-sm underline cursor-pointer">
