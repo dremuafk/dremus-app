@@ -3,7 +3,17 @@ import MobNavbar from "./MobNavbar";
 import Footer from "./Footer";
 import SmoothScroll from "./SmoothScroll";
 
-export default function InnerPageShell({ children }: { children: React.ReactNode }) {
+export default function InnerPageShell({
+  children,
+  bare = false,
+}: {
+  children: React.ReactNode;
+  bare?: boolean;
+}) {
+  if (bare) {
+    return <main className="relative z-10 min-h-screen bg-[#f0f4f8]">{children}</main>;
+  }
+
   return (
     <>
       <SmoothScroll />

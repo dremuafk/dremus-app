@@ -170,7 +170,9 @@ export default function AdminPage() {
   if (!ready) {
     return (
       <InnerPageShell>
-        <div className="min-h-[60vh] flex items-center justify-center text-[#152238]">Loading…</div>
+        <div className="min-h-[60vh] flex items-center justify-center pt-[4.5rem] lg:pt-[5vw] text-[#152238]">
+          Loading…
+        </div>
       </InnerPageShell>
     );
   }
@@ -178,7 +180,7 @@ export default function AdminPage() {
   if (!user) {
     return (
       <InnerPageShell>
-        <section className="min-h-[70vh] flex items-center justify-center px-6 py-24 bg-[#0f1a2a]">
+        <section className="min-h-[70vh] flex items-center justify-center px-6 pt-32 pb-24 bg-[#0f1a2a]">
           <div className="w-full max-w-md rounded-2xl bg-[#152238] p-8 text-[#f4f7fb]">
             <p className="text-[11px] tracking-[0.2em] uppercase text-[#f4f7fb]/60">Admin</p>
             <h1 className="mt-2 text-2xl font-medium">Sign in if you are admin</h1>
@@ -209,7 +211,7 @@ export default function AdminPage() {
   if (!isAdmin) {
     return (
       <InnerPageShell>
-        <section className="min-h-[70vh] flex items-center justify-center px-6 py-24 bg-[#0f1a2a]">
+        <section className="min-h-[70vh] flex items-center justify-center px-6 pt-32 pb-24 bg-[#0f1a2a]">
           <div className="w-full max-w-md rounded-2xl bg-[#152238] p-8 text-[#f4f7fb]">
             <h1 className="text-2xl font-medium">Access denied</h1>
             <p className="mt-3 text-sm text-[#f4f7fb]/75">
@@ -232,14 +234,14 @@ export default function AdminPage() {
   }
 
   return (
-    <InnerPageShell>
+    <InnerPageShell bare>
       <div className="min-h-screen bg-[#f0f4f8] text-[#152238]">
       <header className="bg-[#0f1a2a] text-[#f4f7fb] px-6 py-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-[11px] tracking-[0.2em] uppercase opacity-60">Admin</p>
           <h1 className="text-xl font-medium">Control panel</h1>
         </div>
-        <div className="flex items-center gap-3 text-sm">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <button type="button" onClick={() => void refresh()} className="underline opacity-80">
             Refresh
           </button>

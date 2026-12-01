@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Icon } from "@iconify/react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAuth } from "./AuthProvider";
@@ -10,6 +11,10 @@ function MobNavbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const { isAdmin } = useAuth();
+  const pathname = usePathname();
+  const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isHome = pathname === "/" || pathname === "";
+  const solid = !isHome || isScrolled;
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 40);
@@ -26,11 +31,13 @@ function MobNavbar() {
 
   const close = () => setIsMenuOpen(false);
 
+  if (isAdminRoute) return null;
+
   return (
     <>
       <div
         className={`lg:hidden flex items-center justify-between fixed z-50 px-[1.25rem] py-[.875rem] w-full transition-all duration-300 ${
-          isScrolled ? "bg-[#0f1a2a]/95 backdrop-blur-md" : "bg-transparent"
+          solid ? "bg-[#0f1a2a]/95 backdrop-blur-md" : "bg-transparent"
         }`}
       >
         <Link href="/#top" className="font-black tracking-[0.28em] uppercase text-[#f4f7fb] text-[14px]">

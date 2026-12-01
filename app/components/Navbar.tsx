@@ -2,11 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useAuth } from "./AuthProvider";
 
 function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const { isAdmin } = useAuth();
+  const pathname = usePathname();
+  const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isHome = pathname === "/" || pathname === "";
+  const solid = !isHome || isScrolled;
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 10);
@@ -14,10 +19,12 @@ function Navbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
+  if (isAdminRoute) return null;
+
   return (
     <div
       className={`w-full mx-auto lg:grid hidden grid-cols-3 items-center z-50 top-0 transition-all duration-300 fixed px-[30px] ${
-        isScrolled
+        solid
           ? "bg-[#0f1a2a]/92 backdrop-blur-md h-[5vw]"
           : "bg-transparent h-[7vw]"
       }`}
