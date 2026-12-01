@@ -49,7 +49,35 @@ export type DownloadLog = {
   revoked: boolean;
 };
 
+function mapVideos(raw: unknown): AppItem["promoVideos"] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const row = item as { title?: string; url?: string };
+      const url = row.url ? String(row.url).trim() : "";
+      if (!url) return null;
+      return { title: String(row.title || "Video"), url };
+    })
+    .filter((v): v is NonNullable<typeof v> => !!v);
+}
+
+function mapLinks(raw: unknown): AppItem["extraLinks"] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const row = item as { label?: string; url?: string };
+      const url = row.url ? String(row.url).trim() : "";
+      if (!url) return null;
+      return { label: String(row.label || "Link"), url };
+    })
+    .filter((v): v is NonNullable<typeof v> => !!v);
+}
+
 function mapApp(id: string, data: DocumentData): SiteApp {
+  const screenshots = Array.isArray(data.screenshots) ? data.screenshots.map(String) : [];
+  const gallery = Array.isArray(data.gallery) ? data.gallery.map(String) : [];
   return {
     id,
     name: String(data.name || id),
@@ -65,8 +93,12 @@ function mapApp(id: string, data: DocumentData): SiteApp {
     accent: String(data.accent || "#3d7ea6"),
     icon: data.icon ? String(data.icon) : undefined,
     cover: data.cover ? String(data.cover) : undefined,
-    screenshots: Array.isArray(data.screenshots) ? data.screenshots.map(String) : [],
+    screenshots,
+    gallery,
     features: Array.isArray(data.features) ? data.features.map(String) : [],
+    notes: Array.isArray(data.notes) ? data.notes.map(String).filter((n) => n.trim()) : [],
+    promoVideos: mapVideos(data.promoVideos),
+    extraLinks: mapLinks(data.extraLinks),
     visible: data.visible !== false,
     downloadsPaused: data.downloadsPaused === true,
     // LandPlot Mapper Windows builds always need an admin phrase seat.
@@ -83,7 +115,27 @@ function staticAsSiteApps(): SiteApp[] {
     downloadsPaused: false,
     requiresPhrase: app.id === "landplot-mapper",
     sortOrder: index,
+    notes: app.notes || [],
+    promoVideos: app.promoVideos || [],
+    extraLinks: app.extraLinks || [],
+    gallery: app.gallery || [],
   }));
+}
+
+export async function loadPublicAppById(id: string): Promise<SiteApp | null> {
+  const wanted = id.trim();
+  if (!wanted) return null;
+  try {
+    const snap = await getDoc(doc(db, "site_apps", wanted));
+    if (snap.exists()) {
+      const app = mapApp(snap.id, snap.data());
+      if (!app.visible) return null;
+      return app;
+    }
+  } catch {
+    /* fall through to static */
+  }
+  return staticAsSiteApps().find((app) => app.id === wanted && app.visible) || null;
 }
 
 /** Public catalog: Firestore when available, else static fallback. */

@@ -157,7 +157,10 @@ export default function AdminPage() {
     }
   }
 
-  async function uploadAppFile(file: File, kind: "exe" | "icon" | "screenshot") {
+  async function uploadAppFile(
+    file: File,
+    kind: "exe" | "icon" | "screenshot" | "cover" | "gallery" | "video",
+  ) {
     if (!appForm) return;
     setBusy(true);
     setError("");
@@ -170,6 +173,18 @@ export default function AdminPage() {
         setAppForm({ ...appForm, windowsDownloadUrl: url });
       } else if (kind === "icon") {
         setAppForm({ ...appForm, icon: url });
+      } else if (kind === "cover") {
+        setAppForm({ ...appForm, cover: url });
+      } else if (kind === "gallery") {
+        setAppForm({
+          ...appForm,
+          gallery: [...(appForm.gallery || []), url],
+        });
+      } else if (kind === "video") {
+        setAppForm({
+          ...appForm,
+          promoVideos: [...(appForm.promoVideos || []), { title: file.name, url }],
+        });
       } else {
         setAppForm({
           ...appForm,
@@ -634,7 +649,11 @@ export default function AdminPage() {
                       requiresPhrase: false,
                       sortOrder: apps.length,
                       screenshots: [],
+                      gallery: [],
                       features: [],
+                      notes: [],
+                      promoVideos: [],
+                      extraLinks: [],
                     })
                   }
                 >
@@ -649,7 +668,17 @@ export default function AdminPage() {
                       <button
                         type="button"
                         className="w-full text-left rounded-xl border px-4 py-3 hover:bg-[#f0f4f8]"
-                        onClick={() => setAppForm(app)}
+                        onClick={() =>
+                          setAppForm({
+                            ...app,
+                            notes: app.notes || [],
+                            promoVideos: app.promoVideos || [],
+                            extraLinks: app.extraLinks || [],
+                            gallery: app.gallery || [],
+                            screenshots: app.screenshots || [],
+                            features: app.features || [],
+                          })
+                        }
                       >
                         <div className="flex items-center justify-between">
                           <span className="font-medium">{app.name}</span>
@@ -723,8 +752,158 @@ export default function AdminPage() {
                     Require phrase code for Windows download
                   </label>
 
+                  <textarea
+                    className="min-h-24 rounded-xl border px-3 py-2 text-sm"
+                    value={(appForm.features || []).join("\n")}
+                    onChange={(e) =>
+                      setAppForm({
+                        ...appForm,
+                        features: e.target.value
+                          .split("\n")
+                          .map((line) => line.trim())
+                          .filter(Boolean),
+                      })
+                    }
+                    placeholder="Features — one per line"
+                  />
+                  <textarea
+                    className="min-h-24 rounded-xl border px-3 py-2 text-sm"
+                    value={(appForm.notes || []).join("\n\n")}
+                    onChange={(e) =>
+                      setAppForm({
+                        ...appForm,
+                        notes: e.target.value
+                          .split(/\n\s*\n/)
+                          .map((p) => p.trim())
+                          .filter(Boolean),
+                      })
+                    }
+                    placeholder="Detail-page notes — separate paragraphs with a blank line"
+                  />
+
+                  <div className="rounded-xl border p-3 grid gap-2">
+                    <p className="text-sm font-medium">Extra links</p>
+                    {(appForm.extraLinks || []).map((link, index) => (
+                      <div key={`link-${index}`} className="grid sm:grid-cols-[1fr_1.4fr_auto] gap-2">
+                        <input
+                          className="h-9 rounded-lg border px-2 text-sm"
+                          value={link.label}
+                          placeholder="Label"
+                          onChange={(e) => {
+                            const extraLinks = [...(appForm.extraLinks || [])];
+                            extraLinks[index] = { ...link, label: e.target.value };
+                            setAppForm({ ...appForm, extraLinks });
+                          }}
+                        />
+                        <input
+                          className="h-9 rounded-lg border px-2 text-sm"
+                          value={link.url}
+                          placeholder="https://"
+                          onChange={(e) => {
+                            const extraLinks = [...(appForm.extraLinks || [])];
+                            extraLinks[index] = { ...link, url: e.target.value };
+                            setAppForm({ ...appForm, extraLinks });
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="text-sm text-red-700 underline"
+                          onClick={() =>
+                            setAppForm({
+                              ...appForm,
+                              extraLinks: (appForm.extraLinks || []).filter((_, i) => i !== index),
+                            })
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="text-sm underline justify-self-start"
+                      onClick={() =>
+                        setAppForm({
+                          ...appForm,
+                          extraLinks: [...(appForm.extraLinks || []), { label: "Resource", url: "" }],
+                        })
+                      }
+                    >
+                      Add link
+                    </button>
+                  </div>
+
+                  <div className="rounded-xl border p-3 grid gap-2">
+                    <p className="text-sm font-medium">Promo videos (YouTube / Vimeo / MP4 URL)</p>
+                    {(appForm.promoVideos || []).map((video, index) => (
+                      <div key={`video-${index}`} className="grid sm:grid-cols-[1fr_1.4fr_auto] gap-2">
+                        <input
+                          className="h-9 rounded-lg border px-2 text-sm"
+                          value={video.title}
+                          placeholder="Title"
+                          onChange={(e) => {
+                            const promoVideos = [...(appForm.promoVideos || [])];
+                            promoVideos[index] = { ...video, title: e.target.value };
+                            setAppForm({ ...appForm, promoVideos });
+                          }}
+                        />
+                        <input
+                          className="h-9 rounded-lg border px-2 text-sm"
+                          value={video.url}
+                          placeholder="https://youtube.com/..."
+                          onChange={(e) => {
+                            const promoVideos = [...(appForm.promoVideos || [])];
+                            promoVideos[index] = { ...video, url: e.target.value };
+                            setAppForm({ ...appForm, promoVideos });
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="text-sm text-red-700 underline"
+                          onClick={() =>
+                            setAppForm({
+                              ...appForm,
+                              promoVideos: (appForm.promoVideos || []).filter((_, i) => i !== index),
+                            })
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                    <div className="flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        className="text-sm underline"
+                        onClick={() =>
+                          setAppForm({
+                            ...appForm,
+                            promoVideos: [
+                              ...(appForm.promoVideos || []),
+                              { title: "Promo video", url: "" },
+                            ],
+                          })
+                        }
+                      >
+                        Add video URL
+                      </button>
+                      <label className="text-sm underline cursor-pointer">
+                        Upload video file
+                        <input
+                          type="file"
+                          accept="video/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) void uploadAppFile(file, "video");
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
                   <div className="grid gap-2 text-sm">
-                    <label className="flex items-center gap-2">
+                    <label className="flex flex-wrap items-center gap-2">
                       Upload .exe / installer
                       <input
                         type="file"
@@ -735,7 +914,7 @@ export default function AdminPage() {
                         }}
                       />
                     </label>
-                    <label className="flex items-center gap-2">
+                    <label className="flex flex-wrap items-center gap-2">
                       Upload icon
                       <input
                         type="file"
@@ -746,7 +925,18 @@ export default function AdminPage() {
                         }}
                       />
                     </label>
-                    <label className="flex items-center gap-2">
+                    <label className="flex flex-wrap items-center gap-2">
+                      Upload cover image
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void uploadAppFile(file, "cover");
+                        }}
+                      />
+                    </label>
+                    <label className="flex flex-wrap items-center gap-2">
                       Upload screenshot
                       <input
                         type="file"
@@ -757,14 +947,87 @@ export default function AdminPage() {
                         }}
                       />
                     </label>
+                    <label className="flex flex-wrap items-center gap-2">
+                      Upload gallery photo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void uploadAppFile(file, "gallery");
+                        }}
+                      />
+                    </label>
                   </div>
+
+                  {(appForm.screenshots || []).length > 0 && (
+                    <div className="rounded-xl border p-3">
+                      <p className="text-sm font-medium mb-2">Screenshots</p>
+                      <ul className="space-y-2">
+                        {(appForm.screenshots || []).map((src) => (
+                          <li key={src} className="flex items-center gap-3 text-xs">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={src} alt="" className="w-10 h-14 object-cover rounded" />
+                            <span className="break-all flex-1 opacity-70">{src}</span>
+                            <button
+                              type="button"
+                              className="text-red-700 underline"
+                              onClick={() =>
+                                setAppForm({
+                                  ...appForm,
+                                  screenshots: (appForm.screenshots || []).filter((s) => s !== src),
+                                })
+                              }
+                            >
+                              Remove
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {(appForm.gallery || []).length > 0 && (
+                    <div className="rounded-xl border p-3">
+                      <p className="text-sm font-medium mb-2">Gallery</p>
+                      <ul className="space-y-2">
+                        {(appForm.gallery || []).map((src) => (
+                          <li key={src} className="flex items-center gap-3 text-xs">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={src} alt="" className="w-10 h-14 object-cover rounded" />
+                            <span className="break-all flex-1 opacity-70">{src}</span>
+                            <button
+                              type="button"
+                              className="text-red-700 underline"
+                              onClick={() =>
+                                setAppForm({
+                                  ...appForm,
+                                  gallery: (appForm.gallery || []).filter((s) => s !== src),
+                                })
+                              }
+                            >
+                              Remove
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       className="h-11 px-5 rounded-[60px] bg-[#152238] text-white text-[12px] tracking-[0.15em] uppercase"
                       onClick={() =>
-                        void saveSiteApp(appForm)
+                        void saveSiteApp({
+                          ...appForm,
+                          notes: appForm.notes || [],
+                          promoVideos: appForm.promoVideos || [],
+                          extraLinks: appForm.extraLinks || [],
+                          gallery: appForm.gallery || [],
+                          features: appForm.features || [],
+                          screenshots: appForm.screenshots || [],
+                        })
                           .then(() => {
                             setNotice("App saved.");
                             setAppForm(null);

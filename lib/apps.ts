@@ -2,6 +2,16 @@ import { asset, basePath } from "./paths";
 
 export type AppPlatform = "windows" | "android";
 
+export type AppPromoVideo = {
+  title: string;
+  url: string;
+};
+
+export type AppExtraLink = {
+  label: string;
+  url: string;
+};
+
 export interface AppItem {
   id: string;
   name: string;
@@ -16,7 +26,19 @@ export interface AppItem {
   icon?: string;
   cover?: string;
   screenshots?: string[];
+  gallery?: string[];
   features?: string[];
+  /** Extra detail-page notes shown under the description. */
+  notes?: string[];
+  /** YouTube / Vimeo / direct MP4 promotional videos. */
+  promoVideos?: AppPromoVideo[];
+  /** Extra buttons / resource links on the detail page. */
+  extraLinks?: AppExtraLink[];
+}
+
+/** Public detail URL for an app (works with static GitHub Pages export). */
+export function appDetailPath(id: string): string {
+  return `/apps/view/?id=${encodeURIComponent(id)}`;
 }
 
 export const CONTACT_EMAIL = "murtessaafework@gmail.com";

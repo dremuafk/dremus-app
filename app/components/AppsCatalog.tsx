@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Icon } from "@iconify/react";
 import { loadPublicApps, type SiteApp } from "@/lib/catalog";
-import { apps as staticApps } from "@/lib/apps";
+import { appDetailPath, apps as staticApps } from "@/lib/apps";
 import PhraseDownloadButton from "./PhraseDownloadButton";
 
 function fallbackApps(): SiteApp[] {
@@ -112,7 +113,11 @@ export default function AppsCatalog({ mode = "page" }: Props) {
                   {app.category} · {app.version}
                 </p>
               </div>
-              <h3 className="lg:text-[2.4vw] text-[32px] font-medium text-[#152238]">{app.name}</h3>
+              <h3 className="lg:text-[2.4vw] text-[32px] font-medium text-[#152238]">
+                <Link href={appDetailPath(app.id)} className="hover:opacity-80 transition-opacity">
+                  {app.name}
+                </Link>
+              </h3>
               <p className="lg:text-[1vw] text-[15px] text-[#152238]/80 mt-[12px]">{app.tagline}</p>
               <p className="lg:text-[1vw] text-[15px] lg:leading-[1.5vw] leading-[24px] text-[#152238] mt-[28px]">
                 {app.description}
@@ -208,7 +213,11 @@ export default function AppsCatalog({ mode = "page" }: Props) {
                 {app.category} · {app.version}
               </p>
             </div>
-            <h2 className="mt-1 text-[32px] lg:text-[2.2vw] font-medium text-[#152238]">{app.name}</h2>
+            <h2 className="mt-1 text-[32px] lg:text-[2.2vw] font-medium text-[#152238]">
+              <Link href={appDetailPath(app.id)} className="hover:opacity-80 transition-opacity">
+                {app.name}
+              </Link>
+            </h2>
             <p className="mt-3 text-[#152238]/80">{app.tagline}</p>
             <p className="mt-6 text-[15px] leading-[1.65] text-[#152238] max-w-[48ch]">{app.description}</p>
             {app.features && (
