@@ -15,7 +15,7 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { apps as staticApps, type AppItem } from "./apps";
-import { resolvePublicUrl } from "./paths";
+import { resolveMediaUrl, resolvePublicUrl } from "./paths";
 
 export type SiteApp = AppItem & {
   visible: boolean;
@@ -77,8 +77,12 @@ function mapLinks(raw: unknown): AppItem["extraLinks"] {
 }
 
 function mapApp(id: string, data: DocumentData): SiteApp {
-  const screenshots = Array.isArray(data.screenshots) ? data.screenshots.map(String) : [];
-  const gallery = Array.isArray(data.gallery) ? data.gallery.map(String) : [];
+  const screenshots = Array.isArray(data.screenshots)
+    ? data.screenshots.map((s) => resolveMediaUrl(String(s))).filter(Boolean)
+    : [];
+  const gallery = Array.isArray(data.gallery)
+    ? data.gallery.map((s) => resolveMediaUrl(String(s))).filter(Boolean)
+    : [];
   return {
     id,
     name: String(data.name || id),
@@ -92,8 +96,8 @@ function mapApp(id: string, data: DocumentData): SiteApp {
       : undefined,
     playStoreUrl: data.playStoreUrl ? String(data.playStoreUrl) : undefined,
     accent: String(data.accent || "#3d7ea6"),
-    icon: data.icon ? String(data.icon) : undefined,
-    cover: data.cover ? String(data.cover) : undefined,
+    icon: data.icon ? resolveMediaUrl(String(data.icon)) || undefined : undefined,
+    cover: data.cover ? resolveMediaUrl(String(data.cover)) || undefined : undefined,
     screenshots,
     gallery,
     features: Array.isArray(data.features) ? data.features.map(String) : [],
@@ -106,6 +110,28 @@ function mapApp(id: string, data: DocumentData): SiteApp {
     requiresPhrase: id === "landplot-mapper" ? true : data.requiresPhrase === true,
     sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 0,
     updatedAt: data.updatedAt?.toDate?.()?.toISOString?.() || data.updatedAt || undefined,
+  };
+}
+
+/** Prefer packaged public/ media for known apps (fast on GH Pages). */
+export function mergeWithLocalMedia(remote: SiteApp, local?: SiteApp | null): SiteApp;
+export function mergeWithLocalMedia(remote: SiteApp[], local: SiteApp[]): SiteApp[];
+export function mergeWithLocalMedia(
+  remote: SiteApp | SiteApp[],
+  local?: SiteApp | SiteApp[] | null,
+): SiteApp | SiteApp[] {
+  if (Array.isArray(remote)) {
+    const byId = new Map((local as SiteApp[]).map((app) => [app.id, app]));
+    return remote.map((app) => mergeWithLocalMedia(app, byId.get(app.id) || null));
+  }
+  const base = (local as SiteApp | null | undefined) || null;
+  if (!base) return remote;
+  return {
+    ...remote,
+    icon: base.icon || remote.icon,
+    cover: base.cover || remote.cover,
+    screenshots: base.screenshots?.length ? base.screenshots : remote.screenshots,
+    gallery: base.gallery?.length ? base.gallery : remote.gallery,
   };
 }
 
@@ -126,43 +152,51 @@ function staticAsSiteApps(): SiteApp[] {
 export async function loadPublicAppById(id: string): Promise<SiteApp | null> {
   const wanted = id.trim();
   if (!wanted) return null;
+  const local = staticAsSiteApps().find((app) => app.id === wanted) || null;
   try {
     const snap = await getDoc(doc(db, "site_apps", wanted));
     if (snap.exists()) {
       const app = mapApp(snap.id, snap.data());
       if (!app.visible) return null;
-      return app;
+      return mergeWithLocalMedia(app, local);
     }
   } catch {
     /* fall through to static */
   }
-  return staticAsSiteApps().find((app) => app.id === wanted && app.visible) || null;
+  return local && local.visible ? local : null;
 }
 
 /** Public catalog: Firestore when available, else static fallback. */
 export async function loadPublicApps(): Promise<SiteApp[]> {
+  const local = staticAsSiteApps();
   try {
     const snap = await getDocs(collection(db, "site_apps"));
     if (snap.empty) {
-      return staticAsSiteApps().filter((a) => a.visible);
+      return local.filter((a) => a.visible);
     }
-    return snap.docs
-      .map((d) => mapApp(d.id, d.data()))
-      .filter((a) => a.visible)
-      .sort((a, b) => a.sortOrder - b.sortOrder);
+    return mergeWithLocalMedia(
+      snap.docs
+        .map((d) => mapApp(d.id, d.data()))
+        .filter((a) => a.visible)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+      local,
+    );
   } catch {
-    return staticAsSiteApps().filter((a) => a.visible);
+    return local.filter((a) => a.visible);
   }
 }
 
 export async function loadAllAppsAdmin(): Promise<SiteApp[]> {
+  const local = staticAsSiteApps();
   const snap = await getDocs(collection(db, "site_apps"));
   if (snap.empty) {
-    return staticAsSiteApps();
+    return local;
   }
-  return snap.docs
-    .map((d) => mapApp(d.id, d.data()))
-    .sort((a, b) => a.sortOrder - b.sortOrder);
+  // Prefer fast packaged icons/screenshots when present; keep admin uploads for custom apps.
+  return mergeWithLocalMedia(
+    snap.docs.map((d) => mapApp(d.id, d.data())).sort((a, b) => a.sortOrder - b.sortOrder),
+    local,
+  );
 }
 
 /** Seed static apps into Firestore once (admin). */

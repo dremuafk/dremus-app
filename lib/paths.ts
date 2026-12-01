@@ -18,6 +18,13 @@ export function asset(path: string): string {
   return `${basePath}${normalized}`;
 }
 
+function fixGithubPagesPath(url: string): string {
+  const root = `https://dremuafk.github.io${basePath || FALLBACK_BASE}`;
+  return url
+    .replace("https://dremuafk.github.io/downloads/", `${root}/downloads/`)
+    .replace("https://dremuafk.github.io/apps/", `${root}/apps/`);
+}
+
 /**
  * Resolve a download / media URL so GitHub Pages never hits
  * https://dremuafk.github.io/downloads/... (missing /dremus-app).
@@ -27,10 +34,7 @@ export function resolvePublicUrl(pathOrUrl: string | undefined, fallbackPath?: s
   if (!raw) return "";
 
   if (raw.startsWith("http://") || raw.startsWith("https://")) {
-    return raw.replace(
-      "https://dremuafk.github.io/downloads/",
-      `https://dremuafk.github.io${basePath || FALLBACK_BASE}/downloads/`,
-    );
+    return fixGithubPagesPath(raw);
   }
 
   const prefixed = asset(raw);
@@ -44,4 +48,14 @@ export function resolvePublicUrl(pathOrUrl: string | undefined, fallbackPath?: s
       ? prefixed
       : `${FALLBACK_BASE}${prefixed.startsWith("/") ? prefixed : `/${prefixed}`}`;
   return `${origin}${withBase.startsWith("/") ? withBase : `/${withBase}`}`;
+}
+
+/** Icons, covers, screenshots, gallery — keep relative paths on the GH Pages basePath. */
+export function resolveMediaUrl(pathOrUrl: string | undefined): string {
+  const raw = (pathOrUrl || "").trim();
+  if (!raw) return "";
+  if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("data:")) {
+    return fixGithubPagesPath(raw);
+  }
+  return asset(raw);
 }

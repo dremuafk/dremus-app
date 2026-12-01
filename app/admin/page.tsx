@@ -1298,7 +1298,8 @@ export default function AdminPage() {
           <section className="bg-white rounded-2xl p-5 shadow-sm max-w-3xl">
             <h2 className="text-lg font-medium">Edit About page</h2>
             <p className="mt-2 text-sm opacity-70">
-              Changes show on the public About page after you save. Photos upload to Firebase Storage.
+              Changes show on the public About page after you save. Use a fixed profile picture plus
+              multiple slideshow photos (same slide style as the home page).
             </p>
             <div className="mt-4 grid gap-3">
               <input
@@ -1364,31 +1365,105 @@ export default function AdminPage() {
                 placeholder="Location"
               />
 
-              <div className="rounded-xl border p-4">
+              <div className="rounded-xl border p-4 grid gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="font-medium">Photos</h3>
+                  <div>
+                    <h3 className="font-medium">Profile picture</h3>
+                    <p className="text-xs opacity-60">Fixed on the About page — does not slide.</p>
+                  </div>
                   <label className="text-sm underline cursor-pointer">
-                    Upload photo
+                    Upload profile picture
                     <input
                       type="file"
                       accept="image/*"
                       className="hidden"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
+                        e.target.value = "";
                         if (!file) return;
-                        void withBusy("Uploading photo…", async () => {
-                          const path = `site_about/${Date.now()}-${file.name}`;
+                        void withBusy("Uploading profile…", async () => {
+                          const path = `site_about/profile-${Date.now()}-${file.name}`;
                           const storageRef = ref(storage, path);
                           await uploadBytes(storageRef, file);
                           const url = await getDownloadURL(storageRef);
                           setAboutForm((prev) => ({
                             ...prev,
-                            photos: [...prev.photos, { url, alt: file.name }],
+                            profilePhoto: { url, alt: prev.nameLabel || file.name },
                           }));
                           return true;
                         }).then((ok) => {
                           if (ok) {
-                            flashNotice("Photo uploaded. Click Save About to publish.");
+                            flashNotice("Profile picture uploaded. Click Save About.");
+                          }
+                        });
+                      }}
+                    />
+                  </label>
+                </div>
+                {aboutForm.profilePhoto?.url ? (
+                  <div className="flex items-center gap-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={aboutForm.profilePhoto.url}
+                      alt={aboutForm.profilePhoto.alt}
+                      className="w-20 h-20 rounded-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      className="text-sm text-red-700 underline"
+                      onClick={() =>
+                        setAboutForm({ ...aboutForm, profilePhoto: null })
+                      }
+                    >
+                      Remove profile picture
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-sm opacity-60">No profile picture yet.</p>
+                )}
+              </div>
+
+              <div className="rounded-xl border p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-medium">Slideshow photos</h3>
+                    <p className="text-xs opacity-60">
+                      These slide back-to-back on About, like the home page hero.
+                    </p>
+                  </div>
+                  <label className="text-sm underline cursor-pointer">
+                    Upload photos
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files || []);
+                        e.target.value = "";
+                        if (!files.length) return;
+                        void withBusy(
+                          files.length > 1 ? `Uploading ${files.length} photos…` : "Uploading photo…",
+                          async () => {
+                            const uploaded: { url: string; alt: string }[] = [];
+                            for (const file of files) {
+                              const path = `site_about/slide-${Date.now()}-${file.name}`;
+                              const storageRef = ref(storage, path);
+                              await uploadBytes(storageRef, file);
+                              const url = await getDownloadURL(storageRef);
+                              uploaded.push({ url, alt: file.name });
+                            }
+                            setAboutForm((prev) => ({
+                              ...prev,
+                              photos: [...prev.photos, ...uploaded],
+                            }));
+                            return uploaded.length;
+                          },
+                        ).then((count) => {
+                          if (count) {
+                            flashNotice(
+                              `${count} photo${count === 1 ? "" : "s"} uploaded. Click Save About.`,
+                            );
                           }
                         });
                       }}
@@ -1397,7 +1472,7 @@ export default function AdminPage() {
                 </div>
                 <ul className="mt-3 space-y-3">
                   {aboutForm.photos.length === 0 && (
-                    <li className="text-sm opacity-60">No photos yet.</li>
+                    <li className="text-sm opacity-60">No slideshow photos yet.</li>
                   )}
                   {aboutForm.photos.map((photo, index) => (
                     <li key={`${photo.url}-${index}`} className="flex gap-3 items-start">
@@ -1414,18 +1489,50 @@ export default function AdminPage() {
                           }}
                           placeholder="Alt text"
                         />
-                        <button
-                          type="button"
-                          className="text-sm text-red-700 underline justify-self-start"
-                          onClick={() =>
-                            setAboutForm({
-                              ...aboutForm,
-                              photos: aboutForm.photos.filter((_, i) => i !== index),
-                            })
-                          }
-                        >
-                          Remove
-                        </button>
+                        <div className="flex flex-wrap gap-3">
+                          <button
+                            type="button"
+                            className="text-sm underline disabled:opacity-30"
+                            disabled={index === 0}
+                            onClick={() => {
+                              if (index === 0) return;
+                              const photos = [...aboutForm.photos];
+                              const tmp = photos[index - 1];
+                              photos[index - 1] = photos[index];
+                              photos[index] = tmp;
+                              setAboutForm({ ...aboutForm, photos });
+                            }}
+                          >
+                            Up
+                          </button>
+                          <button
+                            type="button"
+                            className="text-sm underline disabled:opacity-30"
+                            disabled={index === aboutForm.photos.length - 1}
+                            onClick={() => {
+                              if (index >= aboutForm.photos.length - 1) return;
+                              const photos = [...aboutForm.photos];
+                              const tmp = photos[index + 1];
+                              photos[index + 1] = photos[index];
+                              photos[index] = tmp;
+                              setAboutForm({ ...aboutForm, photos });
+                            }}
+                          >
+                            Down
+                          </button>
+                          <button
+                            type="button"
+                            className="text-sm text-red-700 underline"
+                            onClick={() =>
+                              setAboutForm({
+                                ...aboutForm,
+                                photos: aboutForm.photos.filter((_, i) => i !== index),
+                              })
+                            }
+                          >
+                            Remove
+                          </button>
+                        </div>
                       </div>
                     </li>
                   ))}

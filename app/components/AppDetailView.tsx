@@ -65,6 +65,9 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
                 alt=""
                 width={72}
                 height={72}
+                loading="eager"
+                decoding="async"
+                fetchPriority="high"
                 className="w-[72px] h-[72px] rounded-2xl object-cover bg-white/10"
               />
             )}

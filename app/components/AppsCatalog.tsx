@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@iconify/react";
-import { loadPublicApps, type SiteApp } from "@/lib/catalog";
+import { loadPublicApps, mergeWithLocalMedia, type SiteApp } from "@/lib/catalog";
 import { appDetailPath, apps as staticApps } from "@/lib/apps";
 import PhraseDownloadButton from "./PhraseDownloadButton";
 
@@ -15,21 +15,6 @@ function fallbackApps(): SiteApp[] {
     requiresPhrase: app.id === "landplot-mapper",
     sortOrder: index,
   }));
-}
-
-/** Keep fast local media even when Firestore updates text / download settings. */
-function mergeWithLocalMedia(remote: SiteApp[], local: SiteApp[]): SiteApp[] {
-  const byId = new Map(local.map((app) => [app.id, app]));
-  return remote.map((app) => {
-    const base = byId.get(app.id);
-    if (!base) return app;
-    return {
-      ...app,
-      icon: base.icon || app.icon,
-      cover: base.cover || app.cover,
-      screenshots: base.screenshots?.length ? base.screenshots : app.screenshots,
-    };
-  });
 }
 
 function Shot({

@@ -1,7 +1,7 @@
-import { doc, getDoc, setDoc, Timestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, Timestamp, deleteField } from "firebase/firestore";
 import { CONTACT_EMAIL, CONTACT_PHONE } from "./apps";
 import { db } from "./firebase";
-import { resolvePublicUrl } from "./paths";
+import { resolveMediaUrl } from "./paths";
 
 export type AboutPhoto = {
   url: string;
@@ -15,6 +15,9 @@ export type AboutContent = {
   nameLabel: string;
   headline: string;
   paragraphs: string[];
+  /** Fixed portrait on the About page (does not slide). */
+  profilePhoto?: AboutPhoto | null;
+  /** Slideshow photos (same rhythm as the home hero). */
   photos: AboutPhoto[];
   email: string;
   phone: string;
@@ -31,15 +34,29 @@ export const defaultAbout: AboutContent = {
     "I build practical software for Android and Windows. Dremu's App is the public home for those products — desktop installers you can download here, and Android apps on Google Play.",
     "Based in Addis Ababa, Ethiopia. This About page will grow with more personal detail later — for now, the apps and how to reach me are what matter most.",
   ],
+  profilePhoto: null,
   photos: [],
   email: CONTACT_EMAIL,
   phone: CONTACT_PHONE,
   location: "Addis Ababa, Ethiopia",
 };
 
+function mapPhoto(item: unknown, fallbackAlt: string): AboutPhoto | null {
+  if (!item || typeof item !== "object") return null;
+  const row = item as { url?: string; alt?: string };
+  const url = row.url ? resolveMediaUrl(String(row.url)) : "";
+  if (!url) return null;
+  return { url, alt: String(row.alt || fallbackAlt) };
+}
+
 function mapAbout(data: Record<string, unknown> | undefined): AboutContent {
   if (!data) return { ...defaultAbout };
   const photosRaw = Array.isArray(data.photos) ? data.photos : [];
+  const profile =
+    mapPhoto(data.profilePhoto, "Profile photo") ||
+    (typeof data.profilePhotoUrl === "string"
+      ? mapPhoto({ url: data.profilePhotoUrl, alt: "Profile photo" }, "Profile photo")
+      : null);
   return {
     eyebrow: String(data.eyebrow || defaultAbout.eyebrow),
     title: String(data.title || defaultAbout.title),
@@ -49,14 +66,9 @@ function mapAbout(data: Record<string, unknown> | undefined): AboutContent {
     paragraphs: Array.isArray(data.paragraphs)
       ? data.paragraphs.map(String).filter((p) => p.trim())
       : [...defaultAbout.paragraphs],
+    profilePhoto: profile,
     photos: photosRaw
-      .map((item) => {
-        if (!item || typeof item !== "object") return null;
-        const row = item as { url?: string; alt?: string };
-        const url = row.url ? resolvePublicUrl(String(row.url)) : "";
-        if (!url) return null;
-        return { url, alt: String(row.alt || "About photo") };
-      })
+      .map((item) => mapPhoto(item, "About photo"))
       .filter((p): p is AboutPhoto => !!p),
     email: String(data.email || defaultAbout.email),
     phone: String(data.phone || defaultAbout.phone),
@@ -75,6 +87,10 @@ export async function loadAboutContent(): Promise<AboutContent> {
 }
 
 export async function saveAboutContent(content: AboutContent): Promise<void> {
+  const profile = content.profilePhoto?.url?.trim()
+    ? { url: content.profilePhoto.url.trim(), alt: content.profilePhoto.alt || "Profile photo" }
+    : null;
+
   await setDoc(
     doc(db, "site_content", "about"),
     {
@@ -84,7 +100,10 @@ export async function saveAboutContent(content: AboutContent): Promise<void> {
       nameLabel: content.nameLabel,
       headline: content.headline,
       paragraphs: content.paragraphs.filter((p) => p.trim()),
-      photos: content.photos.map((p) => ({ url: p.url, alt: p.alt })),
+      profilePhoto: profile || deleteField(),
+      photos: content.photos
+        .map((p) => ({ url: (p.url || "").trim(), alt: p.alt || "About photo" }))
+        .filter((p) => !!p.url),
       email: content.email,
       phone: content.phone,
       location: content.location,
