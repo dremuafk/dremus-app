@@ -141,11 +141,15 @@ export default function AdminPage() {
           message =
             "Upload stuck — Firebase Storage is probably not enabled. Open Firebase Console → Storage and finish setup.";
         }
-        patchUploadJob(id, {
-          status: cancelled ? "cancelled" : "error",
-          error: cancelled ? "Cancelled" : message,
-          task: undefined,
-        });
+        if (cancelled) {
+          setUploadJobs((prev) => prev.filter((job) => job.id !== id));
+        } else {
+          patchUploadJob(id, {
+            status: "error",
+            error: message,
+            task: undefined,
+          });
+        }
         reject(err instanceof Error ? err : new Error(message));
       };
 
@@ -203,14 +207,15 @@ export default function AdminPage() {
       } catch {
         /* ignore */
       }
-      return prev.map((j) =>
-        j.id === id ? { ...j, status: "cancelled", error: "Cancelled", task: undefined } : j,
-      );
+      // Remove the row so the upload control returns to its default label.
+      return prev.filter((j) => j.id !== id);
     });
   }
 
   function jobsForSlot(slot: string) {
-    return uploadJobs.filter((job) => job.slot === slot);
+    return uploadJobs.filter(
+      (job) => job.slot === slot && (job.status === "uploading" || job.status === "error"),
+    );
   }
 
   function renderSlotStatus(slot: string) {
@@ -223,8 +228,6 @@ export default function AdminPage() {
             <div className="flex items-center justify-between gap-2">
               <span className="truncate">
                 {job.status === "uploading" && `Uploading ${job.progress}%`}
-                {job.status === "done" && "Uploaded"}
-                {job.status === "cancelled" && "Cancelled"}
                 {job.status === "error" && (job.error || "Failed")}
               </span>
               {job.status === "uploading" ? (
@@ -234,6 +237,16 @@ export default function AdminPage() {
                   onClick={() => cancelUpload(job.id)}
                 >
                   Cancel
+                </button>
+              ) : job.status === "error" ? (
+                <button
+                  type="button"
+                  className="underline shrink-0 opacity-70"
+                  onClick={() =>
+                    setUploadJobs((prev) => prev.filter((j) => j.id !== job.id))
+                  }
+                >
+                  Dismiss
                 </button>
               ) : null}
             </div>
