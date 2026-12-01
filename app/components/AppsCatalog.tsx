@@ -16,21 +16,68 @@ function fallbackApps(): SiteApp[] {
   }));
 }
 
+/** Keep fast local media even when Firestore updates text / download settings. */
+function mergeWithLocalMedia(remote: SiteApp[], local: SiteApp[]): SiteApp[] {
+  const byId = new Map(local.map((app) => [app.id, app]));
+  return remote.map((app) => {
+    const base = byId.get(app.id);
+    if (!base) return app;
+    return {
+      ...app,
+      icon: base.icon || app.icon,
+      cover: base.cover || app.cover,
+      screenshots: base.screenshots?.length ? base.screenshots : app.screenshots,
+    };
+  });
+}
+
+function Shot({
+  src,
+  alt,
+  priority = false,
+}: {
+  src: string;
+  alt: string;
+  priority?: boolean;
+}) {
+  return (
+    <div className="relative aspect-[9/16] overflow-hidden bg-[#0f1a2a] [content-visibility:auto]">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        width={420}
+        height={747}
+        sizes="(max-width: 1024px) 30vw, 220px"
+        loading={priority ? "eager" : "lazy"}
+        decoding="async"
+        fetchPriority={priority ? "high" : "low"}
+        className="absolute inset-0 w-full h-full object-cover"
+      />
+    </div>
+  );
+}
+
 type Props = {
   mode?: "home" | "page";
 };
 
 export default function AppsCatalog({ mode = "page" }: Props) {
-  const [apps, setApps] = useState<SiteApp[]>(fallbackApps());
+  const local = fallbackApps();
+  const [apps, setApps] = useState<SiteApp[]>(local);
 
   useEffect(() => {
     let cancelled = false;
     loadPublicApps().then((list) => {
-      if (!cancelled && list.length) setApps(list);
+      if (!cancelled && list.length) {
+        setApps(mergeWithLocalMedia(list, local));
+      }
     });
     return () => {
       cancelled = true;
     };
+    // local is stable for this mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (mode === "home") {
@@ -52,8 +99,9 @@ export default function AppsCatalog({ mode = "page" }: Props) {
                     alt={`${app.name} icon`}
                     width={56}
                     height={56}
-                    loading="lazy"
+                    loading={index === 0 ? "eager" : "lazy"}
                     decoding="async"
+                    fetchPriority={index === 0 ? "high" : "auto"}
                     className="rounded-[14px] w-14 h-14 object-cover"
                   />
                 )}
@@ -101,23 +149,27 @@ export default function AppsCatalog({ mode = "page" }: Props) {
             <div className="lg:w-[50%] w-full">
               {app.screenshots && app.screenshots.length > 0 ? (
                 <div className="grid grid-cols-3 gap-3">
-                  {app.screenshots.slice(0, 3).map((src) => (
-                    <div key={src} className="relative aspect-[9/16] overflow-hidden bg-[#0f1a2a]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={src}
-                        alt={`${app.name} screenshot`}
-                        loading="lazy"
-                        decoding="async"
-                        className="absolute inset-0 w-full h-full object-cover"
-                      />
-                    </div>
+                  {app.screenshots.slice(0, 3).map((src, shotIndex) => (
+                    <Shot
+                      key={src}
+                      src={src}
+                      alt={`${app.name} screenshot`}
+                      priority={index === 0 && shotIndex < 2}
+                    />
                   ))}
                 </div>
               ) : app.cover ? (
-                <div className="relative w-full aspect-[16/10] overflow-hidden">
+                <div className="relative w-full aspect-[16/10] overflow-hidden bg-[#0f1a2a]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={app.cover} alt={app.name} className="absolute inset-0 w-full h-full object-cover" />
+                  <img
+                    src={app.cover}
+                    alt={app.name}
+                    width={960}
+                    height={600}
+                    loading={index === 0 ? "eager" : "lazy"}
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
                 </div>
               ) : null}
             </div>
@@ -129,7 +181,7 @@ export default function AppsCatalog({ mode = "page" }: Props) {
 
   return (
     <div className="flex flex-col gap-20">
-      {apps.map((app) => (
+      {apps.map((app, index) => (
         <article
           key={app.id}
           id={app.id}
@@ -144,6 +196,8 @@ export default function AppsCatalog({ mode = "page" }: Props) {
                   alt={`${app.name} icon`}
                   width={48}
                   height={48}
+                  loading={index === 0 ? "eager" : "lazy"}
+                  decoding="async"
                   className="rounded-[12px] w-12 h-12 object-cover"
                 />
               )}
@@ -182,11 +236,13 @@ export default function AppsCatalog({ mode = "page" }: Props) {
           <div>
             {app.screenshots && app.screenshots.length > 0 ? (
               <div className="grid grid-cols-3 gap-3">
-                {app.screenshots.slice(0, 6).map((src) => (
-                  <div key={src} className="relative aspect-[9/16] overflow-hidden bg-[#0f1a2a]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={src} alt={`${app.name} screenshot`} className="absolute inset-0 w-full h-full object-cover" />
-                  </div>
+                {app.screenshots.slice(0, 3).map((src, shotIndex) => (
+                  <Shot
+                    key={src}
+                    src={src}
+                    alt={`${app.name} screenshot`}
+                    priority={index === 0 && shotIndex === 0}
+                  />
                 ))}
               </div>
             ) : null}
