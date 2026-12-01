@@ -18,6 +18,7 @@ import { auth, googleProvider, storage } from "@/lib/firebase";
 import { useAuth } from "../components/AuthProvider";
 import InnerPageShell from "../components/InnerPageShell";
 import {
+  deleteActivation,
   deleteDownload,
   deletePhrase,
   deleteSiteApp,
@@ -58,19 +59,17 @@ export default function AdminPage() {
   const [apps, setApps] = useState<SiteApp[]>([]);
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState("Working…");
-  const [busyHidden, setBusyHidden] = useState(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [uploadJobs, setUploadJobs] = useState<
-    {
-      id: string;
-      label: string;
-      progress: number;
-      status: "uploading" | "done" | "error" | "cancelled";
-      error?: string;
-      task?: UploadTask;
-    }[]
-  >([]);
-  const [showUploadPanel, setShowUploadPanel] = useState(false);
+  type UploadJob = {
+    id: string;
+    slot: string;
+    label: string;
+    progress: number;
+    status: "uploading" | "done" | "error" | "cancelled";
+    error?: string;
+    task?: UploadTask;
+  };
+  const [uploadJobs, setUploadJobs] = useState<UploadJob[]>([]);
 
   function flashNotice(message: string) {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
@@ -94,7 +93,12 @@ export default function AdminPage() {
     setUploadJobs((prev) => prev.map((job) => (job.id === id ? { ...job, ...patch } : job)));
   }
 
-  function uploadToStorage(path: string, file: File, label: string): Promise<string> {
+  function uploadToStorage(
+    path: string,
+    file: File,
+    label: string,
+    slot: string,
+  ): Promise<string> {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const storageRef = ref(storage, path);
     const task = uploadBytesResumable(storageRef, file, {
@@ -102,18 +106,18 @@ export default function AdminPage() {
       cacheControl: "public,max-age=31536000",
     });
 
-    setShowUploadPanel(true);
     setUploadJobs((prev) =>
       [
         {
           id,
+          slot,
           label,
           progress: 0,
           status: "uploading" as const,
           task,
         },
-        ...prev,
-      ].slice(0, 8),
+        ...prev.filter((job) => !(job.slot === slot && job.status !== "uploading")),
+      ].slice(0, 12),
     );
 
     return new Promise((resolve, reject) => {
@@ -141,6 +145,11 @@ export default function AdminPage() {
           void getDownloadURL(task.snapshot.ref)
             .then((url) => {
               patchUploadJob(id, { progress: 100, status: "done", task: undefined });
+              window.setTimeout(() => {
+                setUploadJobs((prev) =>
+                  prev.filter((job) => !(job.id === id && job.status === "done")),
+                );
+              }, 1800);
               resolve(url);
             })
             .catch((err) => {
@@ -170,13 +179,50 @@ export default function AdminPage() {
     });
   }
 
-  function clearFinishedUploads() {
-    setUploadJobs((prev) => prev.filter((j) => j.status === "uploading"));
+  function jobsForSlot(slot: string) {
+    return uploadJobs.filter((job) => job.slot === slot);
+  }
+
+  function renderSlotStatus(slot: string) {
+    const jobs = jobsForSlot(slot);
+    if (!jobs.length) return null;
+    return (
+      <div className="mt-2 space-y-2">
+        {jobs.map((job) => (
+          <div key={job.id} className="rounded-xl border bg-[#f7fafc] px-3 py-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate">
+                {job.status === "uploading" && `Uploading ${job.progress}%`}
+                {job.status === "done" && "Uploaded"}
+                {job.status === "cancelled" && "Cancelled"}
+                {job.status === "error" && (job.error || "Failed")}
+              </span>
+              {job.status === "uploading" ? (
+                <button
+                  type="button"
+                  className="text-red-700 underline shrink-0"
+                  onClick={() => cancelUpload(job.id)}
+                >
+                  Cancel
+                </button>
+              ) : null}
+            </div>
+            {job.status === "uploading" && (
+              <div className="mt-1.5 h-1 rounded-full bg-[#152238]/10 overflow-hidden">
+                <div
+                  className="h-full bg-[#3d7ea6] transition-[width] duration-150"
+                  style={{ width: `${job.progress}%` }}
+                />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    );
   }
 
   async function withBusy<T>(label: string, work: () => Promise<T>): Promise<T | undefined> {
     setBusy(true);
-    setBusyHidden(false);
     setBusyLabel(label);
     setError("");
     try {
@@ -186,7 +232,6 @@ export default function AdminPage() {
       return undefined;
     } finally {
       setBusy(false);
-      setBusyHidden(false);
     }
   }
 
@@ -309,6 +354,7 @@ export default function AdminPage() {
         `site_apps/${appId}/${kind}-${Date.now()}-${safeName}`,
         file,
         `${kind}: ${file.name}`,
+        `app-${kind}`,
       );
       const isGif =
         kind === "video" &&
@@ -417,96 +463,11 @@ export default function AdminPage() {
   return (
     <InnerPageShell bare>
       <div className="min-h-screen bg-[#f0f4f8] text-[#152238] relative">
-      {busy && !busyHidden && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[#0f1a2a]/45 backdrop-blur-[2px]">
-          <div className="rounded-2xl bg-white px-8 py-7 shadow-xl flex flex-col items-center gap-4 min-w-[240px]">
-            <span className="h-10 w-10 rounded-full border-4 border-[#152238]/20 border-t-[#152238] animate-spin" />
-            <p className="text-sm tracking-[0.12em] uppercase text-[#152238]">{busyLabel}</p>
-            <button
-              type="button"
-              className="text-sm underline opacity-70"
-              onClick={() => setBusyHidden(true)}
-            >
-              Hide and keep working
-            </button>
-          </div>
-        </div>
-      )}
-      {busy && busyHidden && (
-        <button
-          type="button"
-          className="fixed left-5 bottom-5 z-[95] rounded-2xl bg-[#152238] text-white px-4 py-3 shadow-lg text-sm flex items-center gap-2"
-          onClick={() => setBusyHidden(false)}
-        >
+      {busy && (
+        <div className="fixed left-5 bottom-5 z-[95] rounded-2xl bg-[#152238] text-white px-4 py-3 shadow-lg text-sm flex items-center gap-2 pointer-events-none">
           <span className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
           {busyLabel}
-        </button>
-      )}
-      {showUploadPanel && uploadJobs.length > 0 && (
-        <div className="fixed right-5 bottom-5 z-[96] w-[min(360px,calc(100vw-2.5rem))] rounded-2xl bg-white shadow-xl border overflow-hidden">
-          <div className="px-4 py-3 bg-[#0f1a2a] text-white flex items-center justify-between gap-2">
-            <p className="text-sm font-medium">Uploads</p>
-            <div className="flex items-center gap-3 text-xs">
-              <button
-                type="button"
-                className="underline opacity-80"
-                onClick={clearFinishedUploads}
-              >
-                Clear done
-              </button>
-              <button
-                type="button"
-                className="underline opacity-80"
-                onClick={() => setShowUploadPanel(false)}
-              >
-                Hide
-              </button>
-            </div>
-          </div>
-          <ul className="max-h-64 overflow-auto divide-y">
-            {uploadJobs.map((job) => (
-              <li key={job.id} className="px-4 py-3 text-sm">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{job.label}</p>
-                    <p className="text-xs opacity-60 mt-0.5">
-                      {job.status === "uploading" && `${job.progress}%`}
-                      {job.status === "done" && "Done"}
-                      {job.status === "cancelled" && "Cancelled"}
-                      {job.status === "error" && (job.error || "Failed")}
-                    </p>
-                  </div>
-                  {job.status === "uploading" ? (
-                    <button
-                      type="button"
-                      className="text-xs text-red-700 underline shrink-0"
-                      onClick={() => cancelUpload(job.id)}
-                    >
-                      Cancel
-                    </button>
-                  ) : null}
-                </div>
-                {job.status === "uploading" && (
-                  <div className="mt-2 h-1.5 rounded-full bg-[#152238]/10 overflow-hidden">
-                    <div
-                      className="h-full bg-[#3d7ea6] transition-[width] duration-150"
-                      style={{ width: `${job.progress}%` }}
-                    />
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
         </div>
-      )}
-      {!showUploadPanel && uploadJobs.some((j) => j.status === "uploading") && (
-        <button
-          type="button"
-          className="fixed right-5 bottom-5 z-[96] rounded-2xl bg-[#152238] text-white px-4 py-3 shadow-lg text-sm"
-          onClick={() => setShowUploadPanel(true)}
-        >
-          Uploading… show progress
-        </button>
       )}
       <div
         className={`fixed right-5 top-5 z-[95] transition-all duration-300 ${
@@ -843,6 +804,9 @@ export default function AdminPage() {
         {tab === "activations" && (
           <section className="bg-white rounded-2xl p-5 shadow-sm overflow-x-auto">
             <h2 className="text-lg font-medium">PC activations</h2>
+            <p className="mt-1 text-sm opacity-70">
+              Revoke blocks that PC. Remove deletes the activation row from this list.
+            </p>
             <table className="mt-4 w-full text-sm">
               <thead>
                 <tr className="text-left border-b">
@@ -860,13 +824,25 @@ export default function AdminPage() {
                     <td className="font-mono">{a.phraseCode || "—"}</td>
                     <td className="font-mono text-xs">{a.machineId.slice(0, 16)}…</td>
                     <td>{a.revoked ? "Revoked" : "Active"}</td>
-                    <td className="text-right">
+                    <td className="text-right space-x-2 whitespace-nowrap">
                       <button
                         type="button"
                         className="underline"
                         onClick={() => void revokeActivation(a.id, !a.revoked).then(() => refresh())}
                       >
                         {a.revoked ? "Restore" : "Revoke"}
+                      </button>
+                      <button
+                        type="button"
+                        className="underline text-red-700"
+                        onClick={() =>
+                          void deleteActivation(a.id)
+                            .then(() => refresh({ quiet: true }))
+                            .then(() => flashNotice("Activation removed."))
+                            .catch((err) => setError(String(err)))
+                        }
+                      >
+                        Remove
                       </button>
                     </td>
                   </tr>
@@ -1118,6 +1094,7 @@ export default function AdminPage() {
                             }}
                           />
                         </label>
+                        {renderSlotStatus("app-icon")}
                       </div>
                       <div className="rounded-xl border bg-white p-3">
                         <p className="text-xs font-medium mb-2">Cover</p>
@@ -1140,6 +1117,7 @@ export default function AdminPage() {
                             }}
                           />
                         </label>
+                        {renderSlotStatus("app-cover")}
                       </div>
                     </div>
 
@@ -1179,6 +1157,7 @@ export default function AdminPage() {
                           </label>
                         </div>
                       </div>
+                      {renderSlotStatus("app-video")}
                       {(appForm.promoVideos || []).length === 0 && (
                         <p className="text-xs opacity-50">No videos yet. Upload a file or paste a YouTube / MP4 URL.</p>
                       )}
@@ -1276,6 +1255,7 @@ export default function AdminPage() {
                           />
                         </label>
                       </div>
+                      {renderSlotStatus("app-screenshot")}
                       {(appForm.screenshots || []).length === 0 ? (
                         <p className="text-xs opacity-50">No screenshots yet.</p>
                       ) : (
@@ -1321,6 +1301,7 @@ export default function AdminPage() {
                           />
                         </label>
                       </div>
+                      {renderSlotStatus("app-gallery")}
                       {(appForm.gallery || []).length === 0 ? (
                         <p className="text-xs opacity-50">No gallery photos yet.</p>
                       ) : (
@@ -1347,18 +1328,21 @@ export default function AdminPage() {
                       )}
                     </div>
 
-                    <label className="text-sm flex flex-wrap items-center gap-2">
-                      Upload Windows installer (.exe / .zip)
-                      <input
-                        type="file"
-                        accept=".exe,.zip"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) void uploadAppFile(file, "exe");
-                          e.target.value = "";
-                        }}
-                      />
-                    </label>
+                    <div>
+                      <label className="text-sm flex flex-wrap items-center gap-2">
+                        Upload Windows installer (.exe / .zip)
+                        <input
+                          type="file"
+                          accept=".exe,.zip"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) void uploadAppFile(file, "exe");
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                      {renderSlotStatus("app-exe")}
+                    </div>
                   </div>
 
                   <div id="app-save-actions" className="sticky bottom-3 z-10 flex flex-wrap gap-2 rounded-2xl bg-white/95 border p-3 shadow-sm backdrop-blur">
@@ -1600,6 +1584,7 @@ export default function AdminPage() {
                           `site_about/profile-${Date.now()}-${safeName}`,
                           file,
                           `profile: ${file.name}`,
+                          "about-profile",
                         )
                           .then((url) => {
                             setAboutForm((prev) => ({
@@ -1642,6 +1627,7 @@ export default function AdminPage() {
                 ) : (
                   <p className="text-sm opacity-60">No profile picture yet.</p>
                 )}
+                {renderSlotStatus("about-profile")}
               </div>
 
               <div className="rounded-xl border p-4">
@@ -1671,6 +1657,7 @@ export default function AdminPage() {
                               `site_about/slide-${Date.now()}-${index}-${safeName}`,
                               file,
                               `slide: ${file.name}`,
+                              "about-slides",
                             );
                             return { url, alt: file.name };
                           }),
@@ -1697,6 +1684,7 @@ export default function AdminPage() {
                     />
                   </label>
                 </div>
+                {renderSlotStatus("about-slides")}
                 <ul className="mt-3 space-y-3">
                   {aboutForm.photos.length === 0 && (
                     <li className="text-sm opacity-60">No slideshow photos yet.</li>

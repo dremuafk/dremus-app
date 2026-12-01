@@ -416,6 +416,10 @@ export async function revokeActivation(id: string, revoked = true): Promise<void
   });
 }
 
+export async function deleteActivation(id: string): Promise<void> {
+  await deleteDoc(doc(db, "pc_activations", id));
+}
+
 const RESERVATION_TTL_MS = 30 * 60 * 1000;
 
 async function resolveWindowsDownloadUrl(appId: string): Promise<
