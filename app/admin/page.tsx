@@ -22,6 +22,7 @@ import {
   loadAllAppsAdmin,
   revokeActivation,
   revokeDownload,
+  saveAppsOrder,
   saveSiteApp,
   seedAppsFromStatic,
   upsertPhrase,
@@ -798,17 +799,94 @@ export default function AdminPage() {
             </div>
 
             <div className="bg-white rounded-2xl p-5 shadow-sm">
-              <h2 className="text-lg font-medium">Catalog preview</h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-medium">Catalog preview</h2>
+                  <p className="mt-1 text-sm opacity-70">
+                    Drag order with Up/Down. Home page shows the first 5 in this order.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="h-10 px-4 rounded-[60px] bg-[#152238] text-white text-[11px] tracking-[0.12em] uppercase"
+                  onClick={() => {
+                    setBusy(true);
+                    setError("");
+                    setNotice("");
+                    void saveAppsOrder(apps.map((app) => app.id))
+                      .then(() => {
+                        setNotice("Catalog order saved. Home and Apps pages will use this order.");
+                        return refresh();
+                      })
+                      .catch((err) => setError(String(err)))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  Save order
+                </button>
+              </div>
               <ul className="mt-4 space-y-3">
-                {apps.map((app) => (
+                {apps.map((app, index) => (
                   <li key={app.id} className="rounded-xl border p-3 text-sm">
-                    <div className="font-medium">{app.name}</div>
-                    <div className="opacity-70 mt-1">
-                      {app.visible ? "Listed" : "Hidden"} ·{" "}
-                      {app.downloadsPaused ? "Downloads paused" : "Downloads open"} ·{" "}
-                      {app.requiresPhrase ? "Phrase required" : "Open download"}
+                    <div className="flex items-start gap-3">
+                      <div className="flex flex-col gap-1 shrink-0">
+                        <button
+                          type="button"
+                          className="h-8 w-8 rounded-lg border disabled:opacity-30"
+                          disabled={index === 0}
+                          aria-label={`Move ${app.name} up`}
+                          onClick={() => {
+                            if (index === 0) return;
+                            setApps((prev) => {
+                              const next = [...prev];
+                              const tmp = next[index - 1];
+                              next[index - 1] = next[index];
+                              next[index] = tmp;
+                              return next.map((item, i) => ({ ...item, sortOrder: i }));
+                            });
+                          }}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          className="h-8 w-8 rounded-lg border disabled:opacity-30"
+                          disabled={index === apps.length - 1}
+                          aria-label={`Move ${app.name} down`}
+                          onClick={() => {
+                            if (index >= apps.length - 1) return;
+                            setApps((prev) => {
+                              const next = [...prev];
+                              const tmp = next[index + 1];
+                              next[index + 1] = next[index];
+                              next[index] = tmp;
+                              return next.map((item, i) => ({ ...item, sortOrder: i }));
+                            });
+                          }}
+                        >
+                          ↓
+                        </button>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="font-medium">
+                            <span className="opacity-50 mr-2">{index + 1}.</span>
+                            {app.name}
+                          </div>
+                          {index < 5 && (
+                            <span className="text-[10px] tracking-[0.12em] uppercase opacity-60">Home</span>
+                          )}
+                        </div>
+                        <div className="opacity-70 mt-1">
+                          {app.visible ? "Listed" : "Hidden"} ·{" "}
+                          {app.downloadsPaused ? "Downloads paused" : "Downloads open"} ·{" "}
+                          {app.requiresPhrase ? "Phrase required" : "Open download"}
+                        </div>
+                        <div className="opacity-60 mt-1 break-all">
+                          {app.windowsDownloadUrl || "No Windows URL"}
+                        </div>
+                      </div>
                     </div>
-                    <div className="opacity-60 mt-1 break-all">{app.windowsDownloadUrl || "No Windows URL"}</div>
                   </li>
                 ))}
               </ul>

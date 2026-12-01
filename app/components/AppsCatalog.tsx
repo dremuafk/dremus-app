@@ -80,10 +80,13 @@ export default function AppsCatalog({ mode = "page" }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const homeLimit = 5;
+  const homeApps = mode === "home" ? apps.slice(0, homeLimit) : apps;
+
   if (mode === "home") {
     return (
       <div className="mt-[60px] flex flex-col gap-[100px]">
-        {apps.map((app, index) => (
+        {homeApps.map((app, index) => (
           <article
             key={app.id}
             className={`flex lg:flex-row flex-col items-start justify-between gap-[40px] ${

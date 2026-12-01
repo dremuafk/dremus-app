@@ -147,6 +147,19 @@ export async function deleteSiteApp(id: string): Promise<void> {
   await deleteDoc(doc(db, "site_apps", id));
 }
 
+/** Persist catalog order. Index in the array becomes sortOrder on the site / home page. */
+export async function saveAppsOrder(orderedIds: string[]): Promise<void> {
+  await Promise.all(
+    orderedIds.map((id, index) =>
+      setDoc(
+        doc(db, "site_apps", id),
+        { sortOrder: index, updatedAt: Timestamp.now() },
+        { merge: true },
+      ),
+    ),
+  );
+}
+
 export function normalizePhrase(code: string): string {
   return code.trim().toUpperCase().replace(/\s+/g, "-");
 }
