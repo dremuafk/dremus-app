@@ -67,7 +67,8 @@ function mapApp(id: string, data: DocumentData): SiteApp {
     features: Array.isArray(data.features) ? data.features.map(String) : [],
     visible: data.visible !== false,
     downloadsPaused: data.downloadsPaused === true,
-    requiresPhrase: data.requiresPhrase !== false && id === "landplot-mapper",
+    // LandPlot Mapper Windows builds always need an admin phrase seat.
+    requiresPhrase: id === "landplot-mapper" ? true : data.requiresPhrase === true,
     sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 0,
     updatedAt: data.updatedAt?.toDate?.()?.toISOString?.() || data.updatedAt || undefined,
   };
@@ -131,7 +132,11 @@ export async function saveSiteApp(app: SiteApp): Promise<void> {
   const { id, updatedAt: _u, ...rest } = app;
   await setDoc(
     doc(db, "site_apps", id),
-    { ...rest, updatedAt: Timestamp.now() },
+    {
+      ...rest,
+      requiresPhrase: id === "landplot-mapper" ? true : !!rest.requiresPhrase,
+      updatedAt: Timestamp.now(),
+    },
     { merge: true },
   );
 }

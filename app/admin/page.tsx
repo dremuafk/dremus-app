@@ -1,18 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@iconify/react";
 import {
-  onAuthStateChanged,
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
-  signOut,
-  type User,
 } from "firebase/auth";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { auth, googleProvider, isAdminEmail, storage } from "@/lib/firebase";
+import { auth, googleProvider, storage } from "@/lib/firebase";
+import { useAuth } from "../components/AuthProvider";
+import InnerPageShell from "../components/InnerPageShell";
 import {
   deletePhrase,
   deleteSiteApp,
@@ -33,8 +32,7 @@ import {
 type Tab = "phrases" | "downloads" | "activations" | "apps";
 
 export default function AdminPage() {
-  const [user, setUser] = useState<User | null>(null);
-  const [ready, setReady] = useState(false);
+  const { user, ready, isAdmin, logout } = useAuth();
   const [tab, setTab] = useState<Tab>("phrases");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -58,22 +56,10 @@ export default function AdminPage() {
 
   const [appForm, setAppForm] = useState<SiteApp | null>(null);
 
-  const allowed = useMemo(() => isAdminEmail(user?.email), [user]);
-
   useEffect(() => {
-    let unsub = () => {};
-    (async () => {
-      try {
-        await getRedirectResult(auth);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Google redirect sign-in failed.");
-      }
-      unsub = onAuthStateChanged(auth, (next) => {
-        setUser(next);
-        setReady(true);
-      });
-    })();
-    return () => unsub();
+    getRedirectResult(auth).catch(() => {
+      setError("Sign-in failed. Try again.");
+    });
   }, []);
 
   async function refresh() {
@@ -99,10 +85,10 @@ export default function AdminPage() {
   }
 
   useEffect(() => {
-    if (allowed) {
+    if (isAdmin) {
       void refresh();
     }
-  }, [allowed]);
+  }, [isAdmin]);
 
   async function login() {
     setError("");
@@ -113,7 +99,6 @@ export default function AdminPage() {
         err && typeof err === "object" && "code" in err
           ? String((err as { code?: string }).code || "")
           : "";
-      // Popup blocked / COOP issues → fall back to full-page redirect.
       if (
         code.includes("popup") ||
         code.includes("cancelled") ||
@@ -122,24 +107,13 @@ export default function AdminPage() {
         try {
           await signInWithRedirect(auth, googleProvider);
           return;
-        } catch (redirectErr) {
-          setError(
-            redirectErr instanceof Error
-              ? redirectErr.message
-              : "Google sign-in failed.",
-          );
+        } catch {
+          setError("Sign-in failed. Try again.");
           return;
         }
       }
-      const message = err instanceof Error ? err.message : "Sign-in failed.";
-      setError(
-        `${message}${code ? ` (${code})` : ""}. If this mentions configuration, enable Google sign-in in Firebase Authentication and add localhost + dremuafk.github.io as authorized domains.`,
-      );
+      setError("Sign-in failed. Try again.");
     }
-  }
-
-  async function logout() {
-    await signOut(auth);
   }
 
   async function savePhrase() {
@@ -195,99 +169,89 @@ export default function AdminPage() {
 
   if (!ready) {
     return (
-      <main className="min-h-screen bg-[#0f1a2a] text-[#f4f7fb] flex items-center justify-center">
-        Loading…
-      </main>
+      <InnerPageShell>
+        <div className="min-h-[60vh] flex items-center justify-center text-[#152238]">Loading…</div>
+      </InnerPageShell>
     );
   }
 
   if (!user) {
     return (
-      <main className="min-h-screen bg-[#0f1a2a] text-[#f4f7fb] flex items-center justify-center p-6">
-        <div className="w-full max-w-lg rounded-2xl bg-[#152238] p-8">
-          <p className="text-[11px] tracking-[0.2em] uppercase text-[#f4f7fb]/60">Dremu&apos;s App</p>
-          <h1 className="mt-2 text-2xl font-medium">Admin</h1>
-          <p className="mt-3 text-sm text-[#f4f7fb]/75">
-            Sign in with <strong>murtessaafework@gmail.com</strong> to manage phrase codes,
-            downloads, activations, and apps.
-          </p>
-          {error && (
-            <div className="mt-4 rounded-xl bg-red-950/50 border border-red-500/40 p-3 text-sm text-red-200 whitespace-pre-wrap">
-              {error}
-            </div>
-          )}
-          <div className="mt-4 rounded-xl bg-black/25 p-3 text-sm text-[#f4f7fb]/80 space-y-2">
-            <p className="font-medium text-[#f4f7fb]">If Google sign-in fails, do this once:</p>
-            <ol className="list-decimal pl-5 space-y-1">
-              <li>
-                Open{" "}
-                <a
-                  className="underline text-[#7eb8d8]"
-                  href="https://console.firebase.google.com/project/landplot-mapper-field/authentication"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Firebase Authentication
-                </a>
-              </li>
-              <li>Click <strong>Get started</strong> (enables Auth for this project)</li>
-              <li>Sign-in method → enable <strong>Google</strong> → Save</li>
-              <li>
-                Settings → Authorized domains → ensure <strong>localhost</strong> and{" "}
-                <strong>dremuafk.github.io</strong> are listed
-              </li>
-              <li>Return here and sign in again</li>
-            </ol>
+      <InnerPageShell>
+        <section className="min-h-[70vh] flex items-center justify-center px-6 py-24 bg-[#0f1a2a]">
+          <div className="w-full max-w-md rounded-2xl bg-[#152238] p-8 text-[#f4f7fb]">
+            <p className="text-[11px] tracking-[0.2em] uppercase text-[#f4f7fb]/60">Admin</p>
+            <h1 className="mt-2 text-2xl font-medium">Sign in if you are admin</h1>
+            <p className="mt-3 text-sm text-[#f4f7fb]/75">
+              Continue with Google to open the admin panel.
+            </p>
+            {error && (
+              <div className="mt-4 rounded-xl bg-red-950/50 border border-red-500/40 p-3 text-sm text-red-200">
+                {error}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={login}
+              className="mt-6 w-full h-11 rounded-[60px] bg-[#3d7ea6] text-[12px] tracking-[0.15em] uppercase"
+            >
+              Sign in
+            </button>
+            <Link href="/" className="mt-4 block text-center text-sm text-[#f4f7fb]/60 hover:text-[#f4f7fb]">
+              Back to site
+            </Link>
           </div>
-          <button
-            type="button"
-            onClick={login}
-            className="mt-6 w-full h-11 rounded-[60px] bg-[#3d7ea6] text-[12px] tracking-[0.15em] uppercase"
-          >
-            Sign in with Google
-          </button>
-          <Link href="/" className="mt-4 block text-center text-sm text-[#f4f7fb]/60 hover:text-[#f4f7fb]">
-            Back to site
-          </Link>
-        </div>
-      </main>
+        </section>
+      </InnerPageShell>
     );
   }
 
-  if (!allowed) {
+  if (!isAdmin) {
     return (
-      <main className="min-h-screen bg-[#0f1a2a] text-[#f4f7fb] flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-2xl bg-[#152238] p-8">
-          <h1 className="text-2xl font-medium">Access denied</h1>
-          <p className="mt-3 text-sm text-[#f4f7fb]/75">
-            Signed in as {user.email}. This account is not the admin Gmail.
-          </p>
-          <button type="button" onClick={logout} className="mt-6 w-full h-11 rounded-[60px] bg-[#3d7ea6]">
-            Sign out
-          </button>
-        </div>
-      </main>
+      <InnerPageShell>
+        <section className="min-h-[70vh] flex items-center justify-center px-6 py-24 bg-[#0f1a2a]">
+          <div className="w-full max-w-md rounded-2xl bg-[#152238] p-8 text-[#f4f7fb]">
+            <h1 className="text-2xl font-medium">Access denied</h1>
+            <p className="mt-3 text-sm text-[#f4f7fb]/75">
+              This account is not authorized for admin.
+            </p>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="mt-6 w-full h-11 rounded-[60px] bg-[#3d7ea6]"
+            >
+              Sign out
+            </button>
+            <Link href="/" className="mt-4 block text-center text-sm text-[#f4f7fb]/60 hover:text-[#f4f7fb]">
+              Back to site
+            </Link>
+          </div>
+        </section>
+      </InnerPageShell>
     );
   }
 
   return (
-    <main className="min-h-screen bg-[#f0f4f8] text-[#152238]">
+    <InnerPageShell>
+      <div className="min-h-screen bg-[#f0f4f8] text-[#152238]">
       <header className="bg-[#0f1a2a] text-[#f4f7fb] px-6 py-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-[11px] tracking-[0.2em] uppercase opacity-60">Admin</p>
-          <h1 className="text-xl font-medium">Dremu&apos;s App control</h1>
+          <h1 className="text-xl font-medium">Control panel</h1>
         </div>
         <div className="flex items-center gap-3 text-sm">
-          <span className="opacity-70">{user.email}</span>
           <button type="button" onClick={() => void refresh()} className="underline opacity-80">
             Refresh
-          </button>
-          <button type="button" onClick={logout} className="underline opacity-80">
-            Sign out
           </button>
           <Link href="/" className="underline opacity-80">
             Site
           </Link>
+          <Link href="/apps/" className="underline opacity-80">
+            Apps
+          </Link>
+          <button type="button" onClick={() => void logout()} className="underline opacity-80">
+            Sign out
+          </button>
         </div>
       </header>
 
@@ -717,6 +681,7 @@ export default function AdminPage() {
           </section>
         )}
       </div>
-    </main>
+      </div>
+    </InnerPageShell>
   );
 }

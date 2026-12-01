@@ -7,6 +7,7 @@ import {
   SITE_URL,
 } from "@/lib/site";
 import { CONTACT_EMAIL } from "@/lib/apps";
+import { AuthProvider } from "./components/AuthProvider";
 import "./globals.css";
 
 const montserrat = Montserrat({
@@ -107,7 +108,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </head>
-      <body className={`${montserrat.variable} antialiased`}>{children}</body>
+      <body className={`${montserrat.variable} antialiased`}>
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   );
 }

@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@iconify/react";
 import { AnimatePresence, motion } from "framer-motion";
+import { useAuth } from "./AuthProvider";
 
 function MobNavbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const { isAdmin } = useAuth();
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 40);
@@ -76,7 +78,7 @@ function MobNavbar() {
                 Download Apps
               </Link>
               <Link href="/admin/" onClick={close} className="text-[14px] opacity-80">
-                Admin
+                {isAdmin ? "Admin panel" : "Admin"}
               </Link>
             </nav>
           </motion.div>

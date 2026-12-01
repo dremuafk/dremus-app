@@ -22,7 +22,10 @@ export default function PhraseDownloadButton({
   const [success, setSuccess] = useState("");
 
   const paused = app.downloadsPaused;
-  const needsPhrase = app.requiresPhrase && !!app.windowsDownloadUrl;
+  // LandPlot Mapper installer always requires an admin-issued phrase.
+  const needsPhrase =
+    !!app.windowsDownloadUrl &&
+    (app.requiresPhrase || app.id === "landplot-mapper");
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -36,7 +39,7 @@ export default function PhraseDownloadButton({
         return;
       }
       setSuccess(
-        `Download started. Keep phrase ${result.phraseCode} — you will enter it once when the PC app activates on that computer.`,
+        "Download started. Enter the same phrase once when the PC app activates on that computer.",
       );
       const a = document.createElement("a");
       a.href = result.downloadUrl;
