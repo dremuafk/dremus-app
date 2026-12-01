@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@iconify/react";
 import {
@@ -44,6 +44,7 @@ export default function AdminPage() {
   const [tab, setTab] = useState<Tab>("phrases");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [noticeVisible, setNoticeVisible] = useState(false);
   const [phrases, setPhrases] = useState<PhraseCode[]>([]);
   const [downloads, setDownloads] = useState<DownloadLog[]>([]);
   const [activations, setActivations] = useState<
@@ -51,6 +52,32 @@ export default function AdminPage() {
   >([]);
   const [apps, setApps] = useState<SiteApp[]>([]);
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState("Working…");
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function flashNotice(message: string) {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    setNotice(message);
+    setNoticeVisible(true);
+    noticeTimer.current = setTimeout(() => {
+      setNoticeVisible(false);
+      noticeTimer.current = setTimeout(() => setNotice(""), 320);
+    }, 2600);
+  }
+
+  async function withBusy<T>(label: string, work: () => Promise<T>): Promise<T | undefined> {
+    setBusy(true);
+    setBusyLabel(label);
+    setError("");
+    try {
+      return await work();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      return undefined;
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const [phraseForm, setPhraseForm] = useState({
     id: "",
@@ -75,10 +102,17 @@ export default function AdminPage() {
     getRedirectResult(auth).catch(() => {
       setError("Sign-in failed. Try again.");
     });
+    return () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    };
   }, []);
 
-  async function refresh() {
-    setBusy(true);
+  async function refresh(options?: { quiet?: boolean }) {
+    const quiet = options?.quiet === true;
+    if (!quiet) {
+      setBusy(true);
+      setBusyLabel("Loading…");
+    }
     setError("");
     try {
       await seedAppsFromStatic();
@@ -97,7 +131,7 @@ export default function AdminPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load admin data.");
     } finally {
-      setBusy(false);
+      if (!quiet) setBusy(false);
     }
   }
 
@@ -134,12 +168,8 @@ export default function AdminPage() {
   }
 
   async function savePhrase() {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
+    const result = await withBusy("Saving phrase…", async () => {
       await upsertPhrase(phraseForm);
-      setNotice(`Phrase ${phraseForm.code.toUpperCase()} saved.`);
       setPhraseForm({
         id: "",
         code: "",
@@ -149,12 +179,10 @@ export default function AdminPage() {
         maxDownloads: 5,
         active: true,
       });
-      await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save phrase.");
-    } finally {
-      setBusy(false);
-    }
+      await refresh({ quiet: true });
+      return phraseForm.code.toUpperCase();
+    });
+    if (result) flashNotice(`Phrase ${result} saved.`);
   }
 
   async function uploadAppFile(
@@ -162,9 +190,7 @@ export default function AdminPage() {
     kind: "exe" | "icon" | "screenshot" | "cover" | "gallery" | "video",
   ) {
     if (!appForm) return;
-    setBusy(true);
-    setError("");
-    try {
+    const ok = await withBusy("Uploading…", async () => {
       const path = `site_apps/${appForm.id}/${kind}-${Date.now()}-${file.name}`;
       const storageRef = ref(storage, path);
       await uploadBytes(storageRef, file);
@@ -191,12 +217,9 @@ export default function AdminPage() {
           screenshots: [...(appForm.screenshots || []), url],
         });
       }
-      setNotice("Upload complete. Click Save app to keep changes.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed.");
-    } finally {
-      setBusy(false);
-    }
+      return true;
+    });
+    if (ok) flashNotice("Upload complete. Click Save app to keep changes.");
   }
 
   if (!ready) {
@@ -267,7 +290,27 @@ export default function AdminPage() {
 
   return (
     <InnerPageShell bare>
-      <div className="min-h-screen bg-[#f0f4f8] text-[#152238]">
+      <div className="min-h-screen bg-[#f0f4f8] text-[#152238] relative">
+      {busy && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[#0f1a2a]/45 backdrop-blur-[2px]">
+          <div className="rounded-2xl bg-white px-8 py-7 shadow-xl flex flex-col items-center gap-4 min-w-[220px]">
+            <span className="h-10 w-10 rounded-full border-4 border-[#152238]/20 border-t-[#152238] animate-spin" />
+            <p className="text-sm tracking-[0.12em] uppercase text-[#152238]">{busyLabel}</p>
+          </div>
+        </div>
+      )}
+      <div
+        className={`fixed right-5 top-5 z-[95] transition-all duration-300 ${
+          noticeVisible && notice
+            ? "opacity-100 translate-y-0"
+            : "opacity-0 -translate-y-2 pointer-events-none"
+        }`}
+      >
+        <div className="rounded-2xl bg-emerald-700 text-white px-5 py-3 shadow-lg text-sm flex items-center gap-2">
+          <Icon icon="mdi:check-circle" className="w-5 h-5 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      </div>
       <header className="bg-[#0f1a2a] text-[#f4f7fb] px-6 py-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-[11px] tracking-[0.2em] uppercase opacity-60">Admin</p>
@@ -313,9 +356,7 @@ export default function AdminPage() {
       </div>
 
       <div className="p-6">
-        {busy && <p className="mb-3 text-sm opacity-70">Working…</p>}
         {error && <p className="mb-3 text-sm text-red-700">{error}</p>}
-        {notice && <p className="mb-3 text-sm text-emerald-800">{notice}</p>}
 
         {tab === "phrases" && (
           <section className="grid lg:grid-cols-2 gap-6">
@@ -423,7 +464,7 @@ export default function AdminPage() {
                         <button
                           type="button"
                           className="underline text-red-700"
-                          onClick={() => void deletePhrase(p.id).then(refresh)}
+                          onClick={() => void deletePhrase(p.id).then(() => refresh())}
                         >
                           Delete
                         </button>
@@ -557,7 +598,7 @@ export default function AdminPage() {
                             <button
                               type="button"
                               className="underline"
-                              onClick={() => void revokeDownload(d.id, !d.revoked).then(refresh)}
+                              onClick={() => void revokeDownload(d.id, !d.revoked).then(() => refresh())}
                             >
                               {d.revoked ? "Restore" : "Revoke"}
                             </button>
@@ -573,7 +614,7 @@ export default function AdminPage() {
                                   return;
                                 }
                                 void deleteDownload(d.id)
-                                  .then(refresh)
+                                  .then(() => refresh())
                                   .catch((err) => setError(String(err)));
                               }}
                             >
@@ -614,7 +655,7 @@ export default function AdminPage() {
                       <button
                         type="button"
                         className="underline"
-                        onClick={() => void revokeActivation(a.id, !a.revoked).then(refresh)}
+                        onClick={() => void revokeActivation(a.id, !a.revoked).then(() => refresh())}
                       >
                         {a.revoked ? "Restore" : "Revoke"}
                       </button>
@@ -1019,21 +1060,22 @@ export default function AdminPage() {
                       type="button"
                       className="h-11 px-5 rounded-[60px] bg-[#152238] text-white text-[12px] tracking-[0.15em] uppercase"
                       onClick={() =>
-                        void saveSiteApp({
-                          ...appForm,
-                          notes: appForm.notes || [],
-                          promoVideos: appForm.promoVideos || [],
-                          extraLinks: appForm.extraLinks || [],
-                          gallery: appForm.gallery || [],
-                          features: appForm.features || [],
-                          screenshots: appForm.screenshots || [],
+                        void withBusy("Saving app…", async () => {
+                          await saveSiteApp({
+                            ...appForm,
+                            notes: appForm.notes || [],
+                            promoVideos: appForm.promoVideos || [],
+                            extraLinks: appForm.extraLinks || [],
+                            gallery: appForm.gallery || [],
+                            features: appForm.features || [],
+                            screenshots: appForm.screenshots || [],
+                          });
+                          setAppForm(null);
+                          await refresh({ quiet: true });
+                          return true;
+                        }).then((ok) => {
+                          if (ok) flashNotice("App saved.");
                         })
-                          .then(() => {
-                            setNotice("App saved.");
-                            setAppForm(null);
-                            return refresh();
-                          })
-                          .catch((err) => setError(String(err)))
                       }
                     >
                       Save app
@@ -1072,18 +1114,19 @@ export default function AdminPage() {
                 <button
                   type="button"
                   className="h-10 px-4 rounded-[60px] bg-[#152238] text-white text-[11px] tracking-[0.12em] uppercase"
-                  onClick={() => {
-                    setBusy(true);
-                    setError("");
-                    setNotice("");
-                    void saveAppsOrder(apps.map((app) => app.id))
-                      .then(() => {
-                        setNotice("Catalog order saved. Home and Apps pages will use this order.");
-                        return refresh();
-                      })
-                      .catch((err) => setError(String(err)))
-                      .finally(() => setBusy(false));
-                  }}
+                  onClick={() =>
+                    void withBusy("Saving order…", async () => {
+                      await saveAppsOrder(apps.map((app) => app.id));
+                      await refresh({ quiet: true });
+                      return true;
+                    }).then((ok) => {
+                      if (ok) {
+                        flashNotice(
+                          "Catalog order saved. Home and Apps pages will use this order.",
+                        );
+                      }
+                    })
+                  }
                 >
                   Save order
                 </button>
@@ -1239,21 +1282,21 @@ export default function AdminPage() {
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
-                        setBusy(true);
-                        setError("");
-                        const path = `site_about/${Date.now()}-${file.name}`;
-                        const storageRef = ref(storage, path);
-                        void uploadBytes(storageRef, file)
-                          .then(() => getDownloadURL(storageRef))
-                          .then((url) => {
-                            setAboutForm((prev) => ({
-                              ...prev,
-                              photos: [...prev.photos, { url, alt: file.name }],
-                            }));
-                            setNotice("Photo uploaded. Click Save About to publish.");
-                          })
-                          .catch((err) => setError(String(err)))
-                          .finally(() => setBusy(false));
+                        void withBusy("Uploading photo…", async () => {
+                          const path = `site_about/${Date.now()}-${file.name}`;
+                          const storageRef = ref(storage, path);
+                          await uploadBytes(storageRef, file);
+                          const url = await getDownloadURL(storageRef);
+                          setAboutForm((prev) => ({
+                            ...prev,
+                            photos: [...prev.photos, { url, alt: file.name }],
+                          }));
+                          return true;
+                        }).then((ok) => {
+                          if (ok) {
+                            flashNotice("Photo uploaded. Click Save About to publish.");
+                          }
+                        });
                       }}
                     />
                   </label>
@@ -1298,18 +1341,15 @@ export default function AdminPage() {
               <button
                 type="button"
                 className="h-11 rounded-[60px] bg-[#152238] text-white text-[12px] tracking-[0.15em] uppercase"
-                onClick={() => {
-                  setBusy(true);
-                  setError("");
-                  setNotice("");
-                  void saveAboutContent(aboutForm)
-                    .then(() => {
-                      setNotice("About page saved.");
-                      return refresh();
-                    })
-                    .catch((err) => setError(String(err)))
-                    .finally(() => setBusy(false));
-                }}
+                onClick={() =>
+                  void withBusy("Saving About…", async () => {
+                    await saveAboutContent(aboutForm);
+                    await refresh({ quiet: true });
+                    return true;
+                  }).then((ok) => {
+                    if (ok) flashNotice("About page saved.");
+                  })
+                }
               >
                 Save About
               </button>
