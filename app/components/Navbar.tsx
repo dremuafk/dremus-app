@@ -78,14 +78,6 @@ function Navbar() {
               Get In Touch
             </Link>
           </li>
-          <li className="pl-[12px]">
-            <Link
-              href="/apps/"
-              className="min-w-[9vw] px-[1.2vw] h-[2vw] bg-[#3d7ea6] rounded-[60px] flex items-center justify-center lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center uppercase text-[#f4f7fb] whitespace-nowrap"
-            >
-              Download Apps
-            </Link>
-          </li>
           <li className="pl-[8px]">
             <Link
               href="/admin/"

@@ -14,7 +14,7 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { apps as staticApps, type AppItem } from "./apps";
-import { asset } from "./paths";
+import { resolvePublicUrl } from "./paths";
 
 export type SiteApp = AppItem & {
   visible: boolean;
@@ -58,7 +58,9 @@ function mapApp(id: string, data: DocumentData): SiteApp {
     version: String(data.version || ""),
     category: String(data.category || "Apps"),
     platforms: Array.isArray(data.platforms) ? data.platforms : [],
-    windowsDownloadUrl: data.windowsDownloadUrl ? String(data.windowsDownloadUrl) : undefined,
+    windowsDownloadUrl: data.windowsDownloadUrl
+      ? resolvePublicUrl(String(data.windowsDownloadUrl))
+      : undefined,
     playStoreUrl: data.playStoreUrl ? String(data.playStoreUrl) : undefined,
     accent: String(data.accent || "#3d7ea6"),
     icon: data.icon ? String(data.icon) : undefined,
@@ -291,9 +293,10 @@ export async function redeemPhraseForDownload(rawCode: string, appId: string): P
     return { ok: false, error: "This phrase has no downloads left." };
   }
 
+  const fallbackPath = "/downloads/LandPlotMapper-Setup-1.0.0.exe";
   const appRef = doc(db, "site_apps", appId);
   const appSnap = await getDoc(appRef);
-  let downloadUrl = asset("/downloads/LandPlotMapper-Setup-1.0.0.exe");
+  let downloadUrl = resolvePublicUrl(undefined, fallbackPath);
   if (appSnap.exists()) {
     const appData = appSnap.data();
     if (appData.downloadsPaused === true) {
@@ -302,12 +305,13 @@ export async function redeemPhraseForDownload(rawCode: string, appId: string): P
     if (appData.visible === false) {
       return { ok: false, error: "This app is not available." };
     }
-    if (appData.windowsDownloadUrl) {
-      downloadUrl = String(appData.windowsDownloadUrl);
-    }
+    downloadUrl = resolvePublicUrl(
+      appData.windowsDownloadUrl ? String(appData.windowsDownloadUrl) : undefined,
+      fallbackPath,
+    );
   } else {
     const fallback = staticApps.find((a) => a.id === appId);
-    if (fallback?.windowsDownloadUrl) downloadUrl = fallback.windowsDownloadUrl;
+    downloadUrl = resolvePublicUrl(fallback?.windowsDownloadUrl, fallbackPath);
   }
 
   let ip = "unknown";

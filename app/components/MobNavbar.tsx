@@ -77,13 +77,6 @@ function MobNavbar() {
               <Link href="/contact/" onClick={close}>
                 Contact
               </Link>
-              <Link
-                href="/apps/"
-                onClick={close}
-                className="mt-4 w-full h-12 bg-[#3d7ea6] rounded-[60px] flex items-center justify-center text-[13px]"
-              >
-                Download Apps
-              </Link>
               <Link href="/admin/" onClick={close} className="text-[14px] opacity-80">
                 {isAdmin ? "Admin panel" : "Admin"}
               </Link>
