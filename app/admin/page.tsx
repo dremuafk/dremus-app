@@ -6,6 +6,8 @@ import { Icon } from "@iconify/react";
 import {
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut,
   type User,
 } from "firebase/auth";
@@ -59,10 +61,19 @@ export default function AdminPage() {
   const allowed = useMemo(() => isAdminEmail(user?.email), [user]);
 
   useEffect(() => {
-    return onAuthStateChanged(auth, (next) => {
-      setUser(next);
-      setReady(true);
-    });
+    let unsub = () => {};
+    (async () => {
+      try {
+        await getRedirectResult(auth);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Google redirect sign-in failed.");
+      }
+      unsub = onAuthStateChanged(auth, (next) => {
+        setUser(next);
+        setReady(true);
+      });
+    })();
+    return () => unsub();
   }, []);
 
   async function refresh() {
@@ -98,7 +109,32 @@ export default function AdminPage() {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed.");
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: string }).code || "")
+          : "";
+      // Popup blocked / COOP issues → fall back to full-page redirect.
+      if (
+        code.includes("popup") ||
+        code.includes("cancelled") ||
+        code.includes("network-request-failed")
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          setError(
+            redirectErr instanceof Error
+              ? redirectErr.message
+              : "Google sign-in failed.",
+          );
+          return;
+        }
+      }
+      const message = err instanceof Error ? err.message : "Sign-in failed.";
+      setError(
+        `${message}${code ? ` (${code})` : ""}. If this mentions configuration, enable Google sign-in in Firebase Authentication and add localhost + dremuafk.github.io as authorized domains.`,
+      );
     }
   }
 
@@ -168,13 +204,41 @@ export default function AdminPage() {
   if (!user) {
     return (
       <main className="min-h-screen bg-[#0f1a2a] text-[#f4f7fb] flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-2xl bg-[#152238] p-8">
+        <div className="w-full max-w-lg rounded-2xl bg-[#152238] p-8">
           <p className="text-[11px] tracking-[0.2em] uppercase text-[#f4f7fb]/60">Dremu&apos;s App</p>
           <h1 className="mt-2 text-2xl font-medium">Admin</h1>
           <p className="mt-3 text-sm text-[#f4f7fb]/75">
-            Sign in with the admin Gmail to manage phrase codes, downloads, activations, and apps.
+            Sign in with <strong>murtessaafework@gmail.com</strong> to manage phrase codes,
+            downloads, activations, and apps.
           </p>
-          {error && <p className="mt-3 text-sm text-red-300">{error}</p>}
+          {error && (
+            <div className="mt-4 rounded-xl bg-red-950/50 border border-red-500/40 p-3 text-sm text-red-200 whitespace-pre-wrap">
+              {error}
+            </div>
+          )}
+          <div className="mt-4 rounded-xl bg-black/25 p-3 text-sm text-[#f4f7fb]/80 space-y-2">
+            <p className="font-medium text-[#f4f7fb]">If Google sign-in fails, do this once:</p>
+            <ol className="list-decimal pl-5 space-y-1">
+              <li>
+                Open{" "}
+                <a
+                  className="underline text-[#7eb8d8]"
+                  href="https://console.firebase.google.com/project/landplot-mapper-field/authentication"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Firebase Authentication
+                </a>
+              </li>
+              <li>Click <strong>Get started</strong> (enables Auth for this project)</li>
+              <li>Sign-in method → enable <strong>Google</strong> → Save</li>
+              <li>
+                Settings → Authorized domains → ensure <strong>localhost</strong> and{" "}
+                <strong>dremuafk.github.io</strong> are listed
+              </li>
+              <li>Return here and sign in again</li>
+            </ol>
+          </div>
           <button
             type="button"
             onClick={login}

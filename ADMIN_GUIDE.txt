@@ -10,14 +10,21 @@ Admin Gmail only:     murtessaafework@gmail.com
 ONE-TIME FIREBASE SETUP (required for Admin Google sign-in)
 --------------------------------------------------------------------------------
 
-1. Open https://console.firebase.google.com/project/landplot-mapper-field
-2. Authentication → Sign-in method → enable Google
-3. Authentication → Settings → Authorized domains
-   - add localhost
-   - add dremuafk.github.io
-4. Project settings → Your apps → Add app → Web (if none)
-   - copy the web appId into lib/firebase.ts if prompted
-5. (Optional) Storage → Get started
+Google sign-in will fail until Authentication is turned on for this project.
+
+1. Open:
+   https://console.firebase.google.com/project/landplot-mapper-field/authentication
+2. Click **Get started** (this creates Auth for the project — required once)
+3. Go to **Sign-in method** → enable **Google** → set support email → Save
+4. **Settings** → **Authorized domains**
+   - localhost (usually already there)
+   - dremuafk.github.io
+5. Refresh http://localhost:3000/admin/ and click **Sign in with Google**
+   - use murtessaafework@gmail.com only
+
+Web app config is already registered as "Dremus App Website".
+
+6. (Optional) Storage → Get Started
    - needed only for uploading .exe / images from the Admin page
    - until then, paste a download URL or commit files under public/
 
