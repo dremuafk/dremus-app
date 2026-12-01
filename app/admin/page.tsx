@@ -8,7 +8,12 @@ import {
   signInWithRedirect,
   getRedirectResult,
 } from "firebase/auth";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import {
+  ref,
+  uploadBytesResumable,
+  getDownloadURL,
+  type UploadTask,
+} from "firebase/storage";
 import { auth, googleProvider, storage } from "@/lib/firebase";
 import { useAuth } from "../components/AuthProvider";
 import InnerPageShell from "../components/InnerPageShell";
@@ -53,7 +58,19 @@ export default function AdminPage() {
   const [apps, setApps] = useState<SiteApp[]>([]);
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState("Working…");
+  const [busyHidden, setBusyHidden] = useState(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [uploadJobs, setUploadJobs] = useState<
+    {
+      id: string;
+      label: string;
+      progress: number;
+      status: "uploading" | "done" | "error" | "cancelled";
+      error?: string;
+      task?: UploadTask;
+    }[]
+  >([]);
+  const [showUploadPanel, setShowUploadPanel] = useState(false);
 
   function flashNotice(message: string) {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
@@ -65,8 +82,101 @@ export default function AdminPage() {
     }, 2600);
   }
 
+  function patchUploadJob(
+    id: string,
+    patch: Partial<{
+      progress: number;
+      status: "uploading" | "done" | "error" | "cancelled";
+      error: string;
+      task: UploadTask | undefined;
+    }>,
+  ) {
+    setUploadJobs((prev) => prev.map((job) => (job.id === id ? { ...job, ...patch } : job)));
+  }
+
+  function uploadToStorage(path: string, file: File, label: string): Promise<string> {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const storageRef = ref(storage, path);
+    const task = uploadBytesResumable(storageRef, file, {
+      contentType: file.type || undefined,
+      cacheControl: "public,max-age=31536000",
+    });
+
+    setShowUploadPanel(true);
+    setUploadJobs((prev) =>
+      [
+        {
+          id,
+          label,
+          progress: 0,
+          status: "uploading" as const,
+          task,
+        },
+        ...prev,
+      ].slice(0, 8),
+    );
+
+    return new Promise((resolve, reject) => {
+      task.on(
+        "state_changed",
+        (snap) => {
+          const total = snap.totalBytes || 1;
+          patchUploadJob(id, {
+            progress: Math.min(100, Math.round((snap.bytesTransferred / total) * 100)),
+          });
+        },
+        (err) => {
+          const cancelled =
+            err && typeof err === "object" && "code" in err
+              ? String((err as { code?: string }).code || "").includes("canceled")
+              : false;
+          patchUploadJob(id, {
+            status: cancelled ? "cancelled" : "error",
+            error: cancelled ? "Cancelled" : err.message || "Upload failed",
+            task: undefined,
+          });
+          reject(err);
+        },
+        () => {
+          void getDownloadURL(task.snapshot.ref)
+            .then((url) => {
+              patchUploadJob(id, { progress: 100, status: "done", task: undefined });
+              resolve(url);
+            })
+            .catch((err) => {
+              patchUploadJob(id, {
+                status: "error",
+                error: err instanceof Error ? err.message : String(err),
+                task: undefined,
+              });
+              reject(err);
+            });
+        },
+      );
+    });
+  }
+
+  function cancelUpload(id: string) {
+    setUploadJobs((prev) => {
+      const job = prev.find((j) => j.id === id);
+      try {
+        job?.task?.cancel();
+      } catch {
+        /* ignore */
+      }
+      return prev.map((j) =>
+        j.id === id ? { ...j, status: "cancelled", error: "Cancelled", task: undefined } : j,
+      );
+    });
+  }
+
+  function clearFinishedUploads() {
+    setUploadJobs((prev) => prev.filter((j) => j.status === "uploading"));
+  }
+
   async function withBusy<T>(label: string, work: () => Promise<T>): Promise<T | undefined> {
     setBusy(true);
+    setBusyHidden(false);
     setBusyLabel(label);
     setError("");
     try {
@@ -76,6 +186,7 @@ export default function AdminPage() {
       return undefined;
     } finally {
       setBusy(false);
+      setBusyHidden(false);
     }
   }
 
@@ -191,17 +302,23 @@ export default function AdminPage() {
   ) {
     if (!appForm) return;
     const appId = appForm.id;
-    const ok = await withBusy("Uploading…", async () => {
-      const path = `site_apps/${appId}/${kind}-${Date.now()}-${file.name}`;
-      const storageRef = ref(storage, path);
-      await uploadBytes(storageRef, file);
-      const url = await getDownloadURL(storageRef);
+    const safeName = file.name.replace(/[^\w.\-]+/g, "_");
+    setError("");
+    try {
+      const url = await uploadToStorage(
+        `site_apps/${appId}/${kind}-${Date.now()}-${safeName}`,
+        file,
+        `${kind}: ${file.name}`,
+      );
+      const isGif =
+        kind === "video" &&
+        (file.type === "image/gif" || /\.gif$/i.test(file.name));
       setAppForm((prev) => {
         if (!prev || prev.id !== appId) return prev;
         if (kind === "exe") return { ...prev, windowsDownloadUrl: url };
         if (kind === "icon") return { ...prev, icon: url };
         if (kind === "cover") return { ...prev, cover: url };
-        if (kind === "gallery") {
+        if (kind === "gallery" || isGif) {
           return { ...prev, gallery: [...(prev.gallery || []), url] };
         }
         if (kind === "video") {
@@ -215,16 +332,19 @@ export default function AdminPage() {
           screenshots: [...(prev.screenshots || []), url],
         };
       });
-      return true;
-    });
-    if (ok) {
-      flashNotice("Upload complete. Scroll down to Media, then Save app.");
-      requestAnimationFrame(() => {
-        document.getElementById("app-media-section")?.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
-        });
-      });
+      flashNotice(
+        isGif
+          ? "GIF added to gallery. Click Save app."
+          : "Upload complete. Click Save app.",
+      );
+    } catch (err) {
+      const cancelled =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: string }).code || "").includes("canceled")
+          : false;
+      if (!cancelled) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     }
   }
 
@@ -297,13 +417,96 @@ export default function AdminPage() {
   return (
     <InnerPageShell bare>
       <div className="min-h-screen bg-[#f0f4f8] text-[#152238] relative">
-      {busy && (
+      {busy && !busyHidden && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[#0f1a2a]/45 backdrop-blur-[2px]">
-          <div className="rounded-2xl bg-white px-8 py-7 shadow-xl flex flex-col items-center gap-4 min-w-[220px]">
+          <div className="rounded-2xl bg-white px-8 py-7 shadow-xl flex flex-col items-center gap-4 min-w-[240px]">
             <span className="h-10 w-10 rounded-full border-4 border-[#152238]/20 border-t-[#152238] animate-spin" />
             <p className="text-sm tracking-[0.12em] uppercase text-[#152238]">{busyLabel}</p>
+            <button
+              type="button"
+              className="text-sm underline opacity-70"
+              onClick={() => setBusyHidden(true)}
+            >
+              Hide and keep working
+            </button>
           </div>
         </div>
+      )}
+      {busy && busyHidden && (
+        <button
+          type="button"
+          className="fixed left-5 bottom-5 z-[95] rounded-2xl bg-[#152238] text-white px-4 py-3 shadow-lg text-sm flex items-center gap-2"
+          onClick={() => setBusyHidden(false)}
+        >
+          <span className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+          {busyLabel}
+        </button>
+      )}
+      {showUploadPanel && uploadJobs.length > 0 && (
+        <div className="fixed right-5 bottom-5 z-[96] w-[min(360px,calc(100vw-2.5rem))] rounded-2xl bg-white shadow-xl border overflow-hidden">
+          <div className="px-4 py-3 bg-[#0f1a2a] text-white flex items-center justify-between gap-2">
+            <p className="text-sm font-medium">Uploads</p>
+            <div className="flex items-center gap-3 text-xs">
+              <button
+                type="button"
+                className="underline opacity-80"
+                onClick={clearFinishedUploads}
+              >
+                Clear done
+              </button>
+              <button
+                type="button"
+                className="underline opacity-80"
+                onClick={() => setShowUploadPanel(false)}
+              >
+                Hide
+              </button>
+            </div>
+          </div>
+          <ul className="max-h-64 overflow-auto divide-y">
+            {uploadJobs.map((job) => (
+              <li key={job.id} className="px-4 py-3 text-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{job.label}</p>
+                    <p className="text-xs opacity-60 mt-0.5">
+                      {job.status === "uploading" && `${job.progress}%`}
+                      {job.status === "done" && "Done"}
+                      {job.status === "cancelled" && "Cancelled"}
+                      {job.status === "error" && (job.error || "Failed")}
+                    </p>
+                  </div>
+                  {job.status === "uploading" ? (
+                    <button
+                      type="button"
+                      className="text-xs text-red-700 underline shrink-0"
+                      onClick={() => cancelUpload(job.id)}
+                    >
+                      Cancel
+                    </button>
+                  ) : null}
+                </div>
+                {job.status === "uploading" && (
+                  <div className="mt-2 h-1.5 rounded-full bg-[#152238]/10 overflow-hidden">
+                    <div
+                      className="h-full bg-[#3d7ea6] transition-[width] duration-150"
+                      style={{ width: `${job.progress}%` }}
+                    />
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {!showUploadPanel && uploadJobs.some((j) => j.status === "uploading") && (
+        <button
+          type="button"
+          className="fixed right-5 bottom-5 z-[96] rounded-2xl bg-[#152238] text-white px-4 py-3 shadow-lg text-sm"
+          onClick={() => setShowUploadPanel(true)}
+        >
+          Uploading… show progress
+        </button>
       )}
       <div
         className={`fixed right-5 top-5 z-[95] transition-all duration-300 ${
@@ -962,10 +1165,10 @@ export default function AdminPage() {
                             Add video URL
                           </button>
                           <label className="text-sm underline cursor-pointer">
-                            Upload video file
+                            Upload video / GIF
                             <input
                               type="file"
-                              accept="video/*"
+                              accept="video/*,image/gif,.gif"
                               className="hidden"
                               onChange={(e) => {
                                 const file = e.target.files?.[0];
@@ -980,9 +1183,11 @@ export default function AdminPage() {
                         <p className="text-xs opacity-50">No videos yet. Upload a file or paste a YouTube / MP4 URL.</p>
                       )}
                       {(appForm.promoVideos || []).map((video, index) => {
+                        const isGif = /\.gif(\?|$)/i.test(video.url);
                         const isFile =
-                          /\.(mp4|webm|mov|m4v)(\?|$)/i.test(video.url) ||
-                          video.url.includes("firebasestorage");
+                          !isGif &&
+                          (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(video.url) ||
+                            video.url.includes("firebasestorage"));
                         return (
                           <div key={`video-${index}`} className="rounded-lg border p-3 grid gap-2">
                             <div className="grid sm:grid-cols-[1fr_1.4fr_auto] gap-2">
@@ -1022,10 +1227,18 @@ export default function AdminPage() {
                               </button>
                             </div>
                             {video.url ? (
-                              isFile ? (
+                              isGif ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={video.url}
+                                  alt={video.title}
+                                  className="w-full max-h-48 object-contain rounded-lg bg-black"
+                                />
+                              ) : isFile ? (
                                 <video
                                   src={video.url}
                                   controls
+                                  preload="metadata"
                                   className="w-full max-h-48 rounded-lg bg-black"
                                 />
                               ) : (
@@ -1381,21 +1594,29 @@ export default function AdminPage() {
                         const file = e.target.files?.[0];
                         e.target.value = "";
                         if (!file) return;
-                        void withBusy("Uploading profile…", async () => {
-                          const path = `site_about/profile-${Date.now()}-${file.name}`;
-                          const storageRef = ref(storage, path);
-                          await uploadBytes(storageRef, file);
-                          const url = await getDownloadURL(storageRef);
-                          setAboutForm((prev) => ({
-                            ...prev,
-                            profilePhoto: { url, alt: prev.nameLabel || file.name },
-                          }));
-                          return true;
-                        }).then((ok) => {
-                          if (ok) {
+                        const safeName = file.name.replace(/[^\w.\-]+/g, "_");
+                        setError("");
+                        void uploadToStorage(
+                          `site_about/profile-${Date.now()}-${safeName}`,
+                          file,
+                          `profile: ${file.name}`,
+                        )
+                          .then((url) => {
+                            setAboutForm((prev) => ({
+                              ...prev,
+                              profilePhoto: { url, alt: prev.nameLabel || file.name },
+                            }));
                             flashNotice("Profile picture uploaded. Click Save About.");
-                          }
-                        });
+                          })
+                          .catch((err) => {
+                            const cancelled =
+                              err && typeof err === "object" && "code" in err
+                                ? String((err as { code?: string }).code || "").includes("canceled")
+                                : false;
+                            if (!cancelled) {
+                              setError(err instanceof Error ? err.message : String(err));
+                            }
+                          });
                       }}
                     />
                   </label>
@@ -1442,30 +1663,36 @@ export default function AdminPage() {
                         const files = Array.from(e.target.files || []);
                         e.target.value = "";
                         if (!files.length) return;
-                        void withBusy(
-                          files.length > 1 ? `Uploading ${files.length} photos…` : "Uploading photo…",
-                          async () => {
-                            const uploaded: { url: string; alt: string }[] = [];
-                            for (const file of files) {
-                              const path = `site_about/slide-${Date.now()}-${file.name}`;
-                              const storageRef = ref(storage, path);
-                              await uploadBytes(storageRef, file);
-                              const url = await getDownloadURL(storageRef);
-                              uploaded.push({ url, alt: file.name });
-                            }
+                        setError("");
+                        void Promise.all(
+                          files.map(async (file, index) => {
+                            const safeName = file.name.replace(/[^\w.\-]+/g, "_");
+                            const url = await uploadToStorage(
+                              `site_about/slide-${Date.now()}-${index}-${safeName}`,
+                              file,
+                              `slide: ${file.name}`,
+                            );
+                            return { url, alt: file.name };
+                          }),
+                        )
+                          .then((uploaded) => {
                             setAboutForm((prev) => ({
                               ...prev,
                               photos: [...prev.photos, ...uploaded],
                             }));
-                            return uploaded.length;
-                          },
-                        ).then((count) => {
-                          if (count) {
                             flashNotice(
-                              `${count} photo${count === 1 ? "" : "s"} uploaded. Click Save About.`,
+                              `${uploaded.length} photo${uploaded.length === 1 ? "" : "s"} uploaded. Click Save About.`,
                             );
-                          }
-                        });
+                          })
+                          .catch((err) => {
+                            const cancelled =
+                              err && typeof err === "object" && "code" in err
+                                ? String((err as { code?: string }).code || "").includes("canceled")
+                                : false;
+                            if (!cancelled) {
+                              setError(err instanceof Error ? err.message : String(err));
+                            }
+                          });
                       }}
                     />
                   </label>
