@@ -1,0 +1,51 @@
+================================================================================
+  DREMU'S APP — ADMIN + PHRASE DOWNLOADS
+================================================================================
+
+Admin page (local):   http://localhost:3000/admin/
+Admin page (live):    https://dremuafk.github.io/dremus-app/admin/
+Admin Gmail only:     murtessaafework@gmail.com
+
+--------------------------------------------------------------------------------
+ONE-TIME FIREBASE SETUP (required for Admin Google sign-in)
+--------------------------------------------------------------------------------
+
+1. Open https://console.firebase.google.com/project/landplot-mapper-field
+2. Authentication → Sign-in method → enable Google
+3. Authentication → Settings → Authorized domains
+   - add localhost
+   - add dremuafk.github.io
+4. Project settings → Your apps → Add app → Web (if none)
+   - copy the web appId into lib/firebase.ts if prompted
+5. (Optional) Storage → Get started
+   - needed only for uploading .exe / images from the Admin page
+   - until then, paste a download URL or commit files under public/
+
+--------------------------------------------------------------------------------
+HOW PHRASE DOWNLOADS WORK
+--------------------------------------------------------------------------------
+
+1. Admin creates a phrase (example: ACME-2026) with max downloads = N
+2. User clicks Windows download → enters phrase
+3. Website checks seats left, logs IP, starts download
+4. User installs on ONE PC and enters the SAME phrase once in the app
+5. That download seat is consumed; app works offline on that PC only
+6. Copying to another PC fails; that PC needs another download seat
+
+Admin can:
+- raise / lower max downloads per phrase
+- turn phrases on/off
+- revoke downloads or PC activations
+- hide apps, pause Windows downloads
+- edit app text / Play Store links / Windows URL
+- upload installer/images when Firebase Storage is enabled
+
+--------------------------------------------------------------------------------
+LOCAL TEST
+--------------------------------------------------------------------------------
+
+  cd C:\Users\HP\Desktop\flutter_projects\myappswebsite
+  npm install
+  npm run dev
+
+Open http://localhost:3000 then /admin/

@@ -75,6 +75,9 @@ function MobNavbar() {
               >
                 Download Apps
               </Link>
+              <Link href="/admin/" onClick={close} className="text-[14px] opacity-80">
+                Admin
+              </Link>
             </nav>
           </motion.div>
         )}

@@ -1,0 +1,198 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Icon } from "@iconify/react";
+import { loadPublicApps, type SiteApp } from "@/lib/catalog";
+import { apps as staticApps } from "@/lib/apps";
+import PhraseDownloadButton from "./PhraseDownloadButton";
+
+function fallbackApps(): SiteApp[] {
+  return staticApps.map((app, index) => ({
+    ...app,
+    visible: true,
+    downloadsPaused: false,
+    requiresPhrase: app.id === "landplot-mapper",
+    sortOrder: index,
+  }));
+}
+
+type Props = {
+  mode?: "home" | "page";
+};
+
+export default function AppsCatalog({ mode = "page" }: Props) {
+  const [apps, setApps] = useState<SiteApp[]>(fallbackApps());
+
+  useEffect(() => {
+    let cancelled = false;
+    loadPublicApps().then((list) => {
+      if (!cancelled && list.length) setApps(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (mode === "home") {
+    return (
+      <div className="mt-[60px] flex flex-col gap-[100px]">
+        {apps.map((app, index) => (
+          <article
+            key={app.id}
+            className={`flex lg:flex-row flex-col items-start justify-between gap-[40px] ${
+              index % 2 === 1 ? "lg:flex-row-reverse" : ""
+            }`}
+          >
+            <div className="lg:w-[42%] w-full">
+              <div className="flex items-center gap-4 mb-4">
+                {app.icon && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={app.icon}
+                    alt={`${app.name} icon`}
+                    width={56}
+                    height={56}
+                    loading="lazy"
+                    decoding="async"
+                    className="rounded-[14px] w-14 h-14 object-cover"
+                  />
+                )}
+                <p className="lg:text-[0.75vw] text-[11.5px] tracking-[0.2em] uppercase text-[#152238]/70">
+                  {app.category} · {app.version}
+                </p>
+              </div>
+              <h3 className="lg:text-[2.4vw] text-[32px] font-medium text-[#152238]">{app.name}</h3>
+              <p className="lg:text-[1vw] text-[15px] text-[#152238]/80 mt-[12px]">{app.tagline}</p>
+              <p className="lg:text-[1vw] text-[15px] lg:leading-[1.5vw] leading-[24px] text-[#152238] mt-[28px]">
+                {app.description}
+              </p>
+              {app.features && (
+                <ul className="mt-6 flex flex-col gap-2">
+                  {app.features.slice(0, 4).map((feature) => (
+                    <li key={feature} className="flex items-start gap-2 text-[14px] text-[#152238]/85">
+                      <Icon icon="mdi:check-circle-outline" className="w-5 h-5 text-[#3d7ea6] shrink-0 mt-0.5" />
+                      <span>{feature}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="flex flex-wrap gap-3 mt-8">
+                <PhraseDownloadButton app={app} label="Windows PC" />
+                {app.playStoreUrl && (
+                  <a
+                    href={app.playStoreUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#3d7ea6] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase hover:opacity-90 transition-opacity"
+                  >
+                    <Icon icon="mdi:google-play" className="w-5 h-5" />
+                    Google Play
+                  </a>
+                )}
+              </div>
+              {app.platforms.includes("windows") && (
+                <p className="mt-5 text-[12px] leading-[18px] text-[#152238]/65 max-w-[42ch]">
+                  {app.requiresPhrase
+                    ? "Windows download needs a phrase code. After install, enter the same phrase once to activate that PC (then works offline)."
+                    : "Windows: run the installer. If SmartScreen appears, choose More info → Run anyway."}
+                </p>
+              )}
+            </div>
+            <div className="lg:w-[50%] w-full">
+              {app.screenshots && app.screenshots.length > 0 ? (
+                <div className="grid grid-cols-3 gap-3">
+                  {app.screenshots.slice(0, 3).map((src) => (
+                    <div key={src} className="relative aspect-[9/16] overflow-hidden bg-[#0f1a2a]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={src}
+                        alt={`${app.name} screenshot`}
+                        loading="lazy"
+                        decoding="async"
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : app.cover ? (
+                <div className="relative w-full aspect-[16/10] overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={app.cover} alt={app.name} className="absolute inset-0 w-full h-full object-cover" />
+                </div>
+              ) : null}
+            </div>
+          </article>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-20">
+      {apps.map((app) => (
+        <article
+          key={app.id}
+          id={app.id}
+          className="grid lg:grid-cols-2 gap-10 items-start border-t border-[#152238]/15 pt-12"
+        >
+          <div>
+            <div className="flex items-center gap-4 mb-3">
+              {app.icon && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={app.icon}
+                  alt={`${app.name} icon`}
+                  width={48}
+                  height={48}
+                  className="rounded-[12px] w-12 h-12 object-cover"
+                />
+              )}
+              <p className="text-[11.5px] tracking-[0.2em] uppercase text-[#152238]/70">
+                {app.category} · {app.version}
+              </p>
+            </div>
+            <h2 className="mt-1 text-[32px] lg:text-[2.2vw] font-medium text-[#152238]">{app.name}</h2>
+            <p className="mt-3 text-[#152238]/80">{app.tagline}</p>
+            <p className="mt-6 text-[15px] leading-[1.65] text-[#152238] max-w-[48ch]">{app.description}</p>
+            {app.features && (
+              <ul className="mt-6 flex flex-col gap-2">
+                {app.features.map((feature) => (
+                  <li key={feature} className="flex items-start gap-2 text-[14px] text-[#152238]/85">
+                    <Icon icon="mdi:check-circle-outline" className="w-5 h-5 text-[#3d7ea6] shrink-0 mt-0.5" />
+                    <span>{feature}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex flex-wrap gap-3 mt-8">
+              <PhraseDownloadButton app={app} />
+              {app.playStoreUrl && (
+                <a
+                  href={app.playStoreUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#3d7ea6] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase"
+                >
+                  <Icon icon="mdi:google-play" className="w-5 h-5" />
+                  Get on Google Play
+                </a>
+              )}
+            </div>
+          </div>
+          <div>
+            {app.screenshots && app.screenshots.length > 0 ? (
+              <div className="grid grid-cols-3 gap-3">
+                {app.screenshots.slice(0, 6).map((src) => (
+                  <div key={src} className="relative aspect-[9/16] overflow-hidden bg-[#0f1a2a]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={src} alt={`${app.name} screenshot`} className="absolute inset-0 w-full h-full object-cover" />
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}

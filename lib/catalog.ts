@@ -1,0 +1,335 @@
+import {
+  collection,
+  doc,
+  getDocs,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  orderBy,
+  limit,
+  Timestamp,
+  type DocumentData,
+} from "firebase/firestore";
+import { db } from "./firebase";
+import { apps as staticApps, type AppItem } from "./apps";
+import { asset } from "./paths";
+
+export type SiteApp = AppItem & {
+  visible: boolean;
+  downloadsPaused: boolean;
+  requiresPhrase: boolean;
+  sortOrder: number;
+  updatedAt?: string;
+};
+
+export type PhraseCode = {
+  id: string;
+  code: string;
+  appId: string;
+  company: string;
+  note: string;
+  maxDownloads: number;
+  downloadCount: number;
+  active: boolean;
+  createdAt: string;
+};
+
+export type DownloadLog = {
+  id: string;
+  phraseId: string;
+  phraseCode: string;
+  appId: string;
+  ip: string;
+  userAgent: string;
+  at: string;
+  activated: boolean;
+  machineId?: string;
+  revoked: boolean;
+};
+
+function mapApp(id: string, data: DocumentData): SiteApp {
+  return {
+    id,
+    name: String(data.name || id),
+    tagline: String(data.tagline || ""),
+    description: String(data.description || ""),
+    version: String(data.version || ""),
+    category: String(data.category || "Apps"),
+    platforms: Array.isArray(data.platforms) ? data.platforms : [],
+    windowsDownloadUrl: data.windowsDownloadUrl ? String(data.windowsDownloadUrl) : undefined,
+    playStoreUrl: data.playStoreUrl ? String(data.playStoreUrl) : undefined,
+    accent: String(data.accent || "#3d7ea6"),
+    icon: data.icon ? String(data.icon) : undefined,
+    cover: data.cover ? String(data.cover) : undefined,
+    screenshots: Array.isArray(data.screenshots) ? data.screenshots.map(String) : [],
+    features: Array.isArray(data.features) ? data.features.map(String) : [],
+    visible: data.visible !== false,
+    downloadsPaused: data.downloadsPaused === true,
+    requiresPhrase: data.requiresPhrase !== false && id === "landplot-mapper",
+    sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 0,
+    updatedAt: data.updatedAt?.toDate?.()?.toISOString?.() || data.updatedAt || undefined,
+  };
+}
+
+function staticAsSiteApps(): SiteApp[] {
+  return staticApps.map((app, index) => ({
+    ...app,
+    visible: true,
+    downloadsPaused: false,
+    requiresPhrase: app.id === "landplot-mapper",
+    sortOrder: index,
+  }));
+}
+
+/** Public catalog: Firestore when available, else static fallback. */
+export async function loadPublicApps(): Promise<SiteApp[]> {
+  try {
+    const snap = await getDocs(collection(db, "site_apps"));
+    if (snap.empty) {
+      return staticAsSiteApps().filter((a) => a.visible);
+    }
+    return snap.docs
+      .map((d) => mapApp(d.id, d.data()))
+      .filter((a) => a.visible)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  } catch {
+    return staticAsSiteApps().filter((a) => a.visible);
+  }
+}
+
+export async function loadAllAppsAdmin(): Promise<SiteApp[]> {
+  const snap = await getDocs(collection(db, "site_apps"));
+  if (snap.empty) {
+    return staticAsSiteApps();
+  }
+  return snap.docs
+    .map((d) => mapApp(d.id, d.data()))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/** Seed static apps into Firestore once (admin). */
+export async function seedAppsFromStatic(): Promise<void> {
+  for (let i = 0; i < staticApps.length; i++) {
+    const app = staticApps[i];
+    const ref = doc(db, "site_apps", app.id);
+    const existing = await getDoc(ref);
+    if (existing.exists()) continue;
+    await setDoc(ref, {
+      ...app,
+      visible: true,
+      downloadsPaused: false,
+      requiresPhrase: app.id === "landplot-mapper",
+      sortOrder: i,
+      updatedAt: Timestamp.now(),
+    });
+  }
+}
+
+export async function saveSiteApp(app: SiteApp): Promise<void> {
+  const { id, updatedAt: _u, ...rest } = app;
+  await setDoc(
+    doc(db, "site_apps", id),
+    { ...rest, updatedAt: Timestamp.now() },
+    { merge: true },
+  );
+}
+
+export async function deleteSiteApp(id: string): Promise<void> {
+  await deleteDoc(doc(db, "site_apps", id));
+}
+
+export function normalizePhrase(code: string): string {
+  return code.trim().toUpperCase().replace(/\s+/g, "-");
+}
+
+export async function listPhrases(): Promise<PhraseCode[]> {
+  const snap = await getDocs(collection(db, "download_phrases"));
+  return snap.docs
+    .map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        code: String(data.code || ""),
+        appId: String(data.appId || "landplot-mapper"),
+        company: String(data.company || ""),
+        note: String(data.note || ""),
+        maxDownloads: Number(data.maxDownloads || 0),
+        downloadCount: Number(data.downloadCount || 0),
+        active: data.active !== false,
+        createdAt: data.createdAt?.toDate?.()?.toISOString?.() || String(data.createdAt || ""),
+      } satisfies PhraseCode;
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function upsertPhrase(input: {
+  id?: string;
+  code: string;
+  appId: string;
+  company: string;
+  note: string;
+  maxDownloads: number;
+  active: boolean;
+}): Promise<string> {
+  const code = normalizePhrase(input.code);
+  // Doc id == code so the public site can get() without listing all phrases.
+  const id = code;
+  const ref = doc(db, "download_phrases", id);
+  const existing = await getDoc(ref);
+  await setDoc(
+    ref,
+    {
+      code,
+      appId: input.appId,
+      company: input.company,
+      note: input.note,
+      maxDownloads: Math.max(0, Math.floor(input.maxDownloads)),
+      active: input.active,
+      downloadCount: existing.exists() ? Number(existing.data()?.downloadCount || 0) : 0,
+      createdAt: existing.exists()
+        ? existing.data()?.createdAt || Timestamp.now()
+        : Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    },
+    { merge: true },
+  );
+  return id;
+}
+
+export async function deletePhrase(id: string): Promise<void> {
+  await deleteDoc(doc(db, "download_phrases", id));
+}
+
+export async function listDownloads(limitCount = 100): Promise<DownloadLog[]> {
+  const snap = await getDocs(
+    query(collection(db, "download_events"), orderBy("at", "desc"), limit(limitCount)),
+  );
+  return snap.docs.map((d) => {
+    const data = d.data();
+    return {
+      id: d.id,
+      phraseId: String(data.phraseId || ""),
+      phraseCode: String(data.phraseCode || ""),
+      appId: String(data.appId || ""),
+      ip: String(data.ip || ""),
+      userAgent: String(data.userAgent || ""),
+      at: data.at?.toDate?.()?.toISOString?.() || String(data.at || ""),
+      activated: data.activated === true,
+      machineId: data.machineId ? String(data.machineId) : undefined,
+      revoked: data.revoked === true,
+    } satisfies DownloadLog;
+  });
+}
+
+export async function revokeDownload(id: string, revoked = true): Promise<void> {
+  await updateDoc(doc(db, "download_events", id), {
+    revoked,
+    revokedAt: Timestamp.now(),
+  });
+}
+
+export async function listActivations(limitCount = 100) {
+  const snap = await getDocs(
+    query(collection(db, "pc_activations"), orderBy("activatedAt", "desc"), limit(limitCount)),
+  );
+  return snap.docs.map((d) => {
+    const data = d.data();
+    return {
+      id: d.id,
+      machineId: String(data.machineId || ""),
+      phraseCode: String(data.phraseCode || ""),
+      downloadId: String(data.downloadId || ""),
+      app: String(data.app || ""),
+      revoked: data.revoked === true,
+      activatedAt: data.activatedAt?.toDate?.()?.toISOString?.() || String(data.activatedAt || ""),
+    };
+  });
+}
+
+export async function revokeActivation(id: string, revoked = true): Promise<void> {
+  await updateDoc(doc(db, "pc_activations", id), {
+    revoked,
+    revokedAt: Timestamp.now(),
+  });
+}
+
+/**
+ * Public phrase redeem for Windows download.
+ * Increments phrase counter and writes a download event (unused seat).
+ */
+export async function redeemPhraseForDownload(rawCode: string, appId: string): Promise<{
+  ok: true;
+  downloadUrl: string;
+  downloadId: string;
+  phraseCode: string;
+} | { ok: false; error: string }> {
+  const code = normalizePhrase(rawCode);
+  if (!code) return { ok: false, error: "Enter a download phrase." };
+
+  const phraseRef = doc(db, "download_phrases", code);
+  const phraseSnap = await getDoc(phraseRef);
+  if (!phraseSnap.exists()) {
+    return { ok: false, error: "That phrase was not found." };
+  }
+  const phrase = phraseSnap.data();
+  if (phrase.active === false) {
+    return { ok: false, error: "That phrase is turned off." };
+  }
+  if (String(phrase.appId || "") !== appId) {
+    return { ok: false, error: "That phrase is for a different app." };
+  }
+  const maxDownloads = Number(phrase.maxDownloads || 0);
+  const downloadCount = Number(phrase.downloadCount || 0);
+  if (downloadCount >= maxDownloads) {
+    return { ok: false, error: "This phrase has no downloads left." };
+  }
+
+  const appRef = doc(db, "site_apps", appId);
+  const appSnap = await getDoc(appRef);
+  let downloadUrl = asset("/downloads/LandPlotMapper-Setup-1.0.0.exe");
+  if (appSnap.exists()) {
+    const appData = appSnap.data();
+    if (appData.downloadsPaused === true) {
+      return { ok: false, error: "Downloads for this app are paused." };
+    }
+    if (appData.visible === false) {
+      return { ok: false, error: "This app is not available." };
+    }
+    if (appData.windowsDownloadUrl) {
+      downloadUrl = String(appData.windowsDownloadUrl);
+    }
+  } else {
+    const fallback = staticApps.find((a) => a.id === appId);
+    if (fallback?.windowsDownloadUrl) downloadUrl = fallback.windowsDownloadUrl;
+  }
+
+  let ip = "unknown";
+  try {
+    const res = await fetch("https://api.ipify.org?format=json");
+    const json = (await res.json()) as { ip?: string };
+    if (json.ip) ip = json.ip;
+  } catch {
+    /* ignore */
+  }
+
+  const downloadId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  await setDoc(doc(db, "download_events", downloadId), {
+    phraseId: code,
+    phraseCode: code,
+    appId,
+    ip,
+    userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+    at: Timestamp.now(),
+    activated: false,
+    revoked: false,
+  });
+
+  await updateDoc(phraseRef, {
+    downloadCount: downloadCount + 1,
+    updatedAt: Timestamp.now(),
+  });
+
+  return { ok: true, downloadUrl, downloadId, phraseCode: code };
+}

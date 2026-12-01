@@ -77,6 +77,14 @@ function Navbar() {
               Download Apps
             </Link>
           </li>
+          <li className="pl-[8px]">
+            <Link
+              href="/admin/"
+              className="lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center uppercase text-[#f4f7fb]/80 whitespace-nowrap"
+            >
+              Admin
+            </Link>
+          </li>
         </ul>
       </nav>
     </div>
