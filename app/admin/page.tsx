@@ -121,27 +121,64 @@ export default function AdminPage() {
     );
 
     return new Promise((resolve, reject) => {
+      const fail = (err: unknown) => {
+        const code =
+          err && typeof err === "object" && "code" in err
+            ? String((err as { code?: string }).code || "")
+            : "";
+        const cancelled = code.includes("canceled");
+        let message =
+          err instanceof Error ? err.message : typeof err === "string" ? err : "Upload failed";
+        if (
+          code.includes("storage/unauthorized") ||
+          code.includes("storage/unknown") ||
+          message.toLowerCase().includes("storage")
+        ) {
+          message =
+            "Firebase Storage is not ready. In Firebase Console → Storage, upgrade to Blaze and click Get Started, then try again.";
+        }
+        if (!cancelled && message.toLowerCase().includes("retry-limit")) {
+          message =
+            "Upload stuck — Firebase Storage is probably not enabled. Open Firebase Console → Storage and finish setup.";
+        }
+        patchUploadJob(id, {
+          status: cancelled ? "cancelled" : "error",
+          error: cancelled ? "Cancelled" : message,
+          task: undefined,
+        });
+        reject(err instanceof Error ? err : new Error(message));
+      };
+
+      const stuckTimer = window.setTimeout(() => {
+        try {
+          task.cancel();
+        } catch {
+          /* ignore */
+        }
+        fail(
+          new Error(
+            "Upload stuck at 0%. Firebase Storage is likely not set up — open Console → Storage, upgrade plan, then Get Started.",
+          ),
+        );
+      }, 20000);
+
       task.on(
         "state_changed",
         (snap) => {
+          if (snap.bytesTransferred > 0) {
+            window.clearTimeout(stuckTimer);
+          }
           const total = snap.totalBytes || 1;
           patchUploadJob(id, {
             progress: Math.min(100, Math.round((snap.bytesTransferred / total) * 100)),
           });
         },
         (err) => {
-          const cancelled =
-            err && typeof err === "object" && "code" in err
-              ? String((err as { code?: string }).code || "").includes("canceled")
-              : false;
-          patchUploadJob(id, {
-            status: cancelled ? "cancelled" : "error",
-            error: cancelled ? "Cancelled" : err.message || "Upload failed",
-            task: undefined,
-          });
-          reject(err);
+          window.clearTimeout(stuckTimer);
+          fail(err);
         },
         () => {
+          window.clearTimeout(stuckTimer);
           void getDownloadURL(task.snapshot.ref)
             .then((url) => {
               patchUploadJob(id, { progress: 100, status: "done", task: undefined });
@@ -152,14 +189,7 @@ export default function AdminPage() {
               }, 1800);
               resolve(url);
             })
-            .catch((err) => {
-              patchUploadJob(id, {
-                status: "error",
-                error: err instanceof Error ? err.message : String(err),
-                task: undefined,
-              });
-              reject(err);
-            });
+            .catch((err) => fail(err));
         },
       );
     });
