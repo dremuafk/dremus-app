@@ -190,36 +190,42 @@ export default function AdminPage() {
     kind: "exe" | "icon" | "screenshot" | "cover" | "gallery" | "video",
   ) {
     if (!appForm) return;
+    const appId = appForm.id;
     const ok = await withBusy("Uploading…", async () => {
-      const path = `site_apps/${appForm.id}/${kind}-${Date.now()}-${file.name}`;
+      const path = `site_apps/${appId}/${kind}-${Date.now()}-${file.name}`;
       const storageRef = ref(storage, path);
       await uploadBytes(storageRef, file);
       const url = await getDownloadURL(storageRef);
-      if (kind === "exe") {
-        setAppForm({ ...appForm, windowsDownloadUrl: url });
-      } else if (kind === "icon") {
-        setAppForm({ ...appForm, icon: url });
-      } else if (kind === "cover") {
-        setAppForm({ ...appForm, cover: url });
-      } else if (kind === "gallery") {
-        setAppForm({
-          ...appForm,
-          gallery: [...(appForm.gallery || []), url],
-        });
-      } else if (kind === "video") {
-        setAppForm({
-          ...appForm,
-          promoVideos: [...(appForm.promoVideos || []), { title: file.name, url }],
-        });
-      } else {
-        setAppForm({
-          ...appForm,
-          screenshots: [...(appForm.screenshots || []), url],
-        });
-      }
+      setAppForm((prev) => {
+        if (!prev || prev.id !== appId) return prev;
+        if (kind === "exe") return { ...prev, windowsDownloadUrl: url };
+        if (kind === "icon") return { ...prev, icon: url };
+        if (kind === "cover") return { ...prev, cover: url };
+        if (kind === "gallery") {
+          return { ...prev, gallery: [...(prev.gallery || []), url] };
+        }
+        if (kind === "video") {
+          return {
+            ...prev,
+            promoVideos: [...(prev.promoVideos || []), { title: file.name, url }],
+          };
+        }
+        return {
+          ...prev,
+          screenshots: [...(prev.screenshots || []), url],
+        };
+      });
       return true;
     });
-    if (ok) flashNotice("Upload complete. Click Save app to keep changes.");
+    if (ok) {
+      flashNotice("Upload complete. Scroll down to Media, then Save app.");
+      requestAnimationFrame(() => {
+        document.getElementById("app-media-section")?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
+    }
   }
 
   if (!ready) {
@@ -874,188 +880,275 @@ export default function AdminPage() {
                     </button>
                   </div>
 
-                  <div className="rounded-xl border p-3 grid gap-2">
-                    <p className="text-sm font-medium">Promo videos (YouTube / Vimeo / MP4 URL)</p>
-                    {(appForm.promoVideos || []).map((video, index) => (
-                      <div key={`video-${index}`} className="grid sm:grid-cols-[1fr_1.4fr_auto] gap-2">
-                        <input
-                          className="h-9 rounded-lg border px-2 text-sm"
-                          value={video.title}
-                          placeholder="Title"
-                          onChange={(e) => {
-                            const promoVideos = [...(appForm.promoVideos || [])];
-                            promoVideos[index] = { ...video, title: e.target.value };
-                            setAppForm({ ...appForm, promoVideos });
-                          }}
-                        />
-                        <input
-                          className="h-9 rounded-lg border px-2 text-sm"
-                          value={video.url}
-                          placeholder="https://youtube.com/..."
-                          onChange={(e) => {
-                            const promoVideos = [...(appForm.promoVideos || [])];
-                            promoVideos[index] = { ...video, url: e.target.value };
-                            setAppForm({ ...appForm, promoVideos });
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="text-sm text-red-700 underline"
-                          onClick={() =>
-                            setAppForm({
-                              ...appForm,
-                              promoVideos: (appForm.promoVideos || []).filter((_, i) => i !== index),
-                            })
-                          }
-                        >
-                          Remove
-                        </button>
+                  <div id="app-media-section" className="rounded-xl border border-[#152238]/15 bg-[#f7fafc] p-4 grid gap-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-medium">Media</p>
+                        <p className="text-xs opacity-60">
+                          Videos and pictures for this app. Upload, then click Save app.
+                        </p>
                       </div>
-                    ))}
-                    <div className="flex flex-wrap gap-3">
-                      <button
-                        type="button"
-                        className="text-sm underline"
-                        onClick={() =>
-                          setAppForm({
-                            ...appForm,
-                            promoVideos: [
-                              ...(appForm.promoVideos || []),
-                              { title: "Promo video", url: "" },
-                            ],
-                          })
-                        }
-                      >
-                        Add video URL
-                      </button>
-                      <label className="text-sm underline cursor-pointer">
-                        Upload video file
-                        <input
-                          type="file"
-                          accept="video/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) void uploadAppFile(file, "video");
-                          }}
-                        />
-                      </label>
+                      <a href="#app-save-actions" className="text-xs underline opacity-70">
+                        Jump to Save
+                      </a>
                     </div>
-                  </div>
 
-                  <div className="grid gap-2 text-sm">
-                    <label className="flex flex-wrap items-center gap-2">
-                      Upload .exe / installer
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div className="rounded-xl border bg-white p-3">
+                        <p className="text-xs font-medium mb-2">Icon</p>
+                        {appForm.icon ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={appForm.icon} alt="" className="w-16 h-16 object-cover rounded-lg mb-2" />
+                        ) : (
+                          <p className="text-xs opacity-50 mb-2">No icon yet</p>
+                        )}
+                        <label className="text-sm underline cursor-pointer">
+                          Upload icon
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) void uploadAppFile(file, "icon");
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <div className="rounded-xl border bg-white p-3">
+                        <p className="text-xs font-medium mb-2">Cover</p>
+                        {appForm.cover ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={appForm.cover} alt="" className="w-full h-24 object-cover rounded-lg mb-2" />
+                        ) : (
+                          <p className="text-xs opacity-50 mb-2">No cover yet</p>
+                        )}
+                        <label className="text-sm underline cursor-pointer">
+                          Upload cover
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) void uploadAppFile(file, "cover");
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border bg-white p-3 grid gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-medium">
+                          Videos ({(appForm.promoVideos || []).length})
+                        </p>
+                        <div className="flex flex-wrap gap-3">
+                          <button
+                            type="button"
+                            className="text-sm underline"
+                            onClick={() =>
+                              setAppForm({
+                                ...appForm,
+                                promoVideos: [
+                                  ...(appForm.promoVideos || []),
+                                  { title: "Promo video", url: "" },
+                                ],
+                              })
+                            }
+                          >
+                            Add video URL
+                          </button>
+                          <label className="text-sm underline cursor-pointer">
+                            Upload video file
+                            <input
+                              type="file"
+                              accept="video/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) void uploadAppFile(file, "video");
+                                e.target.value = "";
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                      {(appForm.promoVideos || []).length === 0 && (
+                        <p className="text-xs opacity-50">No videos yet. Upload a file or paste a YouTube / MP4 URL.</p>
+                      )}
+                      {(appForm.promoVideos || []).map((video, index) => {
+                        const isFile =
+                          /\.(mp4|webm|mov|m4v)(\?|$)/i.test(video.url) ||
+                          video.url.includes("firebasestorage");
+                        return (
+                          <div key={`video-${index}`} className="rounded-lg border p-3 grid gap-2">
+                            <div className="grid sm:grid-cols-[1fr_1.4fr_auto] gap-2">
+                              <input
+                                className="h-9 rounded-lg border px-2 text-sm"
+                                value={video.title}
+                                placeholder="Title"
+                                onChange={(e) => {
+                                  const promoVideos = [...(appForm.promoVideos || [])];
+                                  promoVideos[index] = { ...video, title: e.target.value };
+                                  setAppForm({ ...appForm, promoVideos });
+                                }}
+                              />
+                              <input
+                                className="h-9 rounded-lg border px-2 text-sm"
+                                value={video.url}
+                                placeholder="https://youtube.com/... or uploaded file URL"
+                                onChange={(e) => {
+                                  const promoVideos = [...(appForm.promoVideos || [])];
+                                  promoVideos[index] = { ...video, url: e.target.value };
+                                  setAppForm({ ...appForm, promoVideos });
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="text-sm text-red-700 underline"
+                                onClick={() =>
+                                  setAppForm({
+                                    ...appForm,
+                                    promoVideos: (appForm.promoVideos || []).filter(
+                                      (_, i) => i !== index,
+                                    ),
+                                  })
+                                }
+                              >
+                                Remove
+                              </button>
+                            </div>
+                            {video.url ? (
+                              isFile ? (
+                                <video
+                                  src={video.url}
+                                  controls
+                                  className="w-full max-h-48 rounded-lg bg-black"
+                                />
+                              ) : (
+                                <a
+                                  href={video.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-xs underline break-all opacity-80"
+                                >
+                                  Open video link
+                                </a>
+                              )
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="rounded-xl border bg-white p-3 grid gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-medium">
+                          Screenshots ({(appForm.screenshots || []).length})
+                        </p>
+                        <label className="text-sm underline cursor-pointer">
+                          Upload screenshot
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) void uploadAppFile(file, "screenshot");
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {(appForm.screenshots || []).length === 0 ? (
+                        <p className="text-xs opacity-50">No screenshots yet.</p>
+                      ) : (
+                        <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {(appForm.screenshots || []).map((src) => (
+                            <li key={src} className="relative group">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={src} alt="" className="w-full h-28 object-cover rounded-lg" />
+                              <button
+                                type="button"
+                                className="absolute top-1 right-1 rounded bg-white/90 px-2 py-0.5 text-[11px] text-red-700"
+                                onClick={() =>
+                                  setAppForm({
+                                    ...appForm,
+                                    screenshots: (appForm.screenshots || []).filter((s) => s !== src),
+                                  })
+                                }
+                              >
+                                Remove
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl border bg-white p-3 grid gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-medium">
+                          Gallery ({(appForm.gallery || []).length})
+                        </p>
+                        <label className="text-sm underline cursor-pointer">
+                          Upload gallery photo
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) void uploadAppFile(file, "gallery");
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {(appForm.gallery || []).length === 0 ? (
+                        <p className="text-xs opacity-50">No gallery photos yet.</p>
+                      ) : (
+                        <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {(appForm.gallery || []).map((src) => (
+                            <li key={src} className="relative">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={src} alt="" className="w-full h-28 object-cover rounded-lg" />
+                              <button
+                                type="button"
+                                className="absolute top-1 right-1 rounded bg-white/90 px-2 py-0.5 text-[11px] text-red-700"
+                                onClick={() =>
+                                  setAppForm({
+                                    ...appForm,
+                                    gallery: (appForm.gallery || []).filter((s) => s !== src),
+                                  })
+                                }
+                              >
+                                Remove
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <label className="text-sm flex flex-wrap items-center gap-2">
+                      Upload Windows installer (.exe / .zip)
                       <input
                         type="file"
                         accept=".exe,.zip"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) void uploadAppFile(file, "exe");
-                        }}
-                      />
-                    </label>
-                    <label className="flex flex-wrap items-center gap-2">
-                      Upload icon
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) void uploadAppFile(file, "icon");
-                        }}
-                      />
-                    </label>
-                    <label className="flex flex-wrap items-center gap-2">
-                      Upload cover image
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) void uploadAppFile(file, "cover");
-                        }}
-                      />
-                    </label>
-                    <label className="flex flex-wrap items-center gap-2">
-                      Upload screenshot
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) void uploadAppFile(file, "screenshot");
-                        }}
-                      />
-                    </label>
-                    <label className="flex flex-wrap items-center gap-2">
-                      Upload gallery photo
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) void uploadAppFile(file, "gallery");
+                          e.target.value = "";
                         }}
                       />
                     </label>
                   </div>
 
-                  {(appForm.screenshots || []).length > 0 && (
-                    <div className="rounded-xl border p-3">
-                      <p className="text-sm font-medium mb-2">Screenshots</p>
-                      <ul className="space-y-2">
-                        {(appForm.screenshots || []).map((src) => (
-                          <li key={src} className="flex items-center gap-3 text-xs">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={src} alt="" className="w-10 h-14 object-cover rounded" />
-                            <span className="break-all flex-1 opacity-70">{src}</span>
-                            <button
-                              type="button"
-                              className="text-red-700 underline"
-                              onClick={() =>
-                                setAppForm({
-                                  ...appForm,
-                                  screenshots: (appForm.screenshots || []).filter((s) => s !== src),
-                                })
-                              }
-                            >
-                              Remove
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {(appForm.gallery || []).length > 0 && (
-                    <div className="rounded-xl border p-3">
-                      <p className="text-sm font-medium mb-2">Gallery</p>
-                      <ul className="space-y-2">
-                        {(appForm.gallery || []).map((src) => (
-                          <li key={src} className="flex items-center gap-3 text-xs">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={src} alt="" className="w-10 h-14 object-cover rounded" />
-                            <span className="break-all flex-1 opacity-70">{src}</span>
-                            <button
-                              type="button"
-                              className="text-red-700 underline"
-                              onClick={() =>
-                                setAppForm({
-                                  ...appForm,
-                                  gallery: (appForm.gallery || []).filter((s) => s !== src),
-                                })
-                              }
-                            >
-                              Remove
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap gap-2">
+                  <div id="app-save-actions" className="sticky bottom-3 z-10 flex flex-wrap gap-2 rounded-2xl bg-white/95 border p-3 shadow-sm backdrop-blur">
                     <button
                       type="button"
                       className="h-11 px-5 rounded-[60px] bg-[#152238] text-white text-[12px] tracking-[0.15em] uppercase"
@@ -1070,7 +1163,6 @@ export default function AdminPage() {
                             features: appForm.features || [],
                             screenshots: appForm.screenshots || [],
                           });
-                          setAppForm(null);
                           await refresh({ quiet: true });
                           return true;
                         }).then((ok) => {
@@ -1087,12 +1179,14 @@ export default function AdminPage() {
                       type="button"
                       className="h-11 px-5 rounded-[60px] border border-red-300 text-red-700"
                       onClick={() =>
-                        void deleteSiteApp(appForm.id)
-                          .then(() => {
-                            setAppForm(null);
-                            return refresh();
-                          })
-                          .catch((err) => setError(String(err)))
+                        void withBusy("Removing app…", async () => {
+                          await deleteSiteApp(appForm.id);
+                          setAppForm(null);
+                          await refresh({ quiet: true });
+                          return true;
+                        }).then((ok) => {
+                          if (ok) flashNotice("App removed.");
+                        })
                       }
                     >
                       <Icon icon="mdi:delete-outline" className="inline w-4 h-4 mr-1" />

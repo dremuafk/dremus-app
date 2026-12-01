@@ -10,6 +10,7 @@ import {
   orderBy,
   limit,
   Timestamp,
+  deleteField,
   type DocumentData,
 } from "firebase/firestore";
 import { db } from "./firebase";
@@ -184,15 +185,45 @@ export async function seedAppsFromStatic(): Promise<void> {
 
 export async function saveSiteApp(app: SiteApp): Promise<void> {
   const { id, updatedAt: _u, ...rest } = app;
-  await setDoc(
-    doc(db, "site_apps", id),
-    {
-      ...rest,
-      requiresPhrase: id === "landplot-mapper" ? true : !!rest.requiresPhrase,
-      updatedAt: Timestamp.now(),
-    },
-    { merge: true },
-  );
+  const optionalUrl = (value?: string) => {
+    const trimmed = value?.trim() || "";
+    return trimmed ? trimmed : deleteField();
+  };
+  const payload: Record<string, unknown> = {
+    name: rest.name,
+    tagline: rest.tagline || "",
+    description: rest.description || "",
+    version: rest.version || "",
+    category: rest.category || "Apps",
+    platforms: rest.platforms || [],
+    accent: rest.accent || "#3d7ea6",
+    windowsDownloadUrl: optionalUrl(rest.windowsDownloadUrl),
+    playStoreUrl: optionalUrl(rest.playStoreUrl),
+    icon: optionalUrl(rest.icon),
+    cover: optionalUrl(rest.cover),
+    screenshots: rest.screenshots || [],
+    gallery: rest.gallery || [],
+    features: rest.features || [],
+    notes: (rest.notes || []).map((n) => n.trim()).filter(Boolean),
+    promoVideos: (rest.promoVideos || [])
+      .map((v) => ({
+        title: (v.title || "Video").trim() || "Video",
+        url: (v.url || "").trim(),
+      }))
+      .filter((v) => !!v.url),
+    extraLinks: (rest.extraLinks || [])
+      .map((l) => ({
+        label: (l.label || "Link").trim() || "Link",
+        url: (l.url || "").trim(),
+      }))
+      .filter((l) => !!l.url),
+    visible: rest.visible !== false,
+    downloadsPaused: !!rest.downloadsPaused,
+    requiresPhrase: id === "landplot-mapper" ? true : !!rest.requiresPhrase,
+    sortOrder: typeof rest.sortOrder === "number" ? rest.sortOrder : 0,
+    updatedAt: Timestamp.now(),
+  };
+  await setDoc(doc(db, "site_apps", id), payload, { merge: true });
 }
 
 export async function deleteSiteApp(id: string): Promise<void> {
