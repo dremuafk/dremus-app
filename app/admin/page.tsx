@@ -293,6 +293,15 @@ export default function AdminPage() {
     active: true,
   });
   const [lastGeneratedCodes, setLastGeneratedCodes] = useState<string[]>([]);
+  const generatedClearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [phraseQuery, setPhraseQuery] = useState("");
+  const [phraseStatusFilter, setPhraseStatusFilter] = useState<
+    "all" | "unused" | "downloaded" | "activated" | "off"
+  >("all");
+  const [phraseSort, setPhraseSort] = useState<
+    "when-desc" | "when-asc" | "code-asc" | "code-desc" | "company-asc" | "status-asc"
+  >("when-desc");
+  const [selectedPhraseIds, setSelectedPhraseIds] = useState<string[]>([]);
 
   const [appForm, setAppForm] = useState<SiteApp | null>(null);
   const [aboutForm, setAboutForm] = useState<AboutContent>(defaultAbout);
@@ -303,12 +312,22 @@ export default function AdminPage() {
     "when-desc" | "when-asc" | "phrase-asc" | "phrase-desc" | "ip-asc" | "status-asc"
   >("when-desc");
 
+  function showGeneratedCodes(codes: string[]) {
+    if (generatedClearTimer.current) clearTimeout(generatedClearTimer.current);
+    setLastGeneratedCodes(codes);
+    generatedClearTimer.current = setTimeout(() => {
+      setLastGeneratedCodes([]);
+      generatedClearTimer.current = null;
+    }, 5000);
+  }
+
   useEffect(() => {
     getRedirectResult(auth).catch(() => {
       setError("Sign-in failed. Try again.");
     });
     return () => {
       if (noticeTimer.current) clearTimeout(noticeTimer.current);
+      if (generatedClearTimer.current) clearTimeout(generatedClearTimer.current);
     };
   }, []);
 
@@ -410,7 +429,8 @@ export default function AdminPage() {
           appId: phraseForm.appId,
           count: qty,
         });
-        setLastGeneratedCodes(created.codes);
+        showGeneratedCodes(created.codes);
+        setSelectedPhraseIds(created.codes);
         setPhraseForm({
           id: "",
           code: "",
@@ -726,7 +746,7 @@ export default function AdminPage() {
                 <div className="mt-5 rounded-xl border bg-[#f7fafc] p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-medium">
-                      Just generated ({lastGeneratedCodes.length})
+                      Just generated ({lastGeneratedCodes.length}) — hides in 5s
                     </p>
                     <button
                       type="button"
@@ -754,93 +774,262 @@ export default function AdminPage() {
                 Unused → not used yet. Downloaded → installer taken. Activated → PC licensed.
                 Off → revoked / spent.
               </p>
-              <table className="mt-4 w-full text-sm">
-                <thead>
-                  <tr className="text-left border-b">
-                    <th className="py-2">Code</th>
-                    <th>Company</th>
-                    <th>Status</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {phrases.map((p) => {
+
+              {(() => {
+                const q = phraseQuery.trim().toLowerCase();
+                const filtered = phrases
+                  .filter((p) => {
                     const status = phraseUseStatus(p, downloads);
-                    const statusTone =
-                      status === "unused"
-                        ? "text-emerald-800"
-                        : status === "activated"
-                          ? "text-blue-800"
-                          : status === "downloaded"
-                            ? "text-amber-800"
-                            : "text-red-700";
+                    if (phraseStatusFilter !== "all" && status !== phraseStatusFilter) {
+                      return false;
+                    }
+                    if (!q) return true;
                     return (
-                      <tr key={p.id} className="border-b border-black/5">
-                        <td className="py-2 font-mono text-xs sm:text-sm">{p.code}</td>
-                        <td>{p.company || "—"}</td>
-                        <td className={statusTone}>
-                          {phraseStatusLabel(status)}
-                          {p.singleUse !== false ? (
-                            <span className="ml-1 text-[10px] uppercase tracking-wide opacity-50">
-                              1×
-                            </span>
-                          ) : null}
-                        </td>
-                        <td className="text-right space-x-2 whitespace-nowrap">
-                          <button
-                            type="button"
-                            className="underline"
-                            onClick={() =>
-                              setPhraseForm({
-                                id: p.id,
-                                code: p.code,
-                                appId: p.appId,
-                                company: p.company,
-                                note: p.note,
-                                quantity: 1,
-                                active: p.active,
-                              })
-                            }
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="underline"
-                            onClick={() =>
-                              void withBusy(
-                                p.active ? "Revoking…" : "Restoring…",
-                                async () => {
-                                  await setPhraseActive(p.id, !p.active);
-                                  await refresh({ quiet: true });
-                                  return true;
-                                },
-                              ).then((ok) => {
-                                if (ok) {
-                                  flashNotice(p.active ? "Phrase revoked." : "Phrase restored.");
-                                }
-                              })
-                            }
-                          >
-                            {p.active ? "Revoke" : "Restore"}
-                          </button>
-                          <button
-                            type="button"
-                            className="underline text-red-700"
-                            onClick={() =>
-                              void deletePhrase(p.id)
-                                .then(() => refresh({ quiet: true }))
-                                .then(() => flashNotice("Phrase removed."))
-                            }
-                          >
-                            Delete
-                          </button>
-                        </td>
-                      </tr>
+                      p.code.toLowerCase().includes(q) ||
+                      p.company.toLowerCase().includes(q) ||
+                      p.note.toLowerCase().includes(q) ||
+                      (p.batchId || "").toLowerCase().includes(q)
                     );
-                  })}
-                </tbody>
-              </table>
+                  })
+                  .sort((a, b) => {
+                    const statusA = phraseUseStatus(a, downloads);
+                    const statusB = phraseUseStatus(b, downloads);
+                    switch (phraseSort) {
+                      case "when-asc":
+                        return a.createdAt.localeCompare(b.createdAt);
+                      case "code-asc":
+                        return a.code.localeCompare(b.code);
+                      case "code-desc":
+                        return b.code.localeCompare(a.code);
+                      case "company-asc":
+                        return (a.company || "").localeCompare(b.company || "") || a.code.localeCompare(b.code);
+                      case "status-asc":
+                        return statusA.localeCompare(statusB) || a.code.localeCompare(b.code);
+                      case "when-desc":
+                      default:
+                        return b.createdAt.localeCompare(a.createdAt);
+                    }
+                  });
+                const visibleIds = filtered.map((p) => p.id);
+                const allVisibleSelected =
+                  visibleIds.length > 0 && visibleIds.every((id) => selectedPhraseIds.includes(id));
+
+                return (
+                  <>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <input
+                        className="h-10 min-w-[12rem] flex-1 rounded-xl border px-3 text-sm"
+                        placeholder="Search code, company, note…"
+                        value={phraseQuery}
+                        onChange={(e) => setPhraseQuery(e.target.value)}
+                      />
+                      <select
+                        className="h-10 rounded-xl border px-3 text-sm"
+                        value={phraseStatusFilter}
+                        onChange={(e) =>
+                          setPhraseStatusFilter(e.target.value as typeof phraseStatusFilter)
+                        }
+                      >
+                        <option value="all">All statuses</option>
+                        <option value="unused">Unused</option>
+                        <option value="downloaded">Downloaded</option>
+                        <option value="activated">Activated</option>
+                        <option value="off">Off</option>
+                      </select>
+                      <select
+                        className="h-10 rounded-xl border px-3 text-sm"
+                        value={phraseSort}
+                        onChange={(e) => setPhraseSort(e.target.value as typeof phraseSort)}
+                      >
+                        <option value="when-desc">Newest first</option>
+                        <option value="when-asc">Oldest first</option>
+                        <option value="code-asc">Code A–Z</option>
+                        <option value="code-desc">Code Z–A</option>
+                        <option value="company-asc">Company A–Z</option>
+                        <option value="status-asc">Status</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="h-10 px-4 rounded-xl border text-sm"
+                        onClick={() => {
+                          if (allVisibleSelected) {
+                            setSelectedPhraseIds((prev) =>
+                              prev.filter((id) => !visibleIds.includes(id)),
+                            );
+                          } else {
+                            setSelectedPhraseIds((prev) => [
+                              ...new Set([...prev, ...visibleIds]),
+                            ]);
+                          }
+                        }}
+                      >
+                        {allVisibleSelected ? "Unselect visible" : "Select visible"}
+                      </button>
+                      <button
+                        type="button"
+                        className="h-10 px-4 rounded-xl bg-[#152238] text-white text-sm disabled:opacity-40"
+                        disabled={selectedPhraseIds.length === 0}
+                        onClick={() => {
+                          const codes = phrases
+                            .filter((p) => selectedPhraseIds.includes(p.id))
+                            .map((p) => p.code);
+                          void navigator.clipboard.writeText(codes.join("\n"));
+                          flashNotice(
+                            `${codes.length} phrase${codes.length === 1 ? "" : "s"} copied.`,
+                          );
+                        }}
+                      >
+                        Copy selected ({selectedPhraseIds.length})
+                      </button>
+                    </div>
+
+                    <table className="mt-4 w-full text-sm">
+                      <thead>
+                        <tr className="text-left border-b">
+                          <th className="py-2 w-10">
+                            <input
+                              type="checkbox"
+                              aria-label="Select all visible phrases"
+                              checked={allVisibleSelected}
+                              onChange={() => {
+                                if (allVisibleSelected) {
+                                  setSelectedPhraseIds((prev) =>
+                                    prev.filter((id) => !visibleIds.includes(id)),
+                                  );
+                                } else {
+                                  setSelectedPhraseIds((prev) => [
+                                    ...new Set([...prev, ...visibleIds]),
+                                  ]);
+                                }
+                              }}
+                            />
+                          </th>
+                          <th>Code</th>
+                          <th>Company</th>
+                          <th>Status</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filtered.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="py-4 text-sm opacity-60">
+                              No phrases match this filter.
+                            </td>
+                          </tr>
+                        )}
+                        {filtered.map((p) => {
+                          const status = phraseUseStatus(p, downloads);
+                          const statusTone =
+                            status === "unused"
+                              ? "text-emerald-800"
+                              : status === "activated"
+                                ? "text-blue-800"
+                                : status === "downloaded"
+                                  ? "text-amber-800"
+                                  : "text-red-700";
+                          const checked = selectedPhraseIds.includes(p.id);
+                          return (
+                            <tr key={p.id} className="border-b border-black/5">
+                              <td className="py-2">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  aria-label={`Select ${p.code}`}
+                                  onChange={() =>
+                                    setSelectedPhraseIds((prev) =>
+                                      checked
+                                        ? prev.filter((id) => id !== p.id)
+                                        : [...prev, p.id],
+                                    )
+                                  }
+                                />
+                              </td>
+                              <td className="font-mono text-xs sm:text-sm">{p.code}</td>
+                              <td>{p.company || "—"}</td>
+                              <td className={statusTone}>
+                                {phraseStatusLabel(status)}
+                                {p.singleUse !== false ? (
+                                  <span className="ml-1 text-[10px] uppercase tracking-wide opacity-50">
+                                    1×
+                                  </span>
+                                ) : null}
+                              </td>
+                              <td className="text-right space-x-2 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  className="underline"
+                                  onClick={() => {
+                                    void navigator.clipboard.writeText(p.code);
+                                    flashNotice("Phrase copied.");
+                                  }}
+                                >
+                                  Copy
+                                </button>
+                                <button
+                                  type="button"
+                                  className="underline"
+                                  onClick={() =>
+                                    setPhraseForm({
+                                      id: p.id,
+                                      code: p.code,
+                                      appId: p.appId,
+                                      company: p.company,
+                                      note: p.note,
+                                      quantity: 1,
+                                      active: p.active,
+                                    })
+                                  }
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  className="underline"
+                                  onClick={() =>
+                                    void withBusy(
+                                      p.active ? "Revoking…" : "Restoring…",
+                                      async () => {
+                                        await setPhraseActive(p.id, !p.active);
+                                        await refresh({ quiet: true });
+                                        return true;
+                                      },
+                                    ).then((ok) => {
+                                      if (ok) {
+                                        flashNotice(
+                                          p.active ? "Phrase revoked." : "Phrase restored.",
+                                        );
+                                      }
+                                    })
+                                  }
+                                >
+                                  {p.active ? "Revoke" : "Restore"}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="underline text-red-700"
+                                  onClick={() =>
+                                    void deletePhrase(p.id)
+                                      .then(() => refresh({ quiet: true }))
+                                      .then(() => {
+                                        setSelectedPhraseIds((prev) =>
+                                          prev.filter((id) => id !== p.id),
+                                        );
+                                        flashNotice("Phrase removed.");
+                                      })
+                                  }
+                                >
+                                  Delete
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </>
+                );
+              })()}
             </div>
           </section>
         )}
