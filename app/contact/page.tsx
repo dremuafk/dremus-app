@@ -47,7 +47,9 @@ export default async function ContactPage() {
           <div className="flex flex-col gap-5 mb-12">
             {email ? (
               <a
-                href={`mailto:${email}`}
+                href={`https://mail.google.com/mail/?view=cm&fs=1&tf=1&to=${encodeURIComponent(email)}`}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="flex items-center gap-4 text-[#152238] hover:opacity-80 transition-opacity"
               >
                 <span className="w-12 h-12 rounded-full border border-[#152238] flex items-center justify-center">
@@ -84,7 +86,7 @@ export default async function ContactPage() {
 
           {email ? (
             <p className="text-[13px] leading-[1.6] text-[#152238]/70 mb-8">
-              Use the form below. When you press Send, Gmail opens in a new tab with the message ready for{" "}
+              Use the form below. When you press Send, Gmail opens in this browser with the message ready for{" "}
               <strong className="normal-case">{email}</strong> — review it there and click Send.
             </p>
           ) : null}

@@ -20,11 +20,13 @@ export default function ContactForm({ toEmail }: Props) {
         const params = new URLSearchParams({
           view: "cm",
           fs: "1",
+          tf: "1",
           to: toEmail.trim(),
           su: `Dremu's App — message from ${name || "visitor"}`,
           body: `From: ${name}\nReply-to: ${email}\n\n${message}`,
         });
-        window.open(`https://mail.google.com/mail/?${params.toString()}`, "_blank", "noopener,noreferrer");
+        // Same-tab navigation avoids mailto handlers / popup blockers opening the OS mail app.
+        window.location.assign(`https://mail.google.com/mail/?${params.toString()}`);
       }}
     >
       <label className="flex flex-col gap-2">
