@@ -17,9 +17,14 @@ export default function ContactForm({ toEmail }: Props) {
         const name = String(data.get("name") || "");
         const email = String(data.get("email") || "");
         const message = String(data.get("message") || "");
-        const subject = encodeURIComponent(`Dremu's App — message from ${name || "visitor"}`);
-        const body = encodeURIComponent(`From: ${name}\nReply-to: ${email}\n\n${message}`);
-        window.location.href = `mailto:${toEmail.trim()}?subject=${subject}&body=${body}`;
+        const params = new URLSearchParams({
+          view: "cm",
+          fs: "1",
+          to: toEmail.trim(),
+          su: `Dremu's App — message from ${name || "visitor"}`,
+          body: `From: ${name}\nReply-to: ${email}\n\n${message}`,
+        });
+        window.open(`https://mail.google.com/mail/?${params.toString()}`, "_blank", "noopener,noreferrer");
       }}
     >
       <label className="flex flex-col gap-2">

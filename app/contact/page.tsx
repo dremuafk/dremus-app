@@ -84,9 +84,8 @@ export default async function ContactPage() {
 
           {email ? (
             <p className="text-[13px] leading-[1.6] text-[#152238]/70 mb-8">
-              Use the form below. When you press Send, your email app opens with the message addressed to{" "}
-              <strong className="normal-case">{email}</strong> — there is no hidden or fake address in the
-              background.
+              Use the form below. When you press Send, Gmail opens in a new tab with the message ready for{" "}
+              <strong className="normal-case">{email}</strong> — review it there and click Send.
             </p>
           ) : null}
 
