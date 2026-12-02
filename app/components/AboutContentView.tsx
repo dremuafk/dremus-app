@@ -4,14 +4,14 @@ import { useEffect, useState } from "react";
 import ButtonLink from "./ButtonLink";
 import AboutPhotoSlide from "./AboutPhotoSlide";
 import {
-  defaultAbout,
+  getDefaultAbout,
   loadAboutContent,
   telegramProfileUrl,
   type AboutContent,
 } from "@/lib/about";
 
 export default function AboutContentView() {
-  const [content, setContent] = useState<AboutContent>(defaultAbout);
+  const [content, setContent] = useState<AboutContent>(() => getDefaultAbout());
 
   useEffect(() => {
     let cancelled = false;

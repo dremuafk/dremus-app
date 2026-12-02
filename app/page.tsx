@@ -7,6 +7,7 @@ import AppsSection from "./components/home/AppsSection";
 import PlatformsSection from "./components/home/PlatformsSection";
 import Footer from "./components/Footer";
 import SmoothScroll from "./components/SmoothScroll";
+import ScrollToTop from "./components/ScrollToTop";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN, SITE_URL } from "@/lib/site";
 import { appDetailPath, apps } from "@/lib/apps";
 
@@ -64,12 +65,13 @@ export default function Home() {
       <MobNavbar />
       <Banner />
 
-      <div className="w-full absolute bg-black mt-[100vh] z-10">
+      <div className="w-full absolute bg-black mt-[100vh] z-10" data-scroll-extent>
         <IntroSection />
         <AppsSection />
         <PlatformsSection />
         <Footer />
       </div>
+      <ScrollToTop />
     </>
   );
 }

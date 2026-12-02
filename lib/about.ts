@@ -57,19 +57,32 @@ export function clampSlideOverlay(value: unknown, fallback = 40): number {
   return Math.max(0, Math.min(100, Math.round(n)));
 }
 
+/** Bump when shipping a new packaged About story/imagery so older Firestore drafts refresh. */
+export const ABOUT_CONTENT_VERSION = 2;
+
 export const defaultAbout: AboutContent = {
   eyebrow: "About",
-  title: "About me",
-  subtitle: "Apps built in Ethiopia for phones and desktops — clear tools people can actually use.",
-  nameLabel: "Murtessa Afework",
-  headline: "Independent developer behind Dremu's App.",
+  title: "About us",
+  subtitle:
+    "Practical software for phones and desktops — built in Ethiopia for people who need clear, dependable tools.",
+  nameLabel: "Dremu's App",
+  headline: "A software studio focused on useful products people can trust.",
   paragraphs: [
-    "I build practical software for Android and Windows. Dremu's App is the public home for those products — desktop installers you can download here, and Android apps on Google Play.",
-    "Based in Addis Ababa, Ethiopia. This About page will grow with more personal detail later — for now, the apps and how to reach me are what matter most.",
+    "Dremu's App is a software studio based in Ethiopia. We combine strong local understanding with modern engineering practices to design and ship practical applications for individuals, businesses, and field teams — on Android and Windows.",
+    "Our work spans product design, development, and ongoing release support. We care about clarity, reliability, and honest delivery, so clients and users can make decisions with confidence whether they are mapping land, building a CV, or adopting a new workflow.",
+    "At Dremu's App, advanced methods meet a client-focused approach: every product is built to be dependable, data-aware, and tailored to real objectives — from daily productivity to professional compliance and growth.",
+    "By holding high standards and staying close to how people actually work, Dremu's App continues to serve public and private users across Ethiopia with software they can trust.",
   ],
-  profilePhoto: null,
-  photos: [],
-  slideOverlay: 40,
+  profilePhoto: {
+    url: "/about/profile.jpg",
+    alt: "Dremu's App studio workspace",
+  },
+  photos: [
+    { url: "/about/slide-1.jpg", alt: "Software development office" },
+    { url: "/about/slide-2.jpg", alt: "Team collaborating in the studio" },
+    { url: "/about/slide-3.jpg", alt: "Evening view of the product workspace" },
+  ],
+  slideOverlay: 42,
   email: CONTACT_EMAIL,
   phone: CONTACT_PHONE,
   telegram: CONTACT_TELEGRAM,
@@ -113,24 +126,61 @@ function mapAbout(data: Record<string, unknown> | undefined): AboutContent {
   };
 }
 
+/** Defaults with media URLs resolved for the current basePath. */
+export function getDefaultAbout(): AboutContent {
+  return {
+    ...defaultAbout,
+    profilePhoto: defaultAbout.profilePhoto
+      ? {
+          url: resolveMediaUrl(defaultAbout.profilePhoto.url),
+          alt: defaultAbout.profilePhoto.alt,
+        }
+      : null,
+    photos: defaultAbout.photos.map((p) => ({
+      url: resolveMediaUrl(p.url),
+      alt: p.alt,
+    })),
+    paragraphs: [...defaultAbout.paragraphs],
+  };
+}
+
 export async function loadAboutContent(): Promise<AboutContent> {
   try {
     const snap = await getDoc(doc(db, "site_content", "about"));
-    if (!snap.exists()) return { ...defaultAbout, photos: [...defaultAbout.photos] };
-    return mapAbout(snap.data() as Record<string, unknown>);
+    if (!snap.exists()) return getDefaultAbout();
+
+    const data = snap.data() as Record<string, unknown>;
+    const mapped = mapAbout(data);
+    const version = typeof data.contentVersion === "number" ? data.contentVersion : 0;
+
+    // Older personal drafts keep contact details; refresh story + imagery from the packaged studio pack.
+    if (version < ABOUT_CONTENT_VERSION) {
+      const fresh = getDefaultAbout();
+      return {
+        ...fresh,
+        email: mapped.email,
+        phone: mapped.phone,
+        telegram: mapped.telegram,
+        location: mapped.location,
+        slideOverlay: mapped.slideOverlay,
+      };
+    }
+
+    return mapped;
   } catch {
-    return { ...defaultAbout, photos: [...defaultAbout.photos] };
+    return getDefaultAbout();
   }
 }
 
 export async function saveAboutContent(content: AboutContent): Promise<void> {
   const profile = content.profilePhoto?.url?.trim()
-    ? { url: content.profilePhoto.url.trim(), alt: content.profilePhoto.alt || "Profile photo" }
+    ? { url: content.profilePhoto.url.trim(), alt: content.profilePhoto.alt || "Studio photo" }
     : null;
 
   await setDoc(
     doc(db, "site_content", "about"),
     {
+      contentVersion: ABOUT_CONTENT_VERSION,
       eyebrow: content.eyebrow,
       title: content.title,
       subtitle: content.subtitle,

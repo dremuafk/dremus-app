@@ -117,11 +117,21 @@ function Footer() {
         </div>
 
         <div className="mt-[20px]">
-          <div className="flex lg:flex-row flex-col flex-wrap justify-between">
+          <div className="flex lg:flex-row flex-col flex-wrap justify-between gap-4">
             <div className="text-[12px] leading-[18px] text-left text-[#7a8ba0] lg:w-[50%] w-full">
               © {new Date().getFullYear()} Dremu&apos;s App · Murtessa Afework
             </div>
-            <div className="lg:w-[40%] w-full text-[12px] leading-[18px] lg:text-right text-left text-[#7a8ba0]">
+            <div className="lg:w-[40%] w-full text-[12px] leading-[18px] lg:text-right text-left text-[#7a8ba0] flex lg:justify-end items-center gap-5">
+              <button
+                type="button"
+                className="hover:text-white transition-colors tracking-[0.12em] uppercase"
+                onClick={() => {
+                  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                  window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+                }}
+              >
+                Back to top
+              </button>
               <a href={SITE_URL + "/"} className="hover:text-white transition-colors">
                 {SITE_URL.replace(/^https?:\/\//, "")}
               </a>

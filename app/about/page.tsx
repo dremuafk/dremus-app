@@ -4,13 +4,16 @@ import { useEffect, useState } from "react";
 import InnerPageShell from "../components/InnerPageShell";
 import PageHero from "../components/PageHero";
 import AboutContentView from "../components/AboutContentView";
-import { defaultAbout, loadAboutContent, type AboutContent } from "@/lib/about";
+import { getDefaultAbout, loadAboutContent, type AboutContent } from "@/lib/about";
 
 export default function AboutPage() {
-  const [hero, setHero] = useState<Pick<AboutContent, "eyebrow" | "title" | "subtitle">>({
-    eyebrow: defaultAbout.eyebrow,
-    title: defaultAbout.title,
-    subtitle: defaultAbout.subtitle,
+  const [hero, setHero] = useState<Pick<AboutContent, "eyebrow" | "title" | "subtitle">>(() => {
+    const about = getDefaultAbout();
+    return {
+      eyebrow: about.eyebrow,
+      title: about.title,
+      subtitle: about.subtitle,
+    };
   });
 
   useEffect(() => {

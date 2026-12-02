@@ -2,6 +2,7 @@ import Navbar from "./Navbar";
 import MobNavbar from "./MobNavbar";
 import Footer from "./Footer";
 import SmoothScroll from "./SmoothScroll";
+import ScrollToTop from "./ScrollToTop";
 
 export default function InnerPageShell({
   children,
@@ -20,8 +21,11 @@ export default function InnerPageShell({
       <div id="top" />
       <Navbar />
       <MobNavbar />
-      <main className="relative z-10 bg-[#f0f4f8]">{children}</main>
-      <Footer />
+      <div data-scroll-extent>
+        <main className="relative z-10 bg-[#f0f4f8]">{children}</main>
+        <Footer />
+      </div>
+      <ScrollToTop />
     </>
   );
 }
