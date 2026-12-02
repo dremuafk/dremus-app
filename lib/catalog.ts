@@ -6,6 +6,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  writeBatch,
   query,
   orderBy,
   limit,
@@ -442,6 +443,21 @@ export async function setPhraseActive(id: string, active: boolean): Promise<void
 
 export async function deletePhrase(id: string): Promise<void> {
   await deleteDoc(doc(db, "download_phrases", id));
+}
+
+/** Delete many phrases (chunks of 400 for Firestore batch limits). */
+export async function deletePhrases(ids: string[]): Promise<number> {
+  const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+  const chunkSize = 400;
+  for (let i = 0; i < unique.length; i += chunkSize) {
+    const chunk = unique.slice(i, i + chunkSize);
+    const batch = writeBatch(db);
+    for (const id of chunk) {
+      batch.delete(doc(db, "download_phrases", id));
+    }
+    await batch.commit();
+  }
+  return unique.length;
 }
 
 export async function listDownloads(limitCount = 100): Promise<DownloadLog[]> {

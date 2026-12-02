@@ -22,6 +22,7 @@ import {
   deleteActivation,
   deleteDownload,
   deletePhrase,
+  deletePhrases,
   deleteSiteApp,
   listActivations,
   listDownloads,
@@ -880,6 +881,36 @@ export default function AdminPage() {
                         }}
                       >
                         Copy selected ({selectedPhraseIds.length})
+                      </button>
+                      <button
+                        type="button"
+                        className="h-10 px-4 rounded-xl border border-red-300 text-red-700 text-sm disabled:opacity-40"
+                        disabled={selectedPhraseIds.length === 0}
+                        onClick={() => {
+                          const count = selectedPhraseIds.length;
+                          if (
+                            !window.confirm(
+                              `Delete ${count} selected phrase${count === 1 ? "" : "s"}? This cannot be undone.`,
+                            )
+                          ) {
+                            return;
+                          }
+                          const ids = [...selectedPhraseIds];
+                          void withBusy(`Deleting ${ids.length}…`, async () => {
+                            await deletePhrases(ids);
+                            setSelectedPhraseIds([]);
+                            await refresh({ quiet: true });
+                            return true;
+                          }).then((ok) => {
+                            if (ok) {
+                              flashNotice(
+                                `${ids.length} phrase${ids.length === 1 ? "" : "s"} deleted.`,
+                              );
+                            }
+                          });
+                        }}
+                      >
+                        Delete selected ({selectedPhraseIds.length})
                       </button>
                     </div>
 
