@@ -51,7 +51,8 @@ html {
 }
 
 .partners-marquee {
-  animation: partners-marquee 36s linear infinite;
+  animation: partners-marquee 42s linear infinite;
+  will-change: transform;
 }
 
 .partners-marquee:hover {

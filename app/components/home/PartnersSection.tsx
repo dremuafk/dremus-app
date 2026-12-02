@@ -4,6 +4,7 @@ import { getPartnerLogos } from "@/lib/partners";
 
 export default function PartnersSection() {
   const logos = getPartnerLogos();
+  // Duplicate track so translateX(-50%) loops seamlessly forever.
   const loop = [...logos, ...logos];
 
   return (
@@ -19,18 +20,18 @@ export default function PartnersSection() {
         <div className="pointer-events-none absolute inset-y-0 left-0 w-16 lg:w-28 z-10 bg-gradient-to-r from-[#0f1a2a] to-transparent" />
         <div className="pointer-events-none absolute inset-y-0 right-0 w-16 lg:w-28 z-10 bg-gradient-to-l from-[#0f1a2a] to-transparent" />
 
-        <div className="partners-marquee flex w-max gap-10 lg:gap-14 items-center">
+        <div className="partners-marquee flex w-max gap-8 lg:gap-12 items-center">
           {loop.map((partner, index) => (
             <div
               key={`${partner.id}-${index}`}
-              className="shrink-0 w-[120px] h-[72px] lg:w-[150px] lg:h-[84px] bg-[#152238] border border-[#2f4563] flex items-center justify-center px-4"
+              className="shrink-0 w-[180px] h-[180px] lg:w-[225px] lg:h-[210px] bg-[#152238] border border-[#2f4563] flex items-center justify-center px-5 py-6"
               title={partner.name}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={partner.logo}
                 alt={partner.name}
-                className="max-h-[48px] lg:max-h-[56px] w-auto object-contain opacity-90"
+                className="w-full h-full object-contain opacity-95"
                 loading="lazy"
                 decoding="async"
               />
