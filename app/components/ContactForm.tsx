@@ -1,13 +1,17 @@
 "use client";
 
-import { CONTACT_EMAIL } from "@/lib/apps";
+type Props = {
+  /** Recipient from About admin contact details. */
+  toEmail: string;
+};
 
-export default function ContactForm() {
+export default function ContactForm({ toEmail }: Props) {
   return (
     <form
       className="flex flex-col gap-6"
       onSubmit={(e) => {
         e.preventDefault();
+        if (!toEmail.trim()) return;
         const form = e.currentTarget;
         const data = new FormData(form);
         const name = String(data.get("name") || "");
@@ -15,7 +19,7 @@ export default function ContactForm() {
         const message = String(data.get("message") || "");
         const subject = encodeURIComponent(`Dremu's App — message from ${name || "visitor"}`);
         const body = encodeURIComponent(`From: ${name}\nReply-to: ${email}\n\n${message}`);
-        window.location.href = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`;
+        window.location.href = `mailto:${toEmail.trim()}?subject=${subject}&body=${body}`;
       }}
     >
       <label className="flex flex-col gap-2">

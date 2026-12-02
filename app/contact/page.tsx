@@ -1,7 +1,6 @@
 import InnerPageShell from "../components/InnerPageShell";
 import PageHero from "../components/PageHero";
 import ContactForm from "../components/ContactForm";
-import { CONTACT_EMAIL, CONTACT_PHONE, CONTACT_TELEGRAM } from "@/lib/apps";
 import { loadAboutContent, telegramProfileUrl } from "@/lib/about";
 
 function MailIcon() {
@@ -30,7 +29,9 @@ function TelegramIcon() {
 
 export default async function ContactPage() {
   const about = await loadAboutContent();
-  const telegram = about.telegram || CONTACT_TELEGRAM;
+  const email = about.email.trim();
+  const phone = about.phone.trim();
+  const telegram = about.telegram.trim();
   const telegramUrl = telegramProfileUrl(telegram);
 
   return (
@@ -44,24 +45,28 @@ export default async function ContactPage() {
       <section className="lg:px-[80px] px-[24px] lg:py-[110px] py-[80px] bg-[#f0f4f8]">
         <div className="max-w-[640px]">
           <div className="flex flex-col gap-5 mb-12">
-            <a
-              href={`mailto:${CONTACT_EMAIL}`}
-              className="flex items-center gap-4 text-[#152238] hover:opacity-80 transition-opacity"
-            >
-              <span className="w-12 h-12 rounded-full border border-[#152238] flex items-center justify-center">
-                <MailIcon />
-              </span>
-              <span className="tracking-[0.08em] text-[14px]">{CONTACT_EMAIL}</span>
-            </a>
-            <a
-              href={`tel:${CONTACT_PHONE.replace(/\s/g, "")}`}
-              className="flex items-center gap-4 text-[#152238] hover:opacity-80 transition-opacity"
-            >
-              <span className="w-12 h-12 rounded-full border border-[#152238] flex items-center justify-center">
-                <PhoneIcon />
-              </span>
-              <span className="tracking-[0.08em] text-[14px]">{CONTACT_PHONE}</span>
-            </a>
+            {email ? (
+              <a
+                href={`mailto:${email}`}
+                className="flex items-center gap-4 text-[#152238] hover:opacity-80 transition-opacity"
+              >
+                <span className="w-12 h-12 rounded-full border border-[#152238] flex items-center justify-center">
+                  <MailIcon />
+                </span>
+                <span className="tracking-[0.08em] text-[14px] normal-case">{email}</span>
+              </a>
+            ) : null}
+            {phone ? (
+              <a
+                href={`tel:${phone.replace(/\s/g, "")}`}
+                className="flex items-center gap-4 text-[#152238] hover:opacity-80 transition-opacity"
+              >
+                <span className="w-12 h-12 rounded-full border border-[#152238] flex items-center justify-center">
+                  <PhoneIcon />
+                </span>
+                <span className="tracking-[0.08em] text-[14px]">{phone}</span>
+              </a>
+            ) : null}
             {telegram && telegramUrl ? (
               <a
                 href={telegramUrl}
@@ -77,12 +82,15 @@ export default async function ContactPage() {
             ) : null}
           </div>
 
-          <p className="text-[13px] leading-[1.6] text-[#152238]/70 mb-8">
-            Use the form below. When you press Send, your email app opens with the message addressed to{" "}
-            <strong>{CONTACT_EMAIL}</strong> — there is no hidden or fake address in the background.
-          </p>
+          {email ? (
+            <p className="text-[13px] leading-[1.6] text-[#152238]/70 mb-8">
+              Use the form below. When you press Send, your email app opens with the message addressed to{" "}
+              <strong className="normal-case">{email}</strong> — there is no hidden or fake address in the
+              background.
+            </p>
+          ) : null}
 
-          <ContactForm />
+          <ContactForm toEmail={email} />
         </div>
       </section>
     </InnerPageShell>

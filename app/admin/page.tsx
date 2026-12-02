@@ -1913,8 +1913,9 @@ export default function AdminPage() {
           <section className="bg-white rounded-2xl p-5 shadow-sm max-w-3xl">
             <h2 className="text-lg font-medium">Edit About page</h2>
             <p className="mt-2 text-sm opacity-70">
-              Changes show on the public About page after you save. Use a fixed profile picture plus
-              multiple slideshow photos (same slide style as the home page).
+              Changes show on the public About page after you save. Email, phone, and Telegram also
+              drive the site footer and Contact page. Use a fixed profile picture plus multiple
+              slideshow photos (same slide style as the home page).
             </p>
             <div className="mt-4 grid gap-3">
               <input

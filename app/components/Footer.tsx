@@ -3,21 +3,21 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@iconify/react";
-import {
-  CONTACT_EMAIL,
-  CONTACT_PHONE,
-  CONTACT_TELEGRAM,
-} from "@/lib/apps";
-import { loadAboutContent, telegramProfileUrl } from "@/lib/about";
+import { defaultAbout, loadAboutContent, telegramProfileUrl } from "@/lib/about";
 import { SITE_URL } from "@/lib/site";
 
 function Footer() {
-  const [telegram, setTelegram] = useState(CONTACT_TELEGRAM);
+  const [email, setEmail] = useState(defaultAbout.email);
+  const [phone, setPhone] = useState(defaultAbout.phone);
+  const [telegram, setTelegram] = useState(defaultAbout.telegram);
 
   useEffect(() => {
     let cancelled = false;
     loadAboutContent().then((about) => {
-      if (!cancelled && about.telegram) setTelegram(about.telegram);
+      if (cancelled) return;
+      setEmail(about.email || defaultAbout.email);
+      setPhone(about.phone || defaultAbout.phone);
+      setTelegram(about.telegram || "");
     });
     return () => {
       cancelled = true;
@@ -43,20 +43,24 @@ function Footer() {
               </p>
 
               <div className="mt-[35px] flex flex-col gap-[20px] text-[#a8b6c8] lg:text-[0.75vw] text-[11.5px] leading-[1.5vw] tracking-[.06em] text-left normal-case">
-                <a
-                  href={`mailto:${CONTACT_EMAIL}`}
-                  className="flex items-center justify-start gap-2.5 hover:text-white transition-colors duration-300"
-                >
-                  <Icon icon="entypo:email" className="lg:w-[1.3vw] w-[20px] lg:h-[1.3vw] h-[20px]" />
-                  <p className="normal-case">{CONTACT_EMAIL}</p>
-                </a>
-                <a
-                  href={`tel:${CONTACT_PHONE.replace(/\s/g, "")}`}
-                  className="flex items-center justify-start gap-2.5 hover:text-white transition-colors duration-300"
-                >
-                  <Icon icon="solar:phone-outline" className="lg:w-[1.3vw] w-[20px] lg:h-[1.3vw] h-[20px]" />
-                  <p>{CONTACT_PHONE}</p>
-                </a>
+                {email ? (
+                  <a
+                    href={`mailto:${email}`}
+                    className="flex items-center justify-start gap-2.5 hover:text-white transition-colors duration-300"
+                  >
+                    <Icon icon="entypo:email" className="lg:w-[1.3vw] w-[20px] lg:h-[1.3vw] h-[20px]" />
+                    <p className="normal-case">{email}</p>
+                  </a>
+                ) : null}
+                {phone ? (
+                  <a
+                    href={`tel:${phone.replace(/\s/g, "")}`}
+                    className="flex items-center justify-start gap-2.5 hover:text-white transition-colors duration-300"
+                  >
+                    <Icon icon="solar:phone-outline" className="lg:w-[1.3vw] w-[20px] lg:h-[1.3vw] h-[20px]" />
+                    <p>{phone}</p>
+                  </a>
+                ) : null}
                 {telegram && telegramUrl ? (
                   <a
                     href={telegramUrl}
