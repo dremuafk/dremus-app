@@ -2231,6 +2231,178 @@ export default function AdminPage() {
                 </ul>
               </div>
 
+              <div className="rounded-xl border p-4 grid gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-medium">Our team</h3>
+                    <p className="text-xs opacity-60">
+                      Horizontal cards on the About page — photo, name, title, description.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="text-sm underline"
+                    onClick={() =>
+                      setAboutForm({
+                        ...aboutForm,
+                        team: [
+                          ...aboutForm.team,
+                          {
+                            id: `member-${Date.now()}`,
+                            name: "",
+                            title: "",
+                            description: "",
+                            photoUrl: "",
+                          },
+                        ],
+                      })
+                    }
+                  >
+                    Add team member
+                  </button>
+                </div>
+                {aboutForm.team.length === 0 && (
+                  <p className="text-sm opacity-60">No team members yet.</p>
+                )}
+                <ul className="space-y-4">
+                  {aboutForm.team.map((member, index) => (
+                    <li key={member.id} className="rounded-lg border p-3 grid gap-3">
+                      <div className="flex gap-3 items-start">
+                        {member.photoUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={member.photoUrl}
+                            alt={member.name || "Team member"}
+                            className="w-16 h-16 object-cover rounded"
+                          />
+                        ) : (
+                          <div className="w-16 h-16 rounded bg-[#e8eef5] text-[10px] flex items-center justify-center opacity-60">
+                            No photo
+                          </div>
+                        )}
+                        <div className="flex-1 grid gap-2">
+                          <label className="text-sm underline cursor-pointer w-fit">
+                            Upload photo
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = "";
+                                if (!file) return;
+                                const safeName = file.name.replace(/[^\w.\-]+/g, "_");
+                                setError("");
+                                void uploadToStorage(
+                                  `site_about/team-${Date.now()}-${safeName}`,
+                                  file,
+                                  `team: ${file.name}`,
+                                  `about-team-${member.id}`,
+                                )
+                                  .then((url) => {
+                                    setAboutForm((prev) => {
+                                      const team = [...prev.team];
+                                      team[index] = { ...team[index], photoUrl: url };
+                                      return { ...prev, team };
+                                    });
+                                    flashNotice("Team photo uploaded. Click Save About.");
+                                  })
+                                  .catch((err) => {
+                                    const cancelled =
+                                      err && typeof err === "object" && "code" in err
+                                        ? String((err as { code?: string }).code || "").includes(
+                                            "canceled",
+                                          )
+                                        : false;
+                                    if (!cancelled) {
+                                      setError(err instanceof Error ? err.message : String(err));
+                                    }
+                                  });
+                              }}
+                            />
+                          </label>
+                          {renderSlotStatus(`about-team-${member.id}`)}
+                        </div>
+                      </div>
+                      <input
+                        className="h-10 rounded-lg border px-3 text-sm"
+                        placeholder="Name"
+                        value={member.name}
+                        onChange={(e) => {
+                          const team = [...aboutForm.team];
+                          team[index] = { ...member, name: e.target.value };
+                          setAboutForm({ ...aboutForm, team });
+                        }}
+                      />
+                      <input
+                        className="h-10 rounded-lg border px-3 text-sm"
+                        placeholder="Title"
+                        value={member.title}
+                        onChange={(e) => {
+                          const team = [...aboutForm.team];
+                          team[index] = { ...member, title: e.target.value };
+                          setAboutForm({ ...aboutForm, team });
+                        }}
+                      />
+                      <textarea
+                        className="rounded-lg border px-3 py-2 text-sm min-h-[72px]"
+                        placeholder="Description"
+                        value={member.description}
+                        onChange={(e) => {
+                          const team = [...aboutForm.team];
+                          team[index] = { ...member, description: e.target.value };
+                          setAboutForm({ ...aboutForm, team });
+                        }}
+                      />
+                      <div className="flex flex-wrap gap-3">
+                        <button
+                          type="button"
+                          className="text-sm underline disabled:opacity-30"
+                          disabled={index === 0}
+                          onClick={() => {
+                            if (index === 0) return;
+                            const team = [...aboutForm.team];
+                            const tmp = team[index - 1];
+                            team[index - 1] = team[index];
+                            team[index] = tmp;
+                            setAboutForm({ ...aboutForm, team });
+                          }}
+                        >
+                          Left
+                        </button>
+                        <button
+                          type="button"
+                          className="text-sm underline disabled:opacity-30"
+                          disabled={index === aboutForm.team.length - 1}
+                          onClick={() => {
+                            if (index >= aboutForm.team.length - 1) return;
+                            const team = [...aboutForm.team];
+                            const tmp = team[index + 1];
+                            team[index + 1] = team[index];
+                            team[index] = tmp;
+                            setAboutForm({ ...aboutForm, team });
+                          }}
+                        >
+                          Right
+                        </button>
+                        <button
+                          type="button"
+                          className="text-sm text-red-700 underline"
+                          onClick={() =>
+                            setAboutForm({
+                              ...aboutForm,
+                              team: aboutForm.team.filter((_, i) => i !== index),
+                            })
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
               <button
                 type="button"
                 className="h-11 rounded-[60px] bg-[#152238] text-white text-[12px] tracking-[0.15em] uppercase"

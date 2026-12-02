@@ -27,6 +27,14 @@ export type AboutPhoto = {
   alt: string;
 };
 
+export type TeamMember = {
+  id: string;
+  name: string;
+  title: string;
+  description: string;
+  photoUrl: string;
+};
+
 export type AboutContent = {
   eyebrow: string;
   title: string;
@@ -38,6 +46,8 @@ export type AboutContent = {
   profilePhoto?: AboutPhoto | null;
   /** Slideshow photos (same rhythm as the home hero). */
   photos: AboutPhoto[];
+  /** Horizontal Our Team cards on the About page. */
+  team: TeamMember[];
   /**
    * How strong the wash over background slides is (0–100).
    * 0 = photos nearly clear; 100 = heavy cover for max text contrast.
@@ -58,7 +68,7 @@ export function clampSlideOverlay(value: unknown, fallback = 40): number {
 }
 
 /** Bump when shipping a new packaged About story/imagery so older Firestore drafts refresh. */
-export const ABOUT_CONTENT_VERSION = 2;
+export const ABOUT_CONTENT_VERSION = 3;
 
 export const defaultAbout: AboutContent = {
   eyebrow: "About",
@@ -82,6 +92,40 @@ export const defaultAbout: AboutContent = {
     { url: "/about/slide-2.jpg", alt: "Team collaborating in the studio" },
     { url: "/about/slide-3.jpg", alt: "Evening view of the product workspace" },
   ],
+  team: [
+    {
+      id: "member-1",
+      name: "Murtessa Afework",
+      title: "Founder & Lead Engineer",
+      description:
+        "Guides product direction and builds the core Android and Windows releases that ship on Dremu's App.",
+      photoUrl: "/about/team/member-1.jpg",
+    },
+    {
+      id: "member-2",
+      name: "Sara Bekele",
+      title: "Product Designer",
+      description:
+        "Shapes clear interfaces and flows so field tools and everyday apps feel simple under real use.",
+      photoUrl: "/about/team/member-2.jpg",
+    },
+    {
+      id: "member-3",
+      name: "Yonas Haile",
+      title: "Delivery Lead",
+      description:
+        "Keeps releases on track — packaging, store updates, and support so clients get dependable handoffs.",
+      photoUrl: "/about/team/member-3.jpg",
+    },
+    {
+      id: "member-4",
+      name: "Hanna Tadesse",
+      title: "Quality Engineer",
+      description:
+        "Tests installs, edge cases, and regressions so each build is stable before it reaches users.",
+      photoUrl: "/about/team/member-4.jpg",
+    },
+  ],
   slideOverlay: 42,
   email: CONTACT_EMAIL,
   phone: CONTACT_PHONE,
@@ -97,14 +141,38 @@ function mapPhoto(item: unknown, fallbackAlt: string): AboutPhoto | null {
   return { url, alt: String(row.alt || fallbackAlt) };
 }
 
+function mapTeamMember(item: unknown): TeamMember | null {
+  if (!item || typeof item !== "object") return null;
+  const row = item as {
+    id?: string;
+    name?: string;
+    title?: string;
+    description?: string;
+    photoUrl?: string;
+  };
+  const name = String(row.name || "").trim();
+  if (!name) return null;
+  return {
+    id: String(row.id || `member-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
+    name,
+    title: String(row.title || "").trim(),
+    description: String(row.description || "").trim(),
+    photoUrl: row.photoUrl ? resolveMediaUrl(String(row.photoUrl)) : "",
+  };
+}
+
 function mapAbout(data: Record<string, unknown> | undefined): AboutContent {
-  if (!data) return { ...defaultAbout };
+  if (!data) return getDefaultAbout();
   const photosRaw = Array.isArray(data.photos) ? data.photos : [];
+  const teamRaw = Array.isArray(data.team) ? data.team : [];
   const profile =
     mapPhoto(data.profilePhoto, "Profile photo") ||
     (typeof data.profilePhotoUrl === "string"
       ? mapPhoto({ url: data.profilePhotoUrl, alt: "Profile photo" }, "Profile photo")
       : null);
+  const team = teamRaw
+    .map((item) => mapTeamMember(item))
+    .filter((m): m is TeamMember => !!m);
   return {
     eyebrow: String(data.eyebrow || defaultAbout.eyebrow),
     title: String(data.title || defaultAbout.title),
@@ -118,6 +186,7 @@ function mapAbout(data: Record<string, unknown> | undefined): AboutContent {
     photos: photosRaw
       .map((item) => mapPhoto(item, "About photo"))
       .filter((p): p is AboutPhoto => !!p),
+    team: team.length ? team : getDefaultAbout().team,
     slideOverlay: clampSlideOverlay(data.slideOverlay, defaultAbout.slideOverlay),
     email: String(data.email || defaultAbout.email),
     phone: String(data.phone || defaultAbout.phone),
@@ -139,6 +208,10 @@ export function getDefaultAbout(): AboutContent {
     photos: defaultAbout.photos.map((p) => ({
       url: resolveMediaUrl(p.url),
       alt: p.alt,
+    })),
+    team: defaultAbout.team.map((m) => ({
+      ...m,
+      photoUrl: resolveMediaUrl(m.photoUrl),
     })),
     paragraphs: [...defaultAbout.paragraphs],
   };
@@ -191,6 +264,15 @@ export async function saveAboutContent(content: AboutContent): Promise<void> {
       photos: content.photos
         .map((p) => ({ url: (p.url || "").trim(), alt: p.alt || "About photo" }))
         .filter((p) => !!p.url),
+      team: content.team
+        .map((m) => ({
+          id: m.id || `member-${Date.now()}`,
+          name: (m.name || "").trim(),
+          title: (m.title || "").trim(),
+          description: (m.description || "").trim(),
+          photoUrl: (m.photoUrl || "").trim(),
+        }))
+        .filter((m) => !!m.name),
       slideOverlay: clampSlideOverlay(content.slideOverlay, defaultAbout.slideOverlay),
       email: content.email,
       phone: content.phone,

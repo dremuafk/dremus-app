@@ -5,6 +5,7 @@ import Banner from "./components/home/Banner";
 import IntroSection from "./components/home/IntroSection";
 import AppsSection from "./components/home/AppsSection";
 import PlatformsSection from "./components/home/PlatformsSection";
+import PartnersSection from "./components/home/PartnersSection";
 import Footer from "./components/Footer";
 import SmoothScroll from "./components/SmoothScroll";
 import ScrollToTop from "./components/ScrollToTop";
@@ -69,6 +70,7 @@ export default function Home() {
         <IntroSection />
         <AppsSection />
         <PlatformsSection />
+        <PartnersSection />
         <Footer />
       </div>
       <ScrollToTop />
