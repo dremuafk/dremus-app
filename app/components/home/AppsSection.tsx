@@ -5,19 +5,27 @@ import ButtonLink from "../ButtonLink";
 import AppsCatalog from "../AppsCatalog";
 import { loadPublicApps } from "@/lib/catalog";
 import { apps as staticApps } from "@/lib/apps";
+import { defaultHomeSettings, loadHomeSettings } from "@/lib/homeSettings";
 
 function AppsSection() {
   const [totalApps, setTotalApps] = useState(staticApps.length);
+  const [homeLimit, setHomeLimit] = useState(defaultHomeSettings.homeAppsLimit);
 
   useEffect(() => {
     let cancelled = false;
-    loadPublicApps().then((list) => {
-      if (!cancelled && list.length) setTotalApps(list.length);
+    Promise.all([loadPublicApps(), loadHomeSettings()]).then(([list, home]) => {
+      if (cancelled) return;
+      if (list.length) setTotalApps(list.filter((a) => a.visible !== false).length);
+      setHomeLimit(home.homeAppsLimit);
     });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  const showing =
+    !homeLimit || homeLimit <= 0 ? totalApps : Math.min(homeLimit, totalApps);
+  const capped = homeLimit > 0 && totalApps > homeLimit;
 
   return (
     <section className="relative bg-[#f0f4f8] lg:px-[80px] px-[24px] lg:py-[120px] py-[90px]">
@@ -29,9 +37,9 @@ function AppsSection() {
       {totalApps > 0 && (
         <div className="mt-12">
           <ButtonLink href="/apps/" color="#152238" text="View all apps" />
-          {totalApps > 5 && (
+          {capped && (
             <p className="mt-3 text-[13px] text-[#152238]/65">
-              Showing 5 of {totalApps} apps on the home page.
+              Showing {showing} of {totalApps} apps on the home page.
             </p>
           )}
         </div>

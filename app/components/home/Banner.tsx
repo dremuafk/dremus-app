@@ -1,43 +1,52 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, useScroll, useTransform, AnimatePresence } from "framer-motion";
 import { asset } from "@/lib/paths";
+import { loadPublicApps, mergeWithLocalMedia, type SiteApp } from "@/lib/catalog";
+import { apps as staticApps } from "@/lib/apps";
+import {
+  buildHeroSlides,
+  defaultHomeSettings,
+  loadHomeSettings,
+  type HeroSlide,
+  type HomeSettings,
+} from "@/lib/homeSettings";
 
-/**
- * Home hero slides — alternate LandPlot Mapper and Smart CV photos.
- * To change later: edit this list (image + icon + gradient). See USER_GUIDE.txt.
- */
-const slides = [
+function fallbackApps(): SiteApp[] {
+  return staticApps.map((app, index) => ({
+    ...app,
+    visible: true,
+    downloadsPaused: false,
+    requiresPhrase: app.id === "landplot-mapper",
+    sortOrder: index,
+  }));
+}
+
+const fallbackSlides: HeroSlide[] = [
   {
+    id: "fallback-1",
     image: asset("/apps/landplot-mapper/promo-landscape.jpg"),
     icon: asset("/apps/landplot-mapper/icon-transparent.png"),
     gradient: "linear-gradient(145deg, #0b1220 0%, #0f1a2a 40%, #1a2d45 70%, #3d7ea6 120%)",
     position: "center",
+    appName: "LandPlot Mapper",
   },
   {
+    id: "fallback-2",
     image: asset("/apps/smart-cv/screenshot-2.jpg"),
     icon: asset("/apps/smart-cv/icon-transparent.png"),
     gradient: "linear-gradient(160deg, #0f1a2a 0%, #243b5c 45%, #4a90c8 110%)",
     position: "top",
-  },
-  {
-    image: asset("/apps/landplot-mapper/screenshot-home.jpg"),
-    icon: asset("/apps/landplot-mapper/icon-transparent.png"),
-    gradient: "linear-gradient(135deg, #0b1220 0%, #152238 50%, #2b4c7e 100%)",
-    position: "center",
-  },
-  {
-    image: asset("/apps/smart-cv/screenshot-3.jpg"),
-    icon: asset("/apps/smart-cv/icon-transparent.png"),
-    gradient: "linear-gradient(150deg, #1a2d45 0%, #243b5c 50%, #3d7ea6 100%)",
-    position: "top",
+    appName: "Smart CV",
   },
 ];
 
 function Banner() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [enableParallax, setEnableParallax] = useState(false);
+  const [apps, setApps] = useState<SiteApp[]>(() => fallbackApps());
+  const [settings, setSettings] = useState<HomeSettings>({ ...defaultHomeSettings });
 
   const { scrollYProgress } = useScroll({
     target: containerRef,
@@ -56,46 +65,71 @@ function Banner() {
   }, []);
 
   useEffect(() => {
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduceMotion) return;
+    let cancelled = false;
+    const local = fallbackApps();
+    Promise.all([loadPublicApps(), loadHomeSettings()]).then(([list, home]) => {
+      if (cancelled) return;
+      if (list.length) setApps(mergeWithLocalMedia(list, local));
+      setSettings(home);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-    // ~5s per slide; 50ms ticks instead of 10ms to cut main-thread work
+  const slides = useMemo(() => {
+    const built = buildHeroSlides(apps, settings);
+    return built.length ? built : fallbackSlides;
+  }, [apps, settings]);
+
+  useEffect(() => {
+    setCurrentSlide((prev) => (prev >= slides.length ? 0 : prev));
+    setCompletedSlides([]);
+    setProgress(0);
+  }, [slides.length]);
+
+  useEffect(() => {
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion || slides.length <= 1) return;
+
+    const tickMs = 50;
+    const steps = Math.max(1, Math.round((settings.heroSecondsPerSlide * 1000) / tickMs));
     const interval = setInterval(() => {
       setProgress((prev) => {
         if (prev >= 100) {
           setCompletedSlides((done) =>
-            done.includes(currentSlide) ? done : [...done, currentSlide]
+            done.includes(currentSlide) ? done : [...done, currentSlide],
           );
           const nextSlide = (currentSlide + 1) % slides.length;
           setCurrentSlide(nextSlide);
           if (nextSlide === 0) setCompletedSlides([]);
           return 0;
         }
-        return prev + 1;
+        return prev + 100 / steps;
       });
-    }, 50);
+    }, tickMs);
     return () => clearInterval(interval);
-  }, [currentSlide]);
+  }, [currentSlide, slides.length, settings.heroSecondsPerSlide]);
 
-  const slide = slides[currentSlide];
+  const slide = slides[currentSlide] || slides[0];
 
   return (
     <motion.div ref={containerRef} style={{ scale }} className="fixed left-0 top-0 w-screen z-[1]">
       <section className="flex flex-col p-0 bg-[#1a2d45] relative justify-center w-full h-screen overflow-hidden">
         <div className="absolute w-full h-full flex items-end justify-center pb-[15vh]">
           <div className="absolute top-0 left-0 w-full h-full">
-            <div className="absolute md:bottom-[7.5vh] bottom-[17.5vh] left-0 w-full h-fit flex flex-row justify-between z-[100] items-center py-0 px-[2.5vw]">
-              {slides.map((_, index) => (
+            <div className="absolute md:bottom-[7.5vh] bottom-[17.5vh] left-0 w-full h-fit flex flex-row justify-between gap-[1.2%] z-[100] items-center py-0 px-[2.5vw]">
+              {slides.map((item, index) => (
                 <div
-                  key={index}
-                  className="relative md:w-[23.5%] w-[21%] md:h-[.25vh] h-[.75vw] rounded-[100px] bg-[#e8eef510]"
+                  key={item.id}
+                  className="relative flex-1 md:h-[.25vh] h-[.75vw] rounded-[100px] bg-[#e8eef510]"
                 >
                   <div
                     className="absolute top-0 left-0 md:h-[.25vh] h-[.75vw] rounded-[100px] bg-[#e8eef5] transition-[width] duration-100 ease-linear"
                     style={{
                       width:
                         currentSlide === index
-                          ? `${progress}%`
+                          ? `${Math.min(100, progress)}%`
                           : completedSlides.includes(index) || currentSlide > index
                             ? "100%"
                             : "0%",
@@ -107,7 +141,6 @@ function Banner() {
 
             <div className="bg-[#0b1220] h-[100vh] relative">
               <div className="overflow-hidden relative h-full">
-                {/* First paint: static slide so phones see content before JS animations */}
                 {!allowMotion && (
                   <div
                     className="absolute left-0 w-full h-[100vh]"
@@ -145,7 +178,7 @@ function Banner() {
                 {allowMotion && (
                   <AnimatePresence custom={1} initial={false}>
                     <motion.div
-                      key={currentSlide}
+                      key={slide.id}
                       initial={{ opacity: 0.35, scale: 1.04 }}
                       animate={{
                         opacity: 1,

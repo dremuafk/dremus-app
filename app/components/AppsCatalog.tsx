@@ -5,6 +5,11 @@ import Link from "next/link";
 import { Icon } from "@iconify/react";
 import { loadPublicApps, mergeWithLocalMedia, type SiteApp } from "@/lib/catalog";
 import { appDetailPath, apps as staticApps } from "@/lib/apps";
+import {
+  applyHomeAppsLimit,
+  defaultHomeSettings,
+  loadHomeSettings,
+} from "@/lib/homeSettings";
 import PhraseDownloadButton from "./PhraseDownloadButton";
 
 function fallbackApps(): SiteApp[] {
@@ -51,13 +56,14 @@ type Props = {
 export default function AppsCatalog({ mode = "page" }: Props) {
   const local = fallbackApps();
   const [apps, setApps] = useState<SiteApp[]>(local);
+  const [homeLimit, setHomeLimit] = useState(defaultHomeSettings.homeAppsLimit);
 
   useEffect(() => {
     let cancelled = false;
-    loadPublicApps().then((list) => {
-      if (!cancelled && list.length) {
-        setApps(mergeWithLocalMedia(list, local));
-      }
+    Promise.all([loadPublicApps(), loadHomeSettings()]).then(([list, home]) => {
+      if (cancelled) return;
+      if (list.length) setApps(mergeWithLocalMedia(list, local));
+      setHomeLimit(home.homeAppsLimit);
     });
     return () => {
       cancelled = true;
@@ -66,8 +72,7 @@ export default function AppsCatalog({ mode = "page" }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const homeLimit = 5;
-  const homeApps = mode === "home" ? apps.slice(0, homeLimit) : apps;
+  const homeApps = mode === "home" ? applyHomeAppsLimit(apps, homeLimit) : apps;
 
   if (mode === "home") {
     return (

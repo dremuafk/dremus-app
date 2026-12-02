@@ -53,6 +53,12 @@ import {
   savePartnersContent,
   type PartnersContent,
 } from "@/lib/partners";
+import {
+  defaultHomeSettings,
+  loadHomeSettings,
+  saveHomeSettings,
+  type HomeSettings,
+} from "@/lib/homeSettings";
 
 type Tab = "phrases" | "downloads" | "activations" | "apps" | "about" | "partners";
 
@@ -313,6 +319,7 @@ export default function AdminPage() {
   const [appForm, setAppForm] = useState<SiteApp | null>(null);
   const [aboutForm, setAboutForm] = useState<AboutContent>(defaultAbout);
   const [partnersForm, setPartnersForm] = useState<PartnersContent>(defaultPartners);
+  const [homeForm, setHomeForm] = useState<HomeSettings>({ ...defaultHomeSettings });
   const [downloadQuery, setDownloadQuery] = useState("");
   const [downloadStatus, setDownloadStatus] = useState<"all" | "ok" | "revoked">("all");
   const [downloadActivated, setDownloadActivated] = useState<"all" | "yes" | "no">("all");
@@ -348,13 +355,14 @@ export default function AdminPage() {
     setError("");
     try {
       await seedAppsFromStatic();
-      const [p, d, a, appsList, about, partners] = await Promise.all([
+      const [p, d, a, appsList, about, partners, home] = await Promise.all([
         listPhrases(),
         listDownloads(500),
         listActivations(150),
         loadAllAppsAdmin(),
         loadAboutContent(),
         loadPartnersContent(),
+        loadHomeSettings(),
       ]);
       setPhrases(p);
       setDownloads(d);
@@ -362,6 +370,7 @@ export default function AdminPage() {
       setApps(appsList);
       setAboutForm(about);
       setPartnersForm(partners);
+      setHomeForm(home);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load admin data.");
     } finally {
@@ -1840,35 +1849,147 @@ export default function AdminPage() {
               )}
             </div>
 
-            <div className="bg-white rounded-2xl p-5 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-medium">Catalog preview</h2>
-                  <p className="mt-1 text-sm opacity-70">
-                    Drag order with Up/Down. Home page shows the first 5 in this order.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="h-10 px-4 rounded-[60px] bg-[#152238] text-white text-[11px] tracking-[0.12em] uppercase"
-                  onClick={() =>
-                    void withBusy("Saving order…", async () => {
-                      await saveAppsOrder(apps.map((app) => app.id));
-                      await refresh({ quiet: true });
-                      return true;
-                    }).then((ok) => {
-                      if (ok) {
-                        flashNotice(
-                          "Catalog order saved. Home and Apps pages will use this order.",
-                        );
-                      }
+            <div className="bg-white rounded-2xl p-5 shadow-sm grid gap-4">
+              <div>
+                <h2 className="text-lg font-medium">Home page apps & hero</h2>
+                <p className="mt-1 text-sm opacity-70">
+                  Control how many catalog apps appear in the home “Our apps” section, and how the
+                  top hero slider builds from app icons / covers / screenshots.
+                </p>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <label className="grid gap-1 text-sm">
+                  <span className="opacity-70">Apps shown on home</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    className="h-10 rounded-xl border px-3"
+                    value={homeForm.homeAppsLimit}
+                    onChange={(e) =>
+                      setHomeForm({
+                        ...homeForm,
+                        homeAppsLimit: Number(e.target.value),
+                      })
+                    }
+                  />
+                  <span className="text-xs opacity-60">0 = show all visible apps</span>
+                </label>
+                <label className="grid gap-1 text-sm">
+                  <span className="opacity-70">Hero seconds per slide</span>
+                  <input
+                    type="number"
+                    min={2}
+                    max={30}
+                    className="h-10 rounded-xl border px-3"
+                    value={homeForm.heroSecondsPerSlide}
+                    onChange={(e) =>
+                      setHomeForm({
+                        ...homeForm,
+                        heroSecondsPerSlide: Number(e.target.value),
+                      })
+                    }
+                  />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  <span className="opacity-70">Max hero slides</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    className="h-10 rounded-xl border px-3"
+                    value={homeForm.heroMaxSlides}
+                    onChange={(e) =>
+                      setHomeForm({
+                        ...homeForm,
+                        heroMaxSlides: Number(e.target.value),
+                      })
+                    }
+                  />
+                  <span className="text-xs opacity-60">0 = no cap</span>
+                </label>
+                <label className="grid gap-1 text-sm">
+                  <span className="opacity-70">Extra screenshots per app</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={6}
+                    className="h-10 rounded-xl border px-3"
+                    value={homeForm.heroExtraScreenshotsPerApp}
+                    onChange={(e) =>
+                      setHomeForm({
+                        ...homeForm,
+                        heroExtraScreenshotsPerApp: Number(e.target.value),
+                      })
+                    }
+                  />
+                  <span className="text-xs opacity-60">
+                    0 = one slide per app (cover/icon). Higher adds more screenshot slides.
+                  </span>
+                </label>
+              </div>
+
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={homeForm.heroIncludeAllApps}
+                  onChange={(e) =>
+                    setHomeForm({
+                      ...homeForm,
+                      heroIncludeAllApps: e.target.checked,
                     })
                   }
-                >
-                  Save order
-                </button>
+                />
+                Hero includes every visible catalog app (not only the home featured count)
+              </label>
+
+              <button
+                type="button"
+                className="h-10 w-fit px-4 rounded-[60px] bg-[#152238] text-white text-[11px] tracking-[0.12em] uppercase"
+                onClick={() =>
+                  void withBusy("Saving home settings…", async () => {
+                    await saveHomeSettings(homeForm);
+                    await refresh({ quiet: true });
+                    return true;
+                  }).then((ok) => {
+                    if (ok) flashNotice("Home apps & hero settings saved.");
+                  })
+                }
+              >
+                Save home settings
+              </button>
+
+              <div className="border-t pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-medium">Catalog order</h3>
+                    <p className="mt-1 text-sm opacity-70">
+                      Up/Down sets sort order for home, Apps page, and hero slides.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="h-10 px-4 rounded-[60px] bg-[#152238] text-white text-[11px] tracking-[0.12em] uppercase"
+                    onClick={() =>
+                      void withBusy("Saving order…", async () => {
+                        await saveAppsOrder(apps.map((app) => app.id));
+                        await refresh({ quiet: true });
+                        return true;
+                      }).then((ok) => {
+                        if (ok) {
+                          flashNotice(
+                            "Catalog order saved. Home, Apps, and hero use this order.",
+                          );
+                        }
+                      })
+                    }
+                  >
+                    Save order
+                  </button>
+                </div>
               </div>
-              <ul className="mt-4 space-y-3">
+              <ul className="space-y-3">
                 {apps.map((app, index) => (
                   <li key={app.id} className="rounded-xl border p-3 text-sm">
                     <div className="flex items-start gap-3">
@@ -1916,9 +2037,13 @@ export default function AdminPage() {
                             <span className="opacity-50 mr-2">{index + 1}.</span>
                             {app.name}
                           </div>
-                          {index < 5 && (
-                            <span className="text-[10px] tracking-[0.12em] uppercase opacity-60">Home</span>
-                          )}
+                          {(homeForm.homeAppsLimit <= 0 ||
+                            index < homeForm.homeAppsLimit) &&
+                            app.visible !== false && (
+                              <span className="text-[10px] tracking-[0.12em] uppercase opacity-60">
+                                Home
+                              </span>
+                            )}
                         </div>
                         <div className="opacity-70 mt-1">
                           {app.category || "Apps"} · {app.version || "—"}
