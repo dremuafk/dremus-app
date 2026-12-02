@@ -10,13 +10,14 @@ import {
   defaultHomeSettings,
   loadHomeSettings,
 } from "@/lib/homeSettings";
-import PhraseDownloadButton from "./PhraseDownloadButton";
+import AppDownloadActions from "./AppDownloadActions";
 
 function fallbackApps(): SiteApp[] {
   return staticApps.map((app, index) => ({
     ...app,
     visible: true,
     downloadsPaused: false,
+    inProgress: app.id === "building-boq",
     requiresPhrase: app.id === "landplot-mapper",
     sortOrder: index,
   }));
@@ -122,26 +123,27 @@ export default function AppsCatalog({ mode = "page" }: Props) {
                   ))}
                 </ul>
               )}
-              <div className="flex flex-wrap gap-3 mt-8">
-                <PhraseDownloadButton app={app} label="Windows PC" />
-                {app.playStoreUrl && (
-                  <a
-                    href={app.playStoreUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#3d7ea6] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase hover:opacity-90 transition-opacity"
-                  >
-                    <Icon icon="mdi:google-play" className="w-5 h-5" />
-                    Google Play
-                  </a>
-                )}
+              <div className="mt-5 flex flex-wrap gap-2 text-[11px] tracking-[0.14em] uppercase text-[#152238]/70">
+                {app.inProgress && <span className="text-[#C56A2D]">In progress</span>}
+                {app.platforms.includes("windows") && <span>Windows</span>}
+                {app.platforms.includes("android") && <span>Android</span>}
               </div>
-              {app.platforms.includes("windows") && (
+              <div className="mt-8">
+                <AppDownloadActions app={app} windowsLabel="Windows PC" playLabel="Google Play" />
+              </div>
+              {app.inProgress ? (
                 <p className="mt-5 text-[12px] leading-[18px] text-[#152238]/65 max-w-[42ch]">
-                  {app.requiresPhrase
-                    ? "Windows download needs a phrase code. After install, enter the same phrase once to activate that PC (then works offline)."
-                    : "Windows: run the installer. If SmartScreen appears, choose More info → Run anyway."}
+                  This app is listed early so you can see what is coming. Download unlocks when the
+                  release is ready.
                 </p>
+              ) : (
+                app.platforms.includes("windows") && (
+                  <p className="mt-5 text-[12px] leading-[18px] text-[#152238]/65 max-w-[42ch]">
+                    {app.requiresPhrase
+                      ? "Windows download needs a phrase code. After install, enter the same phrase once to activate that PC (then works offline)."
+                      : "Windows: run the installer. If SmartScreen appears, choose More info → Run anyway."}
+                  </p>
+                )
               )}
             </div>
             <div className="lg:w-[50%] w-full">
@@ -220,19 +222,17 @@ export default function AppsCatalog({ mode = "page" }: Props) {
                 ))}
               </ul>
             )}
-            <div className="flex flex-wrap gap-3 mt-8">
-              <PhraseDownloadButton app={app} />
-              {app.playStoreUrl && (
-                <a
-                  href={app.playStoreUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#3d7ea6] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase"
-                >
-                  <Icon icon="mdi:google-play" className="w-5 h-5" />
-                  Get on Google Play
-                </a>
-              )}
+            <div className="mt-5 flex flex-wrap gap-2 text-[11px] tracking-[0.14em] uppercase text-[#152238]/70">
+              {app.inProgress && <span className="text-[#C56A2D]">In progress</span>}
+              {app.platforms.includes("windows") && <span>Windows</span>}
+              {app.platforms.includes("android") && <span>Android</span>}
+            </div>
+            <div className="mt-8">
+              <AppDownloadActions
+                app={app}
+                windowsLabel="Download for Windows"
+                playLabel="Get on Google Play"
+              />
             </div>
           </div>
           <div>

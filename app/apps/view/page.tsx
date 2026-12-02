@@ -18,6 +18,7 @@ function DetailBody() {
       ...fallback,
       visible: true,
       downloadsPaused: false,
+      inProgress: fallback.id === "building-boq",
       requiresPhrase: fallback.id === "landplot-mapper",
       sortOrder: 0,
       notes: fallback.notes || [],

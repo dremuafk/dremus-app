@@ -1309,6 +1309,7 @@ export default function AdminPage() {
                       accent: "#3d7ea6",
                       visible: true,
                       downloadsPaused: false,
+                      inProgress: false,
                       requiresPhrase: false,
                       sortOrder: apps.length,
                       screenshots: [],
@@ -1347,6 +1348,7 @@ export default function AdminPage() {
                           <span className="font-medium">{app.name}</span>
                           <span className="text-xs opacity-60">
                             {app.visible ? "Visible" : "Hidden"}
+                            {app.inProgress ? " · In progress" : ""}
                             {app.downloadsPaused ? " · Paused" : ""}
                           </span>
                         </div>
@@ -1408,6 +1410,41 @@ export default function AdminPage() {
                     onChange={(e) => setAppForm({ ...appForm, windowsDownloadUrl: e.target.value })}
                     placeholder="Windows download URL"
                   />
+                  <div className="rounded-xl border p-3 grid gap-2">
+                    <p className="text-sm font-medium">Platforms</p>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={appForm.platforms.includes("windows")}
+                        onChange={(e) => {
+                          const next = new Set(appForm.platforms);
+                          if (e.target.checked) next.add("windows");
+                          else next.delete("windows");
+                          setAppForm({
+                            ...appForm,
+                            platforms: Array.from(next) as typeof appForm.platforms,
+                          });
+                        }}
+                      />
+                      Windows PC
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={appForm.platforms.includes("android")}
+                        onChange={(e) => {
+                          const next = new Set(appForm.platforms);
+                          if (e.target.checked) next.add("android");
+                          else next.delete("android");
+                          setAppForm({
+                            ...appForm,
+                            platforms: Array.from(next) as typeof appForm.platforms,
+                          });
+                        }}
+                      />
+                      Android / Google Play
+                    </label>
+                  </div>
                   <label className="flex items-center gap-2 text-sm">
                     <input
                       type="checkbox"
@@ -1415,6 +1452,14 @@ export default function AdminPage() {
                       onChange={(e) => setAppForm({ ...appForm, visible: e.target.checked })}
                     />
                     Visible on website
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={appForm.inProgress}
+                      onChange={(e) => setAppForm({ ...appForm, inProgress: e.target.checked })}
+                    />
+                    In progress (show app, gray download, “coming soon” notice)
                   </label>
                   <label className="flex items-center gap-2 text-sm">
                     <input
@@ -2037,6 +2082,14 @@ export default function AdminPage() {
                         </div>
                         <div className="opacity-70 mt-1">
                           {app.visible ? "Listed" : "Hidden"} ·{" "}
+                          {app.inProgress ? "In progress" : "Ready"} ·{" "}
+                          {app.platforms.includes("windows") ? "Windows" : ""}
+                          {app.platforms.includes("windows") &&
+                          app.platforms.includes("android")
+                            ? " + "
+                            : ""}
+                          {app.platforms.includes("android") ? "Android" : ""}
+                          {!app.platforms.length ? "No platform" : ""} ·{" "}
                           {app.downloadsPaused ? "Downloads paused" : "Downloads open"} ·{" "}
                           {app.requiresPhrase ? "Phrase required" : "Open download"}
                         </div>

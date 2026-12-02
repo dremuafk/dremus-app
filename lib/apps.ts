@@ -108,4 +108,34 @@ export const apps: AppItem[] = [
       "Cover letters tied to your profile",
     ],
   },
+  {
+    id: "building-boq",
+    name: "Building & BOQ",
+    tagline: "Draw the structure, set materials, and generate a bill of quantities.",
+    description:
+      "A Windows desktop studio for building projects: set up grids and levels, draw plan components (walls, beams, columns, slabs), assign materials, inspect a 3D view, and generate a Bill of Quantities from the model. Built for estimators and site teams who need a clear path from drawing to quantities. This listing is in progress — download opens when the first release is ready.",
+    version: "In progress",
+    category: "Construction & Estimating",
+    platforms: ["windows"],
+    accent: "#C56A2D",
+    icon: asset("/apps/building-boq/icon.jpg"),
+    cover: asset("/apps/building-boq/cover.jpg"),
+    screenshots: [
+      asset("/apps/building-boq/screenshot-plan.jpg"),
+      asset("/apps/building-boq/screenshot-3d.jpg"),
+      asset("/apps/building-boq/screenshot-boq.jpg"),
+      asset("/apps/building-boq/screenshot-materials.jpg"),
+    ],
+    features: [
+      "Grid and axis setup for building plans",
+      "Draw walls, beams, columns, and slabs",
+      "Materials and component libraries",
+      "3D viewport of the structural model",
+      "Auto-generated Bill of Quantities (BOQ)",
+      "Save and reopen project files on Windows",
+    ],
+    notes: [
+      "Currently listed as in progress so visitors can preview what is coming. Windows download will unlock when the installer is published.",
+    ],
+  },
 ];

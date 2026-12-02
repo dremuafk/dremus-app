@@ -38,6 +38,7 @@ export default function PhraseDownloadButton({
   const [status, setStatus] = useState("");
 
   const paused = app.downloadsPaused;
+  const inProgress = app.inProgress === true;
   // LandPlot Mapper installer always requires an admin-issued phrase.
   const needsPhrase =
     !!app.windowsDownloadUrl &&
@@ -129,6 +130,7 @@ export default function PhraseDownloadButton({
     }
   }
 
+  if (inProgress) return null;
   if (!app.windowsDownloadUrl) return null;
 
   if (paused) {

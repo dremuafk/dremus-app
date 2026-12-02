@@ -19,6 +19,7 @@ function fallbackApps(): SiteApp[] {
     ...app,
     visible: true,
     downloadsPaused: false,
+    inProgress: app.id === "building-boq",
     requiresPhrase: app.id === "landplot-mapper",
     sortOrder: index,
   }));

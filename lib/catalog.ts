@@ -22,6 +22,8 @@ export type SiteApp = AppItem & {
   visible: boolean;
   downloadsPaused: boolean;
   requiresPhrase: boolean;
+  /** Listed publicly but downloads are disabled with an in-progress notice. */
+  inProgress: boolean;
   sortOrder: number;
   updatedAt?: string;
 };
@@ -140,6 +142,7 @@ function mapApp(id: string, data: DocumentData): SiteApp {
     extraLinks: mapLinks(data.extraLinks),
     visible: data.visible !== false,
     downloadsPaused: data.downloadsPaused === true,
+    inProgress: data.inProgress === true,
     // LandPlot Mapper Windows builds always need an admin phrase seat.
     requiresPhrase: id === "landplot-mapper" ? true : data.requiresPhrase === true,
     sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 0,
@@ -174,6 +177,7 @@ function staticAsSiteApps(): SiteApp[] {
     ...app,
     visible: true,
     downloadsPaused: false,
+    inProgress: app.id === "building-boq",
     requiresPhrase: app.id === "landplot-mapper",
     sortOrder: index,
     notes: app.notes || [],
@@ -244,6 +248,7 @@ export async function seedAppsFromStatic(): Promise<void> {
       ...app,
       visible: true,
       downloadsPaused: false,
+      inProgress: app.id === "building-boq",
       requiresPhrase: app.id === "landplot-mapper",
       sortOrder: i,
       updatedAt: Timestamp.now(),
@@ -287,6 +292,7 @@ export async function saveSiteApp(app: SiteApp): Promise<void> {
       .filter((l) => !!l.url),
     visible: rest.visible !== false,
     downloadsPaused: !!rest.downloadsPaused,
+    inProgress: !!rest.inProgress,
     requiresPhrase: id === "landplot-mapper" ? true : !!rest.requiresPhrase,
     sortOrder: typeof rest.sortOrder === "number" ? rest.sortOrder : 0,
     updatedAt: Timestamp.now(),

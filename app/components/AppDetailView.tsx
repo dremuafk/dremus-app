@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Icon } from "@iconify/react";
-import PhraseDownloadButton from "./PhraseDownloadButton";
+import AppDownloadActions from "./AppDownloadActions";
 import type { SiteApp } from "@/lib/catalog";
 
 function youtubeEmbed(url: string): string | null {
@@ -83,19 +83,13 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
           <p className="mt-5 max-w-[52ch] text-[16px] lg:text-[1.15vw] text-[#f4f7fb]/85 leading-relaxed">
             {app.tagline}
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <PhraseDownloadButton app={app} />
-            {app.playStoreUrl && (
-              <a
-                href={app.playStoreUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#3d7ea6] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase"
-              >
-                <Icon icon="mdi:google-play" className="w-5 h-5" />
-                Google Play
-              </a>
-            )}
+          <div className="mt-4 flex flex-wrap gap-2 text-[11px] tracking-[0.14em] uppercase text-[#f4f7fb]/70">
+            {app.inProgress && <span className="text-[#E29A5C]">In progress</span>}
+            {app.platforms.includes("windows") && <span>Windows</span>}
+            {app.platforms.includes("android") && <span>Android</span>}
+          </div>
+          <div className="mt-8 flex flex-wrap gap-3 items-center">
+            <AppDownloadActions app={app} />
             {(app.extraLinks || []).map((link) => (
               <a
                 key={`${link.label}-${link.url}`}
@@ -190,19 +184,8 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
           </div>
         )}
 
-        <div className="mt-14 flex flex-wrap gap-3">
-          <PhraseDownloadButton app={app} label="Download for Windows" />
-          {app.playStoreUrl && (
-            <a
-              href={app.playStoreUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#3d7ea6] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase"
-            >
-              <Icon icon="mdi:google-play" className="w-5 h-5" />
-              Google Play
-            </a>
-          )}
+        <div className="mt-14">
+          <AppDownloadActions app={app} windowsLabel="Download for Windows" />
         </div>
       </section>
     </div>
