@@ -1,12 +1,8 @@
 import InnerPageShell from "../components/InnerPageShell";
 import PageHero from "../components/PageHero";
 import ContactForm from "../components/ContactForm";
-import {
-  CONTACT_EMAIL,
-  CONTACT_PHONE,
-  CONTACT_TELEGRAM,
-  CONTACT_TELEGRAM_URL,
-} from "@/lib/apps";
+import { CONTACT_EMAIL, CONTACT_PHONE, CONTACT_TELEGRAM } from "@/lib/apps";
+import { loadAboutContent, telegramProfileUrl } from "@/lib/about";
 
 function MailIcon() {
   return (
@@ -32,7 +28,11 @@ function TelegramIcon() {
   );
 }
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const about = await loadAboutContent();
+  const telegram = about.telegram || CONTACT_TELEGRAM;
+  const telegramUrl = telegramProfileUrl(telegram);
+
   return (
     <InnerPageShell>
       <PageHero
@@ -62,17 +62,19 @@ export default function ContactPage() {
               </span>
               <span className="tracking-[0.08em] text-[14px]">{CONTACT_PHONE}</span>
             </a>
-            <a
-              href={CONTACT_TELEGRAM_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-4 text-[#152238] hover:opacity-80 transition-opacity"
-            >
-              <span className="w-12 h-12 rounded-full border border-[#152238] flex items-center justify-center">
-                <TelegramIcon />
-              </span>
-              <span className="tracking-[0.04em] text-[14px] normal-case">{CONTACT_TELEGRAM}</span>
-            </a>
+            {telegram && telegramUrl ? (
+              <a
+                href={telegramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-4 text-[#152238] hover:opacity-80 transition-opacity"
+              >
+                <span className="w-12 h-12 rounded-full border border-[#152238] flex items-center justify-center">
+                  <TelegramIcon />
+                </span>
+                <span className="tracking-[0.04em] text-[14px] normal-case">{telegram}</span>
+              </a>
+            ) : null}
           </div>
 
           <p className="text-[13px] leading-[1.6] text-[#152238]/70 mb-8">

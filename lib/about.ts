@@ -1,7 +1,26 @@
 import { doc, getDoc, setDoc, Timestamp, deleteField } from "firebase/firestore";
-import { CONTACT_EMAIL, CONTACT_PHONE } from "./apps";
+import { CONTACT_EMAIL, CONTACT_PHONE, CONTACT_TELEGRAM } from "./apps";
 import { db } from "./firebase";
 import { resolveMediaUrl } from "./paths";
+
+/** Normalize a Telegram handle to `@name` (empty if blank). */
+export function normalizeTelegramHandle(value: unknown, fallback = ""): string {
+  const raw = String(value ?? "").trim();
+  if (!raw) return fallback;
+  const withoutUrl = raw
+    .replace(/^https?:\/\/(t\.me|telegram\.me)\//i, "")
+    .replace(/^@/, "")
+    .trim();
+  if (!withoutUrl) return fallback;
+  return `@${withoutUrl}`;
+}
+
+/** Public Telegram profile URL from a handle or t.me link. */
+export function telegramProfileUrl(handle: string): string {
+  const normalized = normalizeTelegramHandle(handle);
+  if (!normalized) return "";
+  return `https://t.me/${normalized.slice(1)}`;
+}
 
 export type AboutPhoto = {
   url: string;
@@ -26,6 +45,8 @@ export type AboutContent = {
   slideOverlay: number;
   email: string;
   phone: string;
+  /** Telegram handle, e.g. `@dremu`. */
+  telegram: string;
   location: string;
 };
 
@@ -51,6 +72,7 @@ export const defaultAbout: AboutContent = {
   slideOverlay: 40,
   email: CONTACT_EMAIL,
   phone: CONTACT_PHONE,
+  telegram: CONTACT_TELEGRAM,
   location: "Addis Ababa, Ethiopia",
 };
 
@@ -86,6 +108,7 @@ function mapAbout(data: Record<string, unknown> | undefined): AboutContent {
     slideOverlay: clampSlideOverlay(data.slideOverlay, defaultAbout.slideOverlay),
     email: String(data.email || defaultAbout.email),
     phone: String(data.phone || defaultAbout.phone),
+    telegram: normalizeTelegramHandle(data.telegram, defaultAbout.telegram),
     location: String(data.location || defaultAbout.location),
   };
 }
@@ -121,6 +144,7 @@ export async function saveAboutContent(content: AboutContent): Promise<void> {
       slideOverlay: clampSlideOverlay(content.slideOverlay, defaultAbout.slideOverlay),
       email: content.email,
       phone: content.phone,
+      telegram: normalizeTelegramHandle(content.telegram, ""),
       location: content.location,
       updatedAt: Timestamp.now(),
     },

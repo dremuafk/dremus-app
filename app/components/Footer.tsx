@@ -1,16 +1,31 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@iconify/react";
 import {
   CONTACT_EMAIL,
   CONTACT_PHONE,
   CONTACT_TELEGRAM,
-  CONTACT_TELEGRAM_URL,
 } from "@/lib/apps";
+import { loadAboutContent, telegramProfileUrl } from "@/lib/about";
 import { SITE_URL } from "@/lib/site";
 
 function Footer() {
+  const [telegram, setTelegram] = useState(CONTACT_TELEGRAM);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadAboutContent().then((about) => {
+      if (!cancelled && about.telegram) setTelegram(about.telegram);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const telegramUrl = telegramProfileUrl(telegram);
+
   return (
     <div className="pt-[120px] pb-[20px] bg-[#0f1a2a]">
       <div className="flex items-center justify-center">
@@ -42,15 +57,17 @@ function Footer() {
                   <Icon icon="solar:phone-outline" className="lg:w-[1.3vw] w-[20px] lg:h-[1.3vw] h-[20px]" />
                   <p>{CONTACT_PHONE}</p>
                 </a>
-                <a
-                  href={CONTACT_TELEGRAM_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-start gap-2.5 hover:text-white transition-colors duration-300"
-                >
-                  <Icon icon="mdi:telegram" className="lg:w-[1.3vw] w-[20px] lg:h-[1.3vw] h-[20px]" />
-                  <p className="normal-case">{CONTACT_TELEGRAM}</p>
-                </a>
+                {telegram && telegramUrl ? (
+                  <a
+                    href={telegramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-start gap-2.5 hover:text-white transition-colors duration-300"
+                  >
+                    <Icon icon="mdi:telegram" className="lg:w-[1.3vw] w-[20px] lg:h-[1.3vw] h-[20px]" />
+                    <p className="normal-case">{telegram}</p>
+                  </a>
+                ) : null}
               </div>
             </div>
           </div>

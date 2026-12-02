@@ -1975,6 +1975,12 @@ export default function AdminPage() {
               />
               <input
                 className="h-10 rounded-xl border px-3"
+                value={aboutForm.telegram}
+                onChange={(e) => setAboutForm({ ...aboutForm, telegram: e.target.value })}
+                placeholder="Telegram (@dremu)"
+              />
+              <input
+                className="h-10 rounded-xl border px-3"
                 value={aboutForm.location}
                 onChange={(e) => setAboutForm({ ...aboutForm, location: e.target.value })}
                 placeholder="Location"
