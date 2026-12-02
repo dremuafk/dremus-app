@@ -22,13 +22,13 @@ function Footer() {
                 Desktop downloads and Google Play links — apps by Murtessa Afework.
               </p>
 
-              <div className="mt-[35px] flex flex-col gap-[20px] text-[#a8b6c8] lg:text-[0.75vw] text-[11.5px] leading-[1.5vw] tracking-[.2em] text-left uppercase">
+              <div className="mt-[35px] flex flex-col gap-[20px] text-[#a8b6c8] lg:text-[0.75vw] text-[11.5px] leading-[1.5vw] tracking-[.06em] text-left normal-case">
                 <a
                   href={`mailto:${CONTACT_EMAIL}`}
                   className="flex items-center justify-start gap-2.5 hover:text-white transition-colors duration-300"
                 >
                   <Icon icon="entypo:email" className="lg:w-[1.3vw] w-[20px] lg:h-[1.3vw] h-[20px]" />
-                  <p>{CONTACT_EMAIL}</p>
+                  <p className="normal-case">{CONTACT_EMAIL}</p>
                 </a>
                 <a
                   href={`tel:${CONTACT_PHONE.replace(/\s/g, "")}`}
