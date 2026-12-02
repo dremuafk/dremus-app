@@ -1353,12 +1353,30 @@ export default function AdminPage() {
                     value={appForm.description}
                     onChange={(e) => setAppForm({ ...appForm, description: e.target.value })}
                   />
-                  <input
-                    className="h-10 rounded-xl border px-3"
-                    value={appForm.version}
-                    onChange={(e) => setAppForm({ ...appForm, version: e.target.value })}
-                    placeholder="Version"
-                  />
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <label className="grid gap-1 text-sm">
+                      <span className="opacity-70">Category</span>
+                      <input
+                        className="h-10 rounded-xl border px-3"
+                        value={appForm.category}
+                        onChange={(e) => setAppForm({ ...appForm, category: e.target.value })}
+                        placeholder="e.g. Maps & Navigation"
+                      />
+                    </label>
+                    <label className="grid gap-1 text-sm">
+                      <span className="opacity-70">Version</span>
+                      <input
+                        className="h-10 rounded-xl border px-3"
+                        value={appForm.version}
+                        onChange={(e) => setAppForm({ ...appForm, version: e.target.value })}
+                        placeholder="e.g. 1.0.0"
+                      />
+                    </label>
+                  </div>
+                  <p className="text-xs opacity-60 -mt-1">
+                    Shown on the app page as “{appForm.category || "Category"} ·{" "}
+                    {appForm.version || "Version"}”.
+                  </p>
                   <input
                     className="h-10 rounded-xl border px-3"
                     value={appForm.playStoreUrl || ""}
@@ -1891,6 +1909,9 @@ export default function AdminPage() {
                           {index < 5 && (
                             <span className="text-[10px] tracking-[0.12em] uppercase opacity-60">Home</span>
                           )}
+                        </div>
+                        <div className="opacity-70 mt-1">
+                          {app.category || "Apps"} · {app.version || "—"}
                         </div>
                         <div className="opacity-70 mt-1">
                           {app.visible ? "Listed" : "Hidden"} ·{" "}
