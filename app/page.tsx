@@ -8,7 +8,7 @@ import PlatformsSection from "./components/home/PlatformsSection";
 import Footer from "./components/Footer";
 import SmoothScroll from "./components/SmoothScroll";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN, SITE_URL } from "@/lib/site";
-import { apps } from "@/lib/apps";
+import { appDetailPath, apps } from "@/lib/apps";
 
 export const metadata: Metadata = {
   title: { absolute: `${SITE_NAME} — Desktop & Android apps` },
@@ -38,8 +38,12 @@ const softwareJsonLd = {
       price: "0",
       priceCurrency: "USD",
     },
-    url: `${SITE_URL}/apps/#${app.id}`,
+    url: `${SITE_URL}${appDetailPath(app.id)}`,
     image: absoluteAsset(app.icon || app.cover),
+    author: {
+      "@type": "Person",
+      name: "Murtessa Afework",
+    },
     ...(app.playStoreUrl ? { installUrl: app.playStoreUrl } : {}),
     ...(app.windowsDownloadUrl
       ? { downloadUrl: absoluteAsset(app.windowsDownloadUrl) }

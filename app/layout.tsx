@@ -1,12 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import { Montserrat } from "next/font/google";
 import {
+  GOOGLE_SITE_VERIFICATION,
+  SITE_ALTERNATE_NAMES,
   SITE_DESCRIPTION,
   SITE_NAME,
   SITE_TAGLINE,
   SITE_URL,
 } from "@/lib/site";
-import { CONTACT_EMAIL } from "@/lib/apps";
+import { CONTACT_EMAIL, CONTACT_TELEGRAM } from "@/lib/apps";
 import { AuthProvider } from "./components/AuthProvider";
 import "./globals.css";
 
@@ -29,6 +31,9 @@ export const metadata: Metadata = {
   creator: "Murtessa Afework",
   keywords: [
     "Dremu's App",
+    "Dremu",
+    "dremuafk",
+    "dremuafk.github.io",
     "LandPlot Mapper",
     "Smart CV",
     "Windows download",
@@ -37,6 +42,8 @@ export const metadata: Metadata = {
     "resume builder",
     "Murtessa Afework",
     "Ethiopia apps",
+    "Addis Ababa",
+    CONTACT_TELEGRAM,
   ],
   alternates: {
     canonical: "/",
@@ -64,6 +71,9 @@ export const metadata: Metadata = {
       "max-snippet": -1,
     },
   },
+  ...(GOOGLE_SITE_VERIFICATION
+    ? { verification: { google: GOOGLE_SITE_VERIFICATION } }
+    : {}),
 };
 
 export const viewport: Viewport = {
@@ -79,9 +89,15 @@ const jsonLd = {
       "@type": "Organization",
       "@id": `${SITE_URL}/#organization`,
       name: SITE_NAME,
+      alternateName: SITE_ALTERNATE_NAMES,
       url: `${SITE_URL}/`,
       email: CONTACT_EMAIL,
       description: SITE_TAGLINE,
+      sameAs: [
+        "https://t.me/dremu",
+        "https://github.com/dremuafk",
+        "https://github.com/dremuafk/dremus-app",
+      ],
       founder: {
         "@type": "Person",
         name: "Murtessa Afework",
@@ -92,6 +108,7 @@ const jsonLd = {
       "@id": `${SITE_URL}/#website`,
       url: `${SITE_URL}/`,
       name: SITE_NAME,
+      alternateName: SITE_ALTERNATE_NAMES,
       description: SITE_DESCRIPTION,
       publisher: { "@id": `${SITE_URL}/#organization` },
       inLanguage: "en",
