@@ -544,7 +544,10 @@ export async function deleteActivation(id: string): Promise<void> {
   await deleteDoc(doc(db, "pc_activations", id));
 }
 
-const RESERVATION_TTL_MS = 30 * 60 * 1000;
+/** How long a hold lasts if the browser never confirms or cancels. */
+const RESERVATION_TTL_MS = 5 * 60 * 1000;
+/** Abandoned holds older than this are cleared so a phrase is not falsely “used”. */
+const RESERVATION_STALE_MS = 90 * 1000;
 
 async function resolveWindowsDownloadUrl(appId: string): Promise<
   { ok: true; downloadUrl: string } | { ok: false; error: string }
@@ -575,8 +578,8 @@ async function resolveWindowsDownloadUrl(appId: string): Promise<
   };
 }
 
-/** Drop expired hold seats so a failed browser close does not burn the phrase forever. */
-async function releaseExpiredReservations(phraseCode: string): Promise<void> {
+/** Drop expired / abandoned holds so a failed attempt does not fake “already used”. */
+async function releaseStaleReservations(phraseCode: string): Promise<void> {
   const snap = await getDocs(collection(db, "download_reservations"));
   const now = Date.now();
   await Promise.all(
@@ -585,8 +588,21 @@ async function releaseExpiredReservations(phraseCode: string): Promise<void> {
         const data = d.data();
         if (String(data.phraseCode || "") !== phraseCode) return false;
         const exp = data.expiresAt?.toDate?.()?.getTime?.() ?? 0;
-        return !exp || exp < now;
+        const created = data.createdAt?.toDate?.()?.getTime?.() ?? 0;
+        const expired = !exp || exp < now;
+        const stale = !created || now - created >= RESERVATION_STALE_MS;
+        return expired || stale;
       })
+      .map((d) => deleteDoc(d.ref)),
+  );
+}
+
+/** Clear every hold for a phrase (used when no seat has been confirmed yet). */
+async function releaseAllReservations(phraseCode: string): Promise<void> {
+  const snap = await getDocs(collection(db, "download_reservations"));
+  await Promise.all(
+    snap.docs
+      .filter((d) => String(d.data().phraseCode || "") === phraseCode)
       .map((d) => deleteDoc(d.ref)),
   );
 }
@@ -598,7 +614,10 @@ async function countActiveReservations(phraseCode: string): Promise<number> {
     const data = d.data();
     if (String(data.phraseCode || "") !== phraseCode) return false;
     const exp = data.expiresAt?.toDate?.()?.getTime?.() ?? 0;
-    return exp > now;
+    const created = data.createdAt?.toDate?.()?.getTime?.() ?? 0;
+    if (!exp || exp < now) return false;
+    if (created && now - created >= RESERVATION_STALE_MS) return false;
+    return true;
   }).length;
 }
 
@@ -625,10 +644,17 @@ export async function beginPhraseDownload(rawCode: string, appId: string): Promi
     return { ok: false, error: "That phrase is for a different app." };
   }
 
-  await releaseExpiredReservations(code);
+  await releaseStaleReservations(code);
 
   const maxDownloads = Number(phrase.maxDownloads || 0);
   const downloadCount = Number(phrase.downloadCount || 0);
+
+  // If the phrase still has seats left, drop abandoned holds so a prior failed
+  // attempt cannot look “used” in the download dialog while admin still says unused.
+  if (downloadCount < maxDownloads) {
+    await releaseAllReservations(code);
+  }
+
   const held = await countActiveReservations(code);
   if (downloadCount + held >= maxDownloads) {
     return {
