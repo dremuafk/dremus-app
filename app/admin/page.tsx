@@ -1853,8 +1853,9 @@ export default function AdminPage() {
               <div>
                 <h2 className="text-lg font-medium">Home page apps & hero</h2>
                 <p className="mt-1 text-sm opacity-70">
-                  Control how many catalog apps appear in the home “Our apps” section, and how the
-                  top hero slider builds from app icons / covers / screenshots.
+                  “Apps shown on home” controls the featured list. The top hero uses that same set —
+                  if fewer than 5 apps, they rotate to fill 5 slides; if 5 or more, each featured app
+                  gets a slide.
                 </p>
               </div>
 
@@ -1929,20 +1930,6 @@ export default function AdminPage() {
                   </span>
                 </label>
               </div>
-
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={homeForm.heroIncludeAllApps}
-                  onChange={(e) =>
-                    setHomeForm({
-                      ...homeForm,
-                      heroIncludeAllApps: e.target.checked,
-                    })
-                  }
-                />
-                Hero includes every visible catalog app (not only the home featured count)
-              </label>
 
               <button
                 type="button"

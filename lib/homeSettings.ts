@@ -5,9 +5,12 @@ import type { SiteApp } from "./catalog";
 export type HomeSettings = {
   /** How many visible apps to feature on the home page (0 = all). */
   homeAppsLimit: number;
-  /** Build the top hero from every visible catalog app. */
+  /**
+   * @deprecated Hero always follows the home featured apps list.
+   * Kept for older Firestore docs.
+   */
   heroIncludeAllApps: boolean;
-  /** Cap hero slides (0 = no cap). Used when heroIncludeAllApps is true. */
+  /** Cap hero slides after building (0 = no cap). */
   heroMaxSlides: number;
   /** Seconds each hero slide stays on screen. */
   heroSecondsPerSlide: number;
@@ -18,9 +21,12 @@ export type HomeSettings = {
   heroExtraScreenshotsPerApp: number;
 };
 
+/** Top hero always shows at least this many slides (apps rotate to fill). */
+export const MIN_HERO_SLIDES = 5;
+
 export const defaultHomeSettings: HomeSettings = {
   homeAppsLimit: 5,
-  heroIncludeAllApps: true,
+  heroIncludeAllApps: false,
   heroMaxSlides: 0,
   heroSecondsPerSlide: 5,
   heroExtraScreenshotsPerApp: 0,
@@ -102,30 +108,40 @@ function accentGradient(accent: string, index: number): string {
   return `linear-gradient(${angle}deg, #0b1220 0%, #0f1a2a 38%, #1a2d45 68%, ${base} 120%)`;
 }
 
-/** Build hero slides from the visible catalog (order = sortOrder). */
+function slideFromApp(app: SiteApp, index: number, suffix = "main"): HeroSlide | null {
+  const icon = app.icon || app.cover || app.screenshots?.[0] || "";
+  const primary =
+    app.cover || app.screenshots?.[0] || app.gallery?.[0] || app.icon || "";
+  if (!primary && !icon) return null;
+  return {
+    id: `${app.id}-${suffix}`,
+    image: primary || icon,
+    icon: icon || primary,
+    gradient: accentGradient(app.accent, index),
+    position: index % 2 === 0 ? "center" : "top",
+    appName: app.name,
+  };
+}
+
+/**
+ * Hero slides follow the same apps shown on the home featured list.
+ * If that set is smaller than MIN_HERO_SLIDES, apps rotate/repeat to fill 5 slots.
+ */
 export function buildHeroSlides(apps: SiteApp[], settings: HomeSettings): HeroSlide[] {
-  const visible = apps.filter((app) => app.visible !== false);
-  if (!visible.length) return [];
+  const featured = applyHomeAppsLimit(apps, settings.homeAppsLimit);
+  if (!featured.length) return [];
 
   const slides: HeroSlide[] = [];
-  for (let i = 0; i < visible.length; i++) {
-    const app = visible[i];
-    const icon = app.icon || app.cover || app.screenshots?.[0] || "";
-    const primary =
-      app.cover || app.screenshots?.[0] || app.gallery?.[0] || app.icon || "";
-    if (!primary && !icon) continue;
-
-    slides.push({
-      id: `${app.id}-main`,
-      image: primary || icon,
-      icon: icon || primary,
-      gradient: accentGradient(app.accent, i),
-      position: i % 2 === 0 ? "center" : "top",
-      appName: app.name,
-    });
+  for (let i = 0; i < featured.length; i++) {
+    const main = slideFromApp(featured[i], i, "main");
+    if (main) slides.push(main);
 
     const extras = settings.heroExtraScreenshotsPerApp;
     if (extras > 0) {
+      const app = featured[i];
+      const primary =
+        app.cover || app.screenshots?.[0] || app.gallery?.[0] || app.icon || "";
+      const icon = app.icon || primary;
       const shots = [...(app.screenshots || []), ...(app.gallery || [])].filter(
         (url) => url && url !== primary,
       );
@@ -142,12 +158,23 @@ export function buildHeroSlides(apps: SiteApp[], settings: HomeSettings): HeroSl
     }
   }
 
-  if (!settings.heroIncludeAllApps && slides.length) {
-    return slides.slice(0, Math.max(1, settings.homeAppsLimit || slides.length));
+  if (!slides.length) return [];
+
+  // Fewer than 5 home apps → rotate those slides until there are 5.
+  if (slides.length < MIN_HERO_SLIDES) {
+    const padded: HeroSlide[] = [];
+    for (let i = 0; i < MIN_HERO_SLIDES; i++) {
+      const source = slides[i % slides.length];
+      padded.push({
+        ...source,
+        id: `${source.id}-rot-${i}`,
+      });
+    }
+    return padded;
   }
 
   if (settings.heroMaxSlides > 0) {
-    return slides.slice(0, settings.heroMaxSlides);
+    return slides.slice(0, Math.max(MIN_HERO_SLIDES, settings.heroMaxSlides));
   }
 
   return slides;

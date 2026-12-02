@@ -9,6 +9,7 @@ import {
   buildHeroSlides,
   defaultHomeSettings,
   loadHomeSettings,
+  MIN_HERO_SLIDES,
   type HeroSlide,
   type HomeSettings,
 } from "@/lib/homeSettings";
@@ -23,7 +24,7 @@ function fallbackApps(): SiteApp[] {
   }));
 }
 
-const fallbackSlides: HeroSlide[] = [
+const fallbackBase: HeroSlide[] = [
   {
     id: "fallback-1",
     image: asset("/apps/landplot-mapper/promo-landscape.jpg"),
@@ -41,6 +42,11 @@ const fallbackSlides: HeroSlide[] = [
     appName: "Smart CV",
   },
 ];
+
+const fallbackSlides: HeroSlide[] = Array.from({ length: MIN_HERO_SLIDES }, (_, i) => {
+  const source = fallbackBase[i % fallbackBase.length];
+  return { ...source, id: `${source.id}-rot-${i}` };
+});
 
 function Banner() {
   const containerRef = useRef<HTMLDivElement>(null);
