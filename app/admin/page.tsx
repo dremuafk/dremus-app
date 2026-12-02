@@ -2073,6 +2073,35 @@ export default function AdminPage() {
                     />
                   </label>
                 </div>
+                <div className="mt-4 rounded-lg border border-[#d7e0ea] bg-[#f6f9fc] p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="about-slide-overlay" className="text-sm font-medium">
+                      Background cover
+                    </label>
+                    <span className="text-sm tabular-nums opacity-70">
+                      {aboutForm.slideOverlay}%
+                    </span>
+                  </div>
+                  <input
+                    id="about-slide-overlay"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    className="mt-2 w-full accent-[#152238]"
+                    value={aboutForm.slideOverlay}
+                    onChange={(e) =>
+                      setAboutForm({
+                        ...aboutForm,
+                        slideOverlay: Number(e.target.value),
+                      })
+                    }
+                  />
+                  <p className="mt-1 text-xs opacity-60">
+                    Lower = clearer sliding photos. Higher = stronger wash so text stays easy to
+                    read. Default is 40.
+                  </p>
+                </div>
                 {renderSlotStatus("about-slides")}
                 <ul className="mt-3 space-y-3">
                   {aboutForm.photos.length === 0 && (

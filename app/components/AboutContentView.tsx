@@ -23,11 +23,23 @@ export default function AboutContentView() {
 
   return (
     <section className="relative overflow-hidden lg:px-[80px] px-[24px] lg:py-[110px] py-[80px] bg-[#e8eef5]">
-      {hasSlides && <AboutPhotoSlide photos={content.photos} variant="background" />}
+      {hasSlides && (
+        <AboutPhotoSlide
+          photos={content.photos}
+          variant="background"
+          overlay={content.slideOverlay}
+        />
+      )}
 
       <div className="relative z-10 max-w-[1100px] mx-auto grid lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] gap-10 lg:gap-16 items-start">
         <div className="order-2 lg:order-1">
-          <div className="rounded-[28px] bg-[#e8eef5]/75 backdrop-blur-[2px] lg:bg-transparent lg:backdrop-blur-0 p-1">
+          <div
+            className={`rounded-[28px] p-1 ${
+              hasSlides
+                ? "bg-[#e8eef5]/45 backdrop-blur-[2px] lg:bg-transparent lg:backdrop-blur-0"
+                : ""
+            }`}
+          >
             <p className="text-[11.5px] tracking-[0.2em] uppercase text-[#152238]">
               {content.nameLabel}
             </p>

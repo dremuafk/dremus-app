@@ -19,10 +19,22 @@ export type AboutContent = {
   profilePhoto?: AboutPhoto | null;
   /** Slideshow photos (same rhythm as the home hero). */
   photos: AboutPhoto[];
+  /**
+   * How strong the wash over background slides is (0–100).
+   * 0 = photos nearly clear; 100 = heavy cover for max text contrast.
+   */
+  slideOverlay: number;
   email: string;
   phone: string;
   location: string;
 };
+
+/** Clamp overlay to 0–100; default favors clearer slides. */
+export function clampSlideOverlay(value: unknown, fallback = 40): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
 
 export const defaultAbout: AboutContent = {
   eyebrow: "About",
@@ -36,6 +48,7 @@ export const defaultAbout: AboutContent = {
   ],
   profilePhoto: null,
   photos: [],
+  slideOverlay: 40,
   email: CONTACT_EMAIL,
   phone: CONTACT_PHONE,
   location: "Addis Ababa, Ethiopia",
@@ -70,6 +83,7 @@ function mapAbout(data: Record<string, unknown> | undefined): AboutContent {
     photos: photosRaw
       .map((item) => mapPhoto(item, "About photo"))
       .filter((p): p is AboutPhoto => !!p),
+    slideOverlay: clampSlideOverlay(data.slideOverlay, defaultAbout.slideOverlay),
     email: String(data.email || defaultAbout.email),
     phone: String(data.phone || defaultAbout.phone),
     location: String(data.location || defaultAbout.location),
@@ -104,6 +118,7 @@ export async function saveAboutContent(content: AboutContent): Promise<void> {
       photos: content.photos
         .map((p) => ({ url: (p.url || "").trim(), alt: p.alt || "About photo" }))
         .filter((p) => !!p.url),
+      slideOverlay: clampSlideOverlay(content.slideOverlay, defaultAbout.slideOverlay),
       email: content.email,
       phone: content.phone,
       location: content.location,

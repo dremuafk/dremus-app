@@ -2,15 +2,33 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import type { AboutPhoto } from "@/lib/about";
+import { clampSlideOverlay, type AboutPhoto } from "@/lib/about";
 
 type Props = {
   photos: AboutPhoto[];
   /** Full-bleed slow background behind About content. */
   variant?: "background" | "card";
+  /**
+   * Wash strength over background slides (0–100).
+   * Lower = clearer photos; higher = stronger cover for text.
+   */
+  overlay?: number;
 };
 
-export default function AboutPhotoSlide({ photos, variant = "card" }: Props) {
+function backgroundWash(overlayPercent: number): string {
+  const p = clampSlideOverlay(overlayPercent) / 100;
+  // At 100%: previous heavy wash. At ~40%: clearer slides. At 0%: barely tinted.
+  const left = 0.18 + p * 0.74;
+  const mid = 0.1 + p * 0.68;
+  const right = 0.06 + p * 0.29;
+  return `linear-gradient(105deg, rgba(232,238,245,${left}) 0%, rgba(232,238,245,${mid}) 42%, rgba(15,26,42,${right}) 100%)`;
+}
+
+export default function AboutPhotoSlide({
+  photos,
+  variant = "card",
+  overlay = 40,
+}: Props) {
   const [currentSlide, setCurrentSlide] = useState(0);
   const [progress, setProgress] = useState(0);
   const [completedSlides, setCompletedSlides] = useState<number[]>([]);
@@ -138,7 +156,7 @@ export default function AboutPhotoSlide({ photos, variant = "card" }: Props) {
         className="pointer-events-none absolute inset-0"
         style={{
           background: isBackground
-            ? "linear-gradient(105deg, rgba(232,238,245,0.92) 0%, rgba(232,238,245,0.78) 42%, rgba(15,26,42,0.35) 100%)"
+            ? backgroundWash(overlay)
             : "linear-gradient(180deg, rgba(11,18,32,0.35) 0%, rgba(11,18,32,0.05) 35%, rgba(11,18,32,0.45) 100%)",
         }}
       />
