@@ -44,6 +44,8 @@ export function appDetailPath(id: string): string {
 export const CONTACT_EMAIL = "murtessaafework@gmail.com";
 export const SUPPORT_EMAIL = "smartcvsolution@gmail.com";
 export const CONTACT_PHONE = "+251 92 033 0498";
+export const CONTACT_TELEGRAM = "@dremu";
+export const CONTACT_TELEGRAM_URL = "https://t.me/dremu";
 
 export const siteBasePath = basePath;
 

@@ -2,7 +2,12 @@
 
 import Link from "next/link";
 import { Icon } from "@iconify/react";
-import { CONTACT_EMAIL, CONTACT_PHONE } from "@/lib/apps";
+import {
+  CONTACT_EMAIL,
+  CONTACT_PHONE,
+  CONTACT_TELEGRAM,
+  CONTACT_TELEGRAM_URL,
+} from "@/lib/apps";
 import { SITE_URL } from "@/lib/site";
 
 function Footer() {
@@ -36,6 +41,15 @@ function Footer() {
                 >
                   <Icon icon="solar:phone-outline" className="lg:w-[1.3vw] w-[20px] lg:h-[1.3vw] h-[20px]" />
                   <p>{CONTACT_PHONE}</p>
+                </a>
+                <a
+                  href={CONTACT_TELEGRAM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-start gap-2.5 hover:text-white transition-colors duration-300"
+                >
+                  <Icon icon="mdi:telegram" className="lg:w-[1.3vw] w-[20px] lg:h-[1.3vw] h-[20px]" />
+                  <p className="normal-case">{CONTACT_TELEGRAM}</p>
                 </a>
               </div>
             </div>

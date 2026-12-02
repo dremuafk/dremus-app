@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import ButtonLink from "./ButtonLink";
 import AboutPhotoSlide from "./AboutPhotoSlide";
 import { defaultAbout, loadAboutContent, type AboutContent } from "@/lib/about";
+import { CONTACT_TELEGRAM, CONTACT_TELEGRAM_URL } from "@/lib/apps";
 
 export default function AboutContentView() {
   const [content, setContent] = useState<AboutContent>(defaultAbout);
@@ -59,6 +60,14 @@ export default function AboutContentView() {
             <div className="mt-10 flex flex-col gap-3 text-[14px] tracking-[0.04em] text-[#152238]/80">
               <p className="normal-case">{content.email}</p>
               <p>{content.phone}</p>
+              <a
+                href={CONTACT_TELEGRAM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="normal-case hover:text-[#152238] transition-colors"
+              >
+                Telegram {CONTACT_TELEGRAM}
+              </a>
               <p>{content.location}</p>
             </div>
 
