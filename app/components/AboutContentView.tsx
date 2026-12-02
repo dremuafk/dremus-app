@@ -56,8 +56,8 @@ export default function AboutContentView() {
               </p>
             ))}
 
-            <div className="mt-10 flex flex-col gap-3 text-[14px] tracking-[0.08em] uppercase text-[#152238]/80">
-              <p>{content.email}</p>
+            <div className="mt-10 flex flex-col gap-3 text-[14px] tracking-[0.04em] text-[#152238]/80">
+              <p className="normal-case">{content.email}</p>
               <p>{content.phone}</p>
               <p>{content.location}</p>
             </div>
