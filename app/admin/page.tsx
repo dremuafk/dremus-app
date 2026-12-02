@@ -47,8 +47,14 @@ import {
   saveAboutContent,
   type AboutContent,
 } from "@/lib/about";
+import {
+  defaultPartners,
+  loadPartnersContent,
+  savePartnersContent,
+  type PartnersContent,
+} from "@/lib/partners";
 
-type Tab = "phrases" | "downloads" | "activations" | "apps" | "about";
+type Tab = "phrases" | "downloads" | "activations" | "apps" | "about" | "partners";
 
 export default function AdminPage() {
   const { user, ready, isAdmin, logout } = useAuth();
@@ -306,6 +312,7 @@ export default function AdminPage() {
 
   const [appForm, setAppForm] = useState<SiteApp | null>(null);
   const [aboutForm, setAboutForm] = useState<AboutContent>(defaultAbout);
+  const [partnersForm, setPartnersForm] = useState<PartnersContent>(defaultPartners);
   const [downloadQuery, setDownloadQuery] = useState("");
   const [downloadStatus, setDownloadStatus] = useState<"all" | "ok" | "revoked">("all");
   const [downloadActivated, setDownloadActivated] = useState<"all" | "yes" | "no">("all");
@@ -341,18 +348,20 @@ export default function AdminPage() {
     setError("");
     try {
       await seedAppsFromStatic();
-      const [p, d, a, appsList, about] = await Promise.all([
+      const [p, d, a, appsList, about, partners] = await Promise.all([
         listPhrases(),
         listDownloads(500),
         listActivations(150),
         loadAllAppsAdmin(),
         loadAboutContent(),
+        loadPartnersContent(),
       ]);
       setPhrases(p);
       setDownloads(d);
       setActivations(a);
       setApps(appsList);
       setAboutForm(about);
+      setPartnersForm(partners);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load admin data.");
     } finally {
@@ -623,6 +632,7 @@ export default function AdminPage() {
             ["activations", "PC activations"],
             ["apps", "Apps"],
             ["about", "About page"],
+            ["partners", "Partners"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -2420,6 +2430,303 @@ export default function AdminPage() {
               </button>
               <Link href="/about/" className="text-sm underline opacity-80">
                 Open public About page
+              </Link>
+            </div>
+          </section>
+        )}
+
+        {tab === "partners" && (
+          <section className="max-w-3xl">
+            <div className="bg-white rounded-2xl p-5 shadow-sm grid gap-4">
+              <h2 className="text-lg font-medium">Home partners strip</h2>
+              <p className="text-sm opacity-70">
+                Controls the sliding company logos under Platforms on the home page. Save to update
+                the live site.
+              </p>
+
+              <input
+                className="h-11 rounded-xl border px-3"
+                value={partnersForm.eyebrow}
+                onChange={(e) => setPartnersForm({ ...partnersForm, eyebrow: e.target.value })}
+                placeholder="Eyebrow (e.g. Partners)"
+              />
+              <input
+                className="h-11 rounded-xl border px-3"
+                value={partnersForm.title}
+                onChange={(e) => setPartnersForm({ ...partnersForm, title: e.target.value })}
+                placeholder="Title (e.g. Companies we work alongside)"
+              />
+
+              <div className="grid sm:grid-cols-3 gap-3">
+                <label className="grid gap-1 text-sm">
+                  <span className="opacity-70">Tile width (px)</span>
+                  <input
+                    type="number"
+                    min={64}
+                    max={420}
+                    className="h-11 rounded-xl border px-3"
+                    value={partnersForm.tileWidth}
+                    onChange={(e) =>
+                      setPartnersForm({
+                        ...partnersForm,
+                        tileWidth: Number(e.target.value),
+                      })
+                    }
+                  />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  <span className="opacity-70">Tile height (px)</span>
+                  <input
+                    type="number"
+                    min={64}
+                    max={420}
+                    className="h-11 rounded-xl border px-3"
+                    value={partnersForm.tileHeight}
+                    onChange={(e) =>
+                      setPartnersForm({
+                        ...partnersForm,
+                        tileHeight: Number(e.target.value),
+                      })
+                    }
+                  />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  <span className="opacity-70">Loop speed (seconds)</span>
+                  <input
+                    type="number"
+                    min={8}
+                    max={120}
+                    className="h-11 rounded-xl border px-3"
+                    value={partnersForm.speedSeconds}
+                    onChange={(e) =>
+                      setPartnersForm({
+                        ...partnersForm,
+                        speedSeconds: Number(e.target.value),
+                      })
+                    }
+                  />
+                  <span className="text-xs opacity-60">Lower = faster slide</span>
+                </label>
+              </div>
+
+              <div className="rounded-xl border p-4 grid gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-medium">Company logos</h3>
+                    <p className="text-xs opacity-60">Upload icons and set display names.</p>
+                  </div>
+                  <div className="flex flex-wrap gap-3 items-center">
+                    <label className="text-sm underline cursor-pointer">
+                      Upload logos
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          const files = Array.from(e.target.files || []);
+                          e.target.value = "";
+                          if (!files.length) return;
+                          setError("");
+                          void Promise.all(
+                            files.map(async (file, index) => {
+                              const safeName = file.name.replace(/[^\w.\-]+/g, "_");
+                              const url = await uploadToStorage(
+                                `site_partners/logo-${Date.now()}-${index}-${safeName}`,
+                                file,
+                                `partner: ${file.name}`,
+                                "partners-logos",
+                              );
+                              const base = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+                              return {
+                                id: `partner-${Date.now()}-${index}`,
+                                name: base || `Partner ${index + 1}`,
+                                logo: url,
+                              };
+                            }),
+                          )
+                            .then((uploaded) => {
+                              setPartnersForm((prev) => ({
+                                ...prev,
+                                logos: [...prev.logos, ...uploaded],
+                              }));
+                              flashNotice(
+                                `${uploaded.length} logo${uploaded.length === 1 ? "" : "s"} uploaded. Click Save Partners.`,
+                              );
+                            })
+                            .catch((err) => {
+                              const cancelled =
+                                err && typeof err === "object" && "code" in err
+                                  ? String((err as { code?: string }).code || "").includes(
+                                      "canceled",
+                                    )
+                                  : false;
+                              if (!cancelled) {
+                                setError(err instanceof Error ? err.message : String(err));
+                              }
+                            });
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="text-sm underline"
+                      onClick={() =>
+                        setPartnersForm({
+                          ...partnersForm,
+                          logos: [
+                            ...partnersForm.logos,
+                            {
+                              id: `partner-${Date.now()}`,
+                              name: "",
+                              logo: "",
+                            },
+                          ],
+                        })
+                      }
+                    >
+                      Add empty slot
+                    </button>
+                  </div>
+                </div>
+                {renderSlotStatus("partners-logos")}
+                {partnersForm.logos.length === 0 && (
+                  <p className="text-sm opacity-60">No logos yet.</p>
+                )}
+                <ul className="space-y-3">
+                  {partnersForm.logos.map((logo, index) => (
+                    <li key={logo.id} className="rounded-lg border p-3 flex gap-3 items-start">
+                      {logo.logo ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={logo.logo}
+                          alt={logo.name || "Partner"}
+                          className="w-16 h-16 object-contain rounded bg-[#0f1a2a]"
+                        />
+                      ) : (
+                        <div className="w-16 h-16 rounded bg-[#e8eef5] text-[10px] flex items-center justify-center opacity-60">
+                          No icon
+                        </div>
+                      )}
+                      <div className="flex-1 grid gap-2">
+                        <input
+                          className="h-9 rounded-lg border px-2 text-sm"
+                          placeholder="Company name"
+                          value={logo.name}
+                          onChange={(e) => {
+                            const logos = [...partnersForm.logos];
+                            logos[index] = { ...logo, name: e.target.value };
+                            setPartnersForm({ ...partnersForm, logos });
+                          }}
+                        />
+                        <label className="text-sm underline cursor-pointer w-fit">
+                          Replace icon
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (!file) return;
+                              const safeName = file.name.replace(/[^\w.\-]+/g, "_");
+                              setError("");
+                              void uploadToStorage(
+                                `site_partners/logo-${Date.now()}-${safeName}`,
+                                file,
+                                `partner: ${file.name}`,
+                                `partners-logo-${logo.id}`,
+                              )
+                                .then((url) => {
+                                  setPartnersForm((prev) => {
+                                    const logos = [...prev.logos];
+                                    logos[index] = { ...logos[index], logo: url };
+                                    return { ...prev, logos };
+                                  });
+                                  flashNotice("Logo uploaded. Click Save Partners.");
+                                })
+                                .catch((err) => {
+                                  const cancelled =
+                                    err && typeof err === "object" && "code" in err
+                                      ? String((err as { code?: string }).code || "").includes(
+                                          "canceled",
+                                        )
+                                      : false;
+                                  if (!cancelled) {
+                                    setError(err instanceof Error ? err.message : String(err));
+                                  }
+                                });
+                            }}
+                          />
+                        </label>
+                        {renderSlotStatus(`partners-logo-${logo.id}`)}
+                        <div className="flex flex-wrap gap-3">
+                          <button
+                            type="button"
+                            className="text-sm underline disabled:opacity-30"
+                            disabled={index === 0}
+                            onClick={() => {
+                              if (index === 0) return;
+                              const logos = [...partnersForm.logos];
+                              const tmp = logos[index - 1];
+                              logos[index - 1] = logos[index];
+                              logos[index] = tmp;
+                              setPartnersForm({ ...partnersForm, logos });
+                            }}
+                          >
+                            Left
+                          </button>
+                          <button
+                            type="button"
+                            className="text-sm underline disabled:opacity-30"
+                            disabled={index === partnersForm.logos.length - 1}
+                            onClick={() => {
+                              if (index >= partnersForm.logos.length - 1) return;
+                              const logos = [...partnersForm.logos];
+                              const tmp = logos[index + 1];
+                              logos[index + 1] = logos[index];
+                              logos[index] = tmp;
+                              setPartnersForm({ ...partnersForm, logos });
+                            }}
+                          >
+                            Right
+                          </button>
+                          <button
+                            type="button"
+                            className="text-sm text-red-700 underline"
+                            onClick={() =>
+                              setPartnersForm({
+                                ...partnersForm,
+                                logos: partnersForm.logos.filter((_, i) => i !== index),
+                              })
+                            }
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <button
+                type="button"
+                className="h-11 rounded-[60px] bg-[#152238] text-white text-[12px] tracking-[0.15em] uppercase"
+                onClick={() =>
+                  void withBusy("Saving Partners…", async () => {
+                    await savePartnersContent(partnersForm);
+                    await refresh({ quiet: true });
+                    return true;
+                  }).then((ok) => {
+                    if (ok) flashNotice("Partners strip saved.");
+                  })
+                }
+              >
+                Save Partners
+              </button>
+              <Link href="/" className="text-sm underline opacity-80">
+                Open home page
               </Link>
             </div>
           </section>
