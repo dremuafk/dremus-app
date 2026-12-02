@@ -25,8 +25,18 @@ export default function ContactForm({ toEmail }: Props) {
           su: `Dremu's App — message from ${name || "visitor"}`,
           body: `From: ${name}\nReply-to: ${email}\n\n${message}`,
         });
-        // Same-tab navigation avoids mailto handlers / popup blockers opening the OS mail app.
-        window.location.assign(`https://mail.google.com/mail/?${params.toString()}`);
+        const gmailUrl = `https://mail.google.com/mail/?${params.toString()}`;
+        const popup = window.open(gmailUrl, "_blank", "noopener,noreferrer");
+        if (!popup) {
+          // Popup blocked — fall back to a new-tab link click (still keeps this page open).
+          const link = document.createElement("a");
+          link.href = gmailUrl;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+        }
       }}
     >
       <label className="flex flex-col gap-2">
