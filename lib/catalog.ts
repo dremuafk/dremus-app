@@ -34,8 +34,14 @@ export type PhraseCode = {
   maxDownloads: number;
   downloadCount: number;
   active: boolean;
+  /** Groups codes created together for one company order. */
+  batchId?: string;
+  /** Always true for newly generated one-time codes. */
+  singleUse?: boolean;
   createdAt: string;
 };
+
+export type PhraseUseStatus = "unused" | "downloaded" | "activated" | "off";
 
 export type DownloadLog = {
   id: string;
@@ -49,6 +55,33 @@ export type DownloadLog = {
   machineId?: string;
   revoked: boolean;
 };
+
+export function phraseUseStatus(
+  phrase: PhraseCode,
+  downloads: DownloadLog[],
+): PhraseUseStatus {
+  if (!phrase.active && phrase.downloadCount <= 0) return "off";
+  if (phrase.downloadCount <= 0) return "unused";
+  const events = downloads.filter(
+    (d) =>
+      (d.phraseCode === phrase.code || d.phraseId === phrase.id) && !d.revoked,
+  );
+  if (events.some((d) => d.activated)) return "activated";
+  return "downloaded";
+}
+
+export function phraseStatusLabel(status: PhraseUseStatus): string {
+  switch (status) {
+    case "unused":
+      return "Unused";
+    case "downloaded":
+      return "Downloaded";
+    case "activated":
+      return "Activated";
+    case "off":
+      return "Off";
+  }
+}
 
 function mapVideos(raw: unknown): AppItem["promoVideos"] {
   if (!Array.isArray(raw)) return [];
@@ -295,10 +328,37 @@ export async function listPhrases(): Promise<PhraseCode[]> {
         maxDownloads: Number(data.maxDownloads || 0),
         downloadCount: Number(data.downloadCount || 0),
         active: data.active !== false,
+        batchId: data.batchId ? String(data.batchId) : undefined,
+        singleUse: data.singleUse === true || Number(data.maxDownloads || 0) === 1,
         createdAt: data.createdAt?.toDate?.()?.toISOString?.() || String(data.createdAt || ""),
       } satisfies PhraseCode;
     })
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+function randomCodeChunk(len = 4): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < len; i++) {
+    out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return out;
+}
+
+/** Build a unique one-time phrase code, optionally seeded from company name. */
+export async function mintUniquePhraseCode(company = ""): Promise<string> {
+  const slug = normalizePhrase(company)
+    .replace(/[^A-Z0-9-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 10);
+  const prefix = slug || "PC";
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const code = normalizePhrase(`${prefix}-${randomCodeChunk(4)}-${randomCodeChunk(4)}`);
+    const existing = await getDoc(doc(db, "download_phrases", code));
+    if (!existing.exists()) return code;
+  }
+  return normalizePhrase(`${prefix}-${Date.now().toString(36).toUpperCase()}-${randomCodeChunk(3)}`);
 }
 
 export async function upsertPhrase(input: {
@@ -309,12 +369,15 @@ export async function upsertPhrase(input: {
   note: string;
   maxDownloads: number;
   active: boolean;
+  batchId?: string;
+  singleUse?: boolean;
 }): Promise<string> {
   const code = normalizePhrase(input.code);
   // Doc id == code so the public site can get() without listing all phrases.
   const id = code;
   const ref = doc(db, "download_phrases", id);
   const existing = await getDoc(ref);
+  const singleUse = input.singleUse !== false && Math.max(0, Math.floor(input.maxDownloads)) <= 1;
   await setDoc(
     ref,
     {
@@ -322,8 +385,11 @@ export async function upsertPhrase(input: {
       appId: input.appId,
       company: input.company,
       note: input.note,
-      maxDownloads: Math.max(0, Math.floor(input.maxDownloads)),
+      // One-time codes are always 1 seat. Legacy multi-seat edits still allowed if singleUse false.
+      maxDownloads: singleUse ? 1 : Math.max(0, Math.floor(input.maxDownloads)),
       active: input.active,
+      singleUse,
+      batchId: input.batchId || existing.data()?.batchId || null,
       downloadCount: existing.exists() ? Number(existing.data()?.downloadCount || 0) : 0,
       createdAt: existing.exists()
         ? existing.data()?.createdAt || Timestamp.now()
@@ -333,6 +399,45 @@ export async function upsertPhrase(input: {
     { merge: true },
   );
   return id;
+}
+
+/**
+ * Create N unique single-use phrase codes for one company order.
+ * Each code may download + activate once, then is spent.
+ */
+export async function bulkCreatePhrases(input: {
+  company: string;
+  note: string;
+  appId: string;
+  count: number;
+}): Promise<{ batchId: string; codes: string[] }> {
+  const count = Math.max(1, Math.min(200, Math.floor(input.count)));
+  const company = input.company.trim();
+  if (!company) throw new Error("Enter a company / client name.");
+  const batchId = `batch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const codes: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const code = await mintUniquePhraseCode(company);
+    await upsertPhrase({
+      code,
+      appId: input.appId || "landplot-mapper",
+      company,
+      note: input.note,
+      maxDownloads: 1,
+      active: true,
+      singleUse: true,
+      batchId,
+    });
+    codes.push(code);
+  }
+  return { batchId, codes };
+}
+
+export async function setPhraseActive(id: string, active: boolean): Promise<void> {
+  await updateDoc(doc(db, "download_phrases", id), {
+    active,
+    updatedAt: Timestamp.now(),
+  });
 }
 
 export async function deletePhrase(id: string): Promise<void> {
@@ -383,8 +488,11 @@ export async function deleteDownload(id: string): Promise<void> {
     const phraseSnap = await getDoc(phraseRef);
     if (phraseSnap.exists()) {
       const count = Number(phraseSnap.data()?.downloadCount || 0);
+      const next = Math.max(0, count - 1);
       await updateDoc(phraseRef, {
-        downloadCount: Math.max(0, count - 1),
+        downloadCount: next,
+        // Freeing the only seat on a one-time code can make it usable again if admin restores.
+        ...(next === 0 ? { active: true } : {}),
         updatedAt: Timestamp.now(),
       });
     }
@@ -507,7 +615,13 @@ export async function beginPhraseDownload(rawCode: string, appId: string): Promi
   const downloadCount = Number(phrase.downloadCount || 0);
   const held = await countActiveReservations(code);
   if (downloadCount + held >= maxDownloads) {
-    return { ok: false, error: "This phrase has no downloads left." };
+    return {
+      ok: false,
+      error:
+        maxDownloads <= 1
+          ? "This phrase has already been used."
+          : "This phrase has no downloads left.",
+    };
   }
 
   const urlResult = await resolveWindowsDownloadUrl(appId);
@@ -590,8 +704,12 @@ export async function confirmPhraseDownload(reservationId: string): Promise<
     reservationId,
   });
 
+  const nextCount = downloadCount + 1;
+  const exhausted = nextCount >= maxDownloads;
   await updateDoc(phraseRef, {
-    downloadCount: downloadCount + 1,
+    downloadCount: nextCount,
+    // One-time / exhausted phrases cannot be reused for another download.
+    ...(exhausted ? { active: false } : {}),
     updatedAt: Timestamp.now(),
   });
   await deleteDoc(reservationRef);

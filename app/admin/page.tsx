@@ -18,6 +18,7 @@ import { auth, googleProvider, storage } from "@/lib/firebase";
 import { useAuth } from "../components/AuthProvider";
 import InnerPageShell from "../components/InnerPageShell";
 import {
+  bulkCreatePhrases,
   deleteActivation,
   deleteDownload,
   deletePhrase,
@@ -26,11 +27,14 @@ import {
   listDownloads,
   listPhrases,
   loadAllAppsAdmin,
+  phraseStatusLabel,
+  phraseUseStatus,
   revokeActivation,
   revokeDownload,
   saveAppsOrder,
   saveSiteApp,
   seedAppsFromStatic,
+  setPhraseActive,
   upsertPhrase,
   type DownloadLog,
   type PhraseCode,
@@ -284,9 +288,11 @@ export default function AdminPage() {
     appId: "landplot-mapper",
     company: "",
     note: "",
-    maxDownloads: 5,
+    /** How many one-time codes to mint (create mode). */
+    quantity: 1,
     active: true,
   });
+  const [lastGeneratedCodes, setLastGeneratedCodes] = useState<string[]>([]);
 
   const [appForm, setAppForm] = useState<SiteApp | null>(null);
   const [aboutForm, setAboutForm] = useState<AboutContent>(defaultAbout);
@@ -367,21 +373,64 @@ export default function AdminPage() {
   }
 
   async function savePhrase() {
-    const result = await withBusy("Saving phrase…", async () => {
-      await upsertPhrase(phraseForm);
-      setPhraseForm({
-        id: "",
-        code: "",
-        appId: "landplot-mapper",
-        company: "",
-        note: "",
-        maxDownloads: 5,
-        active: true,
+    if (phraseForm.id) {
+      const result = await withBusy("Saving phrase…", async () => {
+        await upsertPhrase({
+          code: phraseForm.code,
+          appId: phraseForm.appId,
+          company: phraseForm.company,
+          note: phraseForm.note,
+          maxDownloads: 1,
+          active: phraseForm.active,
+          singleUse: true,
+        });
+        setPhraseForm({
+          id: "",
+          code: "",
+          appId: "landplot-mapper",
+          company: "",
+          note: "",
+          quantity: 1,
+          active: true,
+        });
+        await refresh({ quiet: true });
+        return phraseForm.code.toUpperCase();
       });
-      await refresh({ quiet: true });
-      return phraseForm.code.toUpperCase();
-    });
-    if (result) flashNotice(`Phrase ${result} saved.`);
+      if (result) flashNotice(`Phrase ${result} saved.`);
+      return;
+    }
+
+    const qty = Math.max(1, Math.floor(Number(phraseForm.quantity) || 1));
+    const result = await withBusy(
+      qty === 1 ? "Generating phrase…" : `Generating ${qty} phrases…`,
+      async () => {
+        const created = await bulkCreatePhrases({
+          company: phraseForm.company,
+          note: phraseForm.note,
+          appId: phraseForm.appId,
+          count: qty,
+        });
+        setLastGeneratedCodes(created.codes);
+        setPhraseForm({
+          id: "",
+          code: "",
+          appId: phraseForm.appId,
+          company: "",
+          note: "",
+          quantity: 1,
+          active: true,
+        });
+        await refresh({ quiet: true });
+        return created.codes;
+      },
+    );
+    if (result?.length) {
+      flashNotice(
+        result.length === 1
+          ? `Phrase ${result[0]} ready (one-time use).`
+          : `${result.length} one-time phrases generated.`,
+      );
+    }
   }
 
   async function uploadAppFile(
@@ -574,14 +623,21 @@ export default function AdminPage() {
         {tab === "phrases" && (
           <section className="grid lg:grid-cols-2 gap-6">
             <div className="bg-white rounded-2xl p-5 shadow-sm">
-              <h2 className="text-lg font-medium">{phraseForm.id ? "Edit phrase" : "Create phrase"}</h2>
+              <h2 className="text-lg font-medium">
+                {phraseForm.id ? "Edit phrase" : "Generate one-time phrases"}
+              </h2>
+              <p className="mt-2 text-sm opacity-70">
+                Enter company details and how many PCs need licenses. Each generated code works
+                once for download + activation, then cannot be reused.
+              </p>
               <div className="mt-4 grid gap-3">
-                <input
-                  className="h-10 rounded-xl border px-3 uppercase"
-                  placeholder="PHRASE-CODE"
-                  value={phraseForm.code}
-                  onChange={(e) => setPhraseForm({ ...phraseForm, code: e.target.value })}
-                />
+                {phraseForm.id ? (
+                  <input
+                    className="h-10 rounded-xl border px-3 uppercase bg-[#f0f4f8]"
+                    value={phraseForm.code}
+                    readOnly
+                  />
+                ) : null}
                 <input
                   className="h-10 rounded-xl border px-3"
                   placeholder="Company / client"
@@ -594,26 +650,33 @@ export default function AdminPage() {
                   value={phraseForm.note}
                   onChange={(e) => setPhraseForm({ ...phraseForm, note: e.target.value })}
                 />
-                <label className="text-sm">
-                  Max downloads / PC seats
-                  <input
-                    type="number"
-                    min={0}
-                    className="mt-1 h-10 w-full rounded-xl border px-3"
-                    value={phraseForm.maxDownloads}
-                    onChange={(e) =>
-                      setPhraseForm({ ...phraseForm, maxDownloads: Number(e.target.value) })
-                    }
-                  />
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={phraseForm.active}
-                    onChange={(e) => setPhraseForm({ ...phraseForm, active: e.target.checked })}
-                  />
-                  Active
-                </label>
+                {!phraseForm.id ? (
+                  <label className="text-sm">
+                    Number of one-time phrase codes
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      className="mt-1 h-10 w-full rounded-xl border px-3"
+                      value={phraseForm.quantity}
+                      onChange={(e) =>
+                        setPhraseForm({
+                          ...phraseForm,
+                          quantity: Math.max(1, Number(e.target.value) || 1),
+                        })
+                      }
+                    />
+                  </label>
+                ) : (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={phraseForm.active}
+                      onChange={(e) => setPhraseForm({ ...phraseForm, active: e.target.checked })}
+                    />
+                    Active (turn off to revoke this code)
+                  </label>
+                )}
                 <select
                   className="h-10 rounded-xl border px-3"
                   value={phraseForm.appId}
@@ -625,65 +688,157 @@ export default function AdminPage() {
                     </option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  onClick={() => void savePhrase()}
-                  className="h-11 rounded-[60px] bg-[#152238] text-white text-[12px] tracking-[0.15em] uppercase"
-                >
-                  Save phrase
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void savePhrase()}
+                    className="h-11 px-5 rounded-[60px] bg-[#152238] text-white text-[12px] tracking-[0.15em] uppercase"
+                  >
+                    {phraseForm.id
+                      ? "Save phrase"
+                      : phraseForm.quantity > 1
+                        ? `Generate ${phraseForm.quantity} phrases`
+                        : "Generate phrase"}
+                  </button>
+                  {phraseForm.id ? (
+                    <button
+                      type="button"
+                      className="h-11 px-5 rounded-[60px] border text-[12px] tracking-[0.12em] uppercase"
+                      onClick={() =>
+                        setPhraseForm({
+                          id: "",
+                          code: "",
+                          appId: "landplot-mapper",
+                          company: "",
+                          note: "",
+                          quantity: 1,
+                          active: true,
+                        })
+                      }
+                    >
+                      Cancel edit
+                    </button>
+                  ) : null}
+                </div>
               </div>
+
+              {lastGeneratedCodes.length > 0 && (
+                <div className="mt-5 rounded-xl border bg-[#f7fafc] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-medium">
+                      Just generated ({lastGeneratedCodes.length})
+                    </p>
+                    <button
+                      type="button"
+                      className="text-sm underline"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(lastGeneratedCodes.join("\n"));
+                        flashNotice("Codes copied.");
+                      }}
+                    >
+                      Copy all
+                    </button>
+                  </div>
+                  <ul className="mt-2 max-h-40 overflow-auto space-y-1 font-mono text-xs">
+                    {lastGeneratedCodes.map((code) => (
+                      <li key={code}>{code}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
 
             <div className="bg-white rounded-2xl p-5 shadow-sm overflow-x-auto">
               <h2 className="text-lg font-medium">All phrases</h2>
+              <p className="mt-1 text-sm opacity-70">
+                Unused → not used yet. Downloaded → installer taken. Activated → PC licensed.
+                Off → revoked / spent.
+              </p>
               <table className="mt-4 w-full text-sm">
                 <thead>
                   <tr className="text-left border-b">
                     <th className="py-2">Code</th>
                     <th>Company</th>
-                    <th>Used</th>
-                    <th>Max</th>
+                    <th>Status</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
-                  {phrases.map((p) => (
-                    <tr key={p.id} className="border-b border-black/5">
-                      <td className="py-2 font-mono">{p.code}</td>
-                      <td>{p.company || "—"}</td>
-                      <td>
-                        {p.downloadCount}/{p.maxDownloads}
-                      </td>
-                      <td>{p.active ? "On" : "Off"}</td>
-                      <td className="text-right space-x-2">
-                        <button
-                          type="button"
-                          className="underline"
-                          onClick={() =>
-                            setPhraseForm({
-                              id: p.id,
-                              code: p.code,
-                              appId: p.appId,
-                              company: p.company,
-                              note: p.note,
-                              maxDownloads: p.maxDownloads,
-                              active: p.active,
-                            })
-                          }
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="underline text-red-700"
-                          onClick={() => void deletePhrase(p.id).then(() => refresh())}
-                        >
-                          Delete
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {phrases.map((p) => {
+                    const status = phraseUseStatus(p, downloads);
+                    const statusTone =
+                      status === "unused"
+                        ? "text-emerald-800"
+                        : status === "activated"
+                          ? "text-blue-800"
+                          : status === "downloaded"
+                            ? "text-amber-800"
+                            : "text-red-700";
+                    return (
+                      <tr key={p.id} className="border-b border-black/5">
+                        <td className="py-2 font-mono text-xs sm:text-sm">{p.code}</td>
+                        <td>{p.company || "—"}</td>
+                        <td className={statusTone}>
+                          {phraseStatusLabel(status)}
+                          {p.singleUse !== false ? (
+                            <span className="ml-1 text-[10px] uppercase tracking-wide opacity-50">
+                              1×
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="text-right space-x-2 whitespace-nowrap">
+                          <button
+                            type="button"
+                            className="underline"
+                            onClick={() =>
+                              setPhraseForm({
+                                id: p.id,
+                                code: p.code,
+                                appId: p.appId,
+                                company: p.company,
+                                note: p.note,
+                                quantity: 1,
+                                active: p.active,
+                              })
+                            }
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="underline"
+                            onClick={() =>
+                              void withBusy(
+                                p.active ? "Revoking…" : "Restoring…",
+                                async () => {
+                                  await setPhraseActive(p.id, !p.active);
+                                  await refresh({ quiet: true });
+                                  return true;
+                                },
+                              ).then((ok) => {
+                                if (ok) {
+                                  flashNotice(p.active ? "Phrase revoked." : "Phrase restored.");
+                                }
+                              })
+                            }
+                          >
+                            {p.active ? "Revoke" : "Restore"}
+                          </button>
+                          <button
+                            type="button"
+                            className="underline text-red-700"
+                            onClick={() =>
+                              void deletePhrase(p.id)
+                                .then(() => refresh({ quiet: true }))
+                                .then(() => flashNotice("Phrase removed."))
+                            }
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
