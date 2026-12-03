@@ -436,8 +436,9 @@ img,canvas{max-width:100%}
             <div className="flex flex-wrap gap-2 print:hidden pt-2">
               <button
                 type="button"
+                disabled={!!status}
                 onClick={() => void shareReport()}
-                className="h-11 px-4 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-2"
+                className="h-11 px-4 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-40"
                 style={{ borderColor: ink, color: ink }}
               >
                 <Icon icon="mdi:share-variant-outline" className="w-5 h-5" />
@@ -445,8 +446,9 @@ img,canvas{max-width:100%}
               </button>
               <button
                 type="button"
+                disabled={!!status}
                 onClick={() => void saveReport()}
-                className="h-11 px-4 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-2"
+                className="h-11 px-4 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-40"
                 style={{ borderColor: ink, color: ink }}
               >
                 <Icon icon="mdi:content-save-outline" className="w-5 h-5" />
@@ -454,8 +456,9 @@ img,canvas{max-width:100%}
               </button>
               <button
                 type="button"
+                disabled={!!status}
                 onClick={printReport}
-                className="h-11 px-4 rounded-xl text-white text-[13px] font-semibold inline-flex items-center gap-2"
+                className="h-11 px-4 rounded-xl text-white text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-40"
                 style={{ background: ink }}
               >
                 <Icon icon="mdi:printer-outline" className="w-5 h-5" />
