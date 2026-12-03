@@ -14,7 +14,9 @@ type Props = {
  */
 export default function WebAdSlot({ slot = "banner", className = "" }: Props) {
   const [live, setLive] = useState(false);
-  const client = process.env.NEXT_PUBLIC_ADSENSE_CLIENT?.trim() || "";
+  const client =
+    process.env.NEXT_PUBLIC_ADSENSE_CLIENT?.trim() ||
+    "ca-pub-5597661859568957";
   const unit =
     (slot === "rectangle"
       ? process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE
