@@ -256,13 +256,17 @@ export default function LandPlotWebApp() {
         </a>
       </header>
 
-      <div className="px-3 pt-3">
-        <WebAdSlot slot="banner" />
-      </div>
+      <div className="flex-1 w-full max-w-[1200px] mx-auto px-3 py-4 pb-24 flex gap-3 items-start">
+        {/* Left vertical rail — desktop / wide only */}
+        <aside className="hidden xl:flex sticky top-20 flex-col gap-3 shrink-0 w-[160px]">
+          <WebAdSlot slot="vertical" />
+          <WebAdSlot slot="vertical" />
+        </aside>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto px-3 py-4 pb-24">
+        <main className="flex-1 min-w-0 max-w-3xl mx-auto">
         {tab === "home" && (
           <section className="space-y-4">
+            <WebAdSlot slot="banner" className="w-full" />
             <div className="rounded-2xl border border-[#E2DDD4] bg-white p-5">
               <h2 className="text-[22px] font-black uppercase">Home</h2>
               <p className="mt-2 text-[14px] opacity-80 leading-relaxed max-w-[54ch]">
@@ -300,7 +304,10 @@ export default function LandPlotWebApp() {
                 {formatLength(geometry.perimeterMeters)}
               </p>
             </div>
-            <WebAdSlot slot="rectangle" className="mt-2" />
+            <div className="xl:hidden grid grid-cols-2 gap-2 justify-items-center">
+              <WebAdSlot slot="vertical" />
+              <WebAdSlot slot="vertical" />
+            </div>
           </section>
         )}
 
@@ -469,7 +476,7 @@ export default function LandPlotWebApp() {
                 </p>
               ) : null}
             </div>
-            <WebAdSlot slot="banner" />
+            <WebAdSlot slot="rectangle" className="mt-1" />
           </section>
         )}
 
@@ -480,7 +487,7 @@ export default function LandPlotWebApp() {
               Stored in this browser only (localStorage). Download the PC app for
               full offline library and exports.
             </p>
-            <WebAdSlot slot="banner" />
+            <WebAdSlot slot="rectangle" />
             {plots.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[#E2DDD4] p-8 text-center text-[14px] opacity-70">
                 No saved plots yet.
@@ -554,10 +561,16 @@ export default function LandPlotWebApp() {
                 Get Windows download
               </a>
             </div>
-            <WebAdSlot slot="rectangle" />
           </section>
         )}
-      </main>
+        </main>
+
+        {/* Right vertical rail — desktop / wide only */}
+        <aside className="hidden xl:flex sticky top-20 flex-col gap-3 shrink-0 w-[160px]">
+          <WebAdSlot slot="vertical" />
+          <WebAdSlot slot="vertical" />
+        </aside>
+      </div>
 
       <nav
         className="fixed bottom-0 inset-x-0 z-30 border-t border-[#E2DDD4] bg-white"

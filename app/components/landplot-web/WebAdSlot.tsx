@@ -1,43 +1,66 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
+import {
+  ADSENSE_CLIENT,
+  ADSENSE_SAMPLE,
+  ADSENSE_SLOT_BANNER,
+  ADSENSE_SLOT_RECTANGLE,
+  ADSENSE_SLOT_VERTICAL,
+} from "@/lib/adsense";
+
+export type AdSlotKind = "banner" | "rectangle" | "vertical";
 
 type Props = {
-  slot?: "banner" | "rectangle";
+  slot?: AdSlotKind;
+  /** Force sample creatives even if AdSense slot IDs exist. */
+  sample?: boolean;
+  label?: string;
   className?: string;
 };
 
-/**
- * Web ad slot for LandPlot Mapper online.
- * Set NEXT_PUBLIC_ADSENSE_CLIENT + slot env vars for live AdSense; otherwise
- * a labeled placeholder keeps monetization layout ready.
- */
-export default function WebAdSlot({ slot = "banner", className = "" }: Props) {
-  const [live, setLive] = useState(false);
-  const client =
-    process.env.NEXT_PUBLIC_ADSENSE_CLIENT?.trim() ||
-    "ca-pub-5597661859568957";
-  const unit =
-    (slot === "rectangle"
-      ? process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE
-      : process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER
-    )?.trim() || "";
+const SIZES: Record<
+  AdSlotKind,
+  { width: number; height: number; short: string }
+> = {
+  banner: { width: 320, height: 50, short: "320×50 banner" },
+  rectangle: { width: 300, height: 250, short: "300×250 rectangle" },
+  vertical: { width: 160, height: 600, short: "160×600 vertical" },
+};
 
-  const height = slot === "rectangle" ? 250 : 50;
-  const width = slot === "rectangle" ? 300 : 320;
+function unitFor(slot: AdSlotKind): string {
+  if (slot === "rectangle") return ADSENSE_SLOT_RECTANGLE;
+  if (slot === "vertical") return ADSENSE_SLOT_VERTICAL;
+  return ADSENSE_SLOT_BANNER;
+}
+
+/**
+ * LandPlot Mapper web ads — live AdSense when sample mode is off.
+ */
+export default function WebAdSlot({
+  slot = "banner",
+  sample = false,
+  label,
+  className = "",
+}: Props) {
+  const pushed = useRef(false);
+  const client = ADSENSE_CLIENT;
+  const unit = unitFor(slot);
+  const { width, height, short } = SIZES[slot];
+  const forceSample = sample || ADSENSE_SAMPLE || !unit;
 
   useEffect(() => {
-    if (!client || !unit) return;
-    setLive(true);
+    if (forceSample || !client || !unit || pushed.current) return;
+    pushed.current = true;
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ((window as any).adsbygoogle = (window as any).adsbygoogle || []).push({});
     } catch {
       /* ignore */
     }
-  }, [client, unit]);
+  }, [forceSample, client, unit]);
 
-  if (live && client && unit) {
+  if (!forceSample && client && unit) {
     return (
       <div
         className={`mx-auto overflow-hidden ${className}`}
@@ -45,7 +68,7 @@ export default function WebAdSlot({ slot = "banner", className = "" }: Props) {
       >
         <ins
           className="adsbygoogle"
-          style={{ display: "block", minHeight: height }}
+          style={{ display: "block", width: "100%", minHeight: height }}
           data-ad-client={client}
           data-ad-slot={unit}
           data-ad-format="auto"
@@ -55,13 +78,44 @@ export default function WebAdSlot({ slot = "banner", className = "" }: Props) {
     );
   }
 
+  const title = label || short;
+  const isVertical = slot === "vertical";
+
   return (
     <div
-      className={`mx-auto flex items-center justify-center rounded-md border border-[#d5cfc4] bg-[#ebe6de] text-[#1F4E5F]/70 text-[11px] tracking-[0.12em] uppercase ${className}`}
-      style={{ width: "100%", maxWidth: width, height }}
-      aria-label="Advertisement"
+      className={`mx-auto relative overflow-hidden rounded-md border border-dashed border-[#c4b8a4] ${className}`}
+      style={{
+        width: isVertical ? width : "100%",
+        maxWidth: width,
+        height,
+        background:
+          "repeating-linear-gradient(-45deg, #f3eee6, #f3eee6 10px, #ebe4d8 10px, #ebe4d8 20px)",
+      }}
+      aria-label={`Sample advertisement · ${title}`}
+      role="complementary"
     >
-      Ad · LandPlot Mapper Web
+      <div
+        className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-2 text-center"
+        style={{ color: "#1F4E5F" }}
+      >
+        <span className="rounded bg-[#8C6A3D] px-2 py-0.5 text-[9px] font-bold tracking-[0.16em] text-white uppercase">
+          Sample ad
+        </span>
+        <span
+          className="font-black uppercase leading-tight text-[11px]"
+          style={
+            isVertical
+              ? {
+                  writingMode: "vertical-rl",
+                  transform: "rotate(180deg)",
+                  letterSpacing: "0.08em",
+                }
+              : { letterSpacing: "0.1em" }
+          }
+        >
+          {title}
+        </span>
+      </div>
     </div>
   );
 }
