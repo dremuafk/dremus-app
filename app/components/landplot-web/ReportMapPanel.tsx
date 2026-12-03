@@ -1,0 +1,110 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import type { PlotPoint } from "@/lib/landplot-web/geometry";
+import "leaflet/dist/leaflet.css";
+
+type Props = {
+  points: PlotPoint[]; // lon=x, lat=y WGS84
+  center: { lat: number; lng: number };
+  /** Half-width of the view in meters (phone report radii). */
+  radiusMeters: number;
+  label: string;
+  fillColor?: string;
+  strokeColor?: string;
+  className?: string;
+};
+
+function zoomForRadius(lat: number, radiusMeters: number, sizePx: number) {
+  const metersPerPixel = (radiusMeters * 2) / Math.max(80, sizePx);
+  const zoom =
+    Math.log2(
+      (156543.03392 * Math.cos((lat * Math.PI) / 180)) / metersPerPixel,
+    );
+  return Math.min(20, Math.max(3, zoom));
+}
+
+/** Compact Leaflet map for report pages (no draw chrome). */
+export default function ReportMapPanel({
+  points,
+  center,
+  radiusMeters,
+  label,
+  fillColor = "rgba(31, 78, 95, 0.4)",
+  strokeColor = "#1F4E5F",
+  className = "",
+}: Props) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let map: any = null;
+
+    (async () => {
+      const L = (await import("leaflet")).default;
+      if (cancelled || !hostRef.current) return;
+      const size = Math.min(hostRef.current.clientWidth || 360, 420);
+      const zoom = zoomForRadius(center.lat, radiusMeters, size);
+      map = L.map(hostRef.current, {
+        center: [center.lat, center.lng],
+        zoom,
+        zoomControl: false,
+        attributionControl: false,
+        dragging: false,
+        scrollWheelZoom: false,
+        doubleClickZoom: false,
+        boxZoom: false,
+        keyboard: false,
+        touchZoom: false,
+      });
+      L.tileLayer("https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", {
+        subdomains: ["0", "1", "2", "3"],
+        maxZoom: 20,
+      }).addTo(map);
+
+      const latLngs = points.map((p) => L.latLng(p.y, p.x));
+      if (latLngs.length >= 2) {
+        L.polygon(latLngs, {
+          color: strokeColor,
+          weight: 2,
+          fillColor,
+          fillOpacity: 1,
+        }).addTo(map);
+      }
+      latLngs.forEach((ll: { lat: number; lng: number }) => {
+        L.circleMarker(ll, {
+          radius: 4,
+          color: "#fff",
+          weight: 1,
+          fillColor: strokeColor,
+          fillOpacity: 1,
+        }).addTo(map);
+      });
+      L.circleMarker([center.lat, center.lng], {
+        radius: 6,
+        color: "#fff",
+        weight: 2,
+        fillColor: "#E53935",
+        fillOpacity: 1,
+      }).addTo(map);
+
+      requestAnimationFrame(() => map.invalidateSize());
+      window.setTimeout(() => map.invalidateSize(), 200);
+    })();
+
+    return () => {
+      cancelled = true;
+      if (map) map.remove();
+    };
+  }, [points, center.lat, center.lng, radiusMeters, fillColor, strokeColor]);
+
+  return (
+    <div className={`rounded-xl overflow-hidden border border-[#E2DDD4] bg-white ${className}`}>
+      <p className="px-3 py-1.5 text-[12px] font-semibold" style={{ color: "#1F4E5F" }}>
+        {label}
+      </p>
+      <div ref={hostRef} className="w-full h-[220px] bg-[#e8eef1]" />
+    </div>
+  );
+}

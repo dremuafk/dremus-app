@@ -41,11 +41,11 @@ import {
   type ImportedRecord,
 } from "@/lib/landplot-web/io";
 import { readPictureText } from "@/lib/landplot-web/picture-text";
-import { openPlotReport } from "@/lib/landplot-web/report";
 import { pointsForMap } from "@/lib/landplot-web/transform";
 import ImportMenu, { type ImportMenuChoice } from "./ImportMenu";
 import PlotDetailView, { type DetailPlot } from "./PlotDetailView";
 import PlotGoogleMap, { type DrawnVertex } from "./PlotGoogleMap";
+import PlotReportView, { type ReportInput } from "./PlotReportView";
 import PlotReviewView from "./PlotReviewView";
 import { DEFAULT_PLOT_STYLE } from "./PlotColorPicker";
 import WebAdSlot from "./WebAdSlot";
@@ -293,6 +293,7 @@ export default function LandPlotWebApp() {
     countryMapView(COUNTRIES.find((c) => c.code === "ET") ?? COUNTRIES[0]),
   );
   const [mapSeed, setMapSeed] = useState(0);
+  const [reportPlot, setReportPlot] = useState<ReportInput | null>(null);
   const pendingDrawRef = useRef<DrawnVertex[] | null>(null);
   const newPlotScrollRef = useRef<HTMLElement | null>(null);
   const lastRowXRef = useRef<HTMLInputElement | null>(null);
@@ -2011,7 +2012,7 @@ export default function LandPlotWebApp() {
           onClose={() => setReviewOpen(false)}
           onSave={savePlot}
           onGenerateReport={() => {
-            openPlotReport({
+            setReportPlot({
               name: name.trim() || "Untitled plot",
               referenceNumber: reference,
               notes,
@@ -2021,6 +2022,7 @@ export default function LandPlotWebApp() {
               ),
               areaSquareMeters: geometry.areaSquareMeters,
               perimeterMeters: geometry.perimeterMeters,
+              pictures: draftPictures,
             });
           }}
           onExport={(kind) => exportDraft(kind)}
@@ -2055,12 +2057,15 @@ export default function LandPlotWebApp() {
             window.alert("Copied to Saved plots.");
           }}
           onGenerateReport={(d) => {
-            openPlotReport({
+            setReportPlot({
               name: d.name,
               referenceNumber: d.referenceNumber,
               notes: d.notes,
               crs: d.crs,
               points: d.points,
+              pictures: d.pictures,
+              fillColor: d.fillColor,
+              strokeColor: d.strokeColor,
             });
           }}
           onDelete={
@@ -2117,6 +2122,13 @@ export default function LandPlotWebApp() {
               );
             }
           }}
+        />
+      ) : null}
+
+      {reportPlot ? (
+        <PlotReportView
+          plot={reportPlot}
+          onClose={() => setReportPlot(null)}
         />
       ) : null}
 
