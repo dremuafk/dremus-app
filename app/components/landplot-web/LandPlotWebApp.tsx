@@ -547,7 +547,7 @@ export default function LandPlotWebApp() {
                 full desktop features (CRS catalog, imports, reports, packages).
               </p>
               <a
-                href="../"
+                href="../../view/?id=landplot-mapper"
                 className="inline-flex h-11 items-center px-5 rounded-full text-white text-[12px] tracking-[0.14em] uppercase"
                 style={{ background: ink }}
               >
