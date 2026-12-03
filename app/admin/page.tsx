@@ -118,8 +118,24 @@ export default function AdminPage() {
   ): Promise<string> {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const storageRef = ref(storage, path);
+    const lower = file.name.toLowerCase();
+    const guessedType =
+      file.type ||
+      (lower.endsWith(".png")
+        ? "image/png"
+        : lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+          ? "image/jpeg"
+          : lower.endsWith(".webp")
+            ? "image/webp"
+            : lower.endsWith(".gif")
+              ? "image/gif"
+              : lower.endsWith(".svg")
+                ? "image/svg+xml"
+                : lower.endsWith(".exe") || lower.endsWith(".msi") || lower.endsWith(".msix")
+                  ? "application/octet-stream"
+                  : "application/octet-stream");
     const task = uploadBytesResumable(storageRef, file, {
-      contentType: file.type || undefined,
+      contentType: guessedType,
       cacheControl: "public,max-age=31536000",
     });
 

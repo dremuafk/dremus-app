@@ -21,9 +21,20 @@ export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
+/** HTTPS Cloud Functions that own phrase seats / PC activation (Admin SDK). */
+export const FUNCTIONS_BASE =
+  "https://us-central1-landplot-mapper-field.cloudfunctions.net";
+
 /** Only this Gmail can open the admin console. */
 export const ADMIN_EMAIL = "murtessaafework@gmail.com";
 
 export function isAdminEmail(email: string | null | undefined): boolean {
   return (email || "").trim().toLowerCase() === ADMIN_EMAIL.toLowerCase();
+}
+
+export function isAdminUser(user: {
+  email?: string | null;
+  emailVerified?: boolean;
+} | null | undefined): boolean {
+  return !!user?.emailVerified && isAdminEmail(user.email);
 }

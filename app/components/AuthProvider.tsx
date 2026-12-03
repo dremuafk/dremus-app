@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { auth, isAdminEmail } from "@/lib/firebase";
+import { auth, isAdminUser } from "@/lib/firebase";
 
 type AuthContextValue = {
   user: User | null;
@@ -40,7 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       ready,
-      isAdmin: isAdminEmail(user?.email),
+      isAdmin: isAdminUser(user),
       logout: async () => {
         await signOut(auth);
       },

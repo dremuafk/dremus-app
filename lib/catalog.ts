@@ -14,7 +14,7 @@ import {
   deleteField,
   type DocumentData,
 } from "firebase/firestore";
-import { db } from "./firebase";
+import { db, FUNCTIONS_BASE } from "./firebase";
 import { apps as staticApps, type AppItem } from "./apps";
 import { resolveMediaUrl, resolvePublicUrl } from "./paths";
 
@@ -550,85 +550,27 @@ export async function deleteActivation(id: string): Promise<void> {
   await deleteDoc(doc(db, "pc_activations", id));
 }
 
-/** How long a hold lasts if the browser never confirms or cancels. */
-const RESERVATION_TTL_MS = 5 * 60 * 1000;
-/** Abandoned holds older than this are cleared so a phrase is not falsely “used”. */
-const RESERVATION_STALE_MS = 90 * 1000;
-
-async function resolveWindowsDownloadUrl(appId: string): Promise<
-  { ok: true; downloadUrl: string } | { ok: false; error: string }
-> {
-  const fallbackPath = "/downloads/LandPlotMapper-Setup-1.0.0.exe";
-  const appRef = doc(db, "site_apps", appId);
-  const appSnap = await getDoc(appRef);
-  if (appSnap.exists()) {
-    const appData = appSnap.data();
-    if (appData.downloadsPaused === true) {
-      return { ok: false, error: "Downloads for this app are paused." };
-    }
-    if (appData.visible === false) {
-      return { ok: false, error: "This app is not available." };
-    }
-    return {
-      ok: true,
-      downloadUrl: resolvePublicUrl(
-        appData.windowsDownloadUrl ? String(appData.windowsDownloadUrl) : undefined,
-        fallbackPath,
-      ),
-    };
+async function postFunction<T extends { ok?: boolean; error?: string }>(
+  name: string,
+  body: Record<string, unknown>,
+): Promise<T> {
+  const res = await fetch(`${FUNCTIONS_BASE}/${name}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  let data: T;
+  try {
+    data = (await res.json()) as T;
+  } catch {
+    throw new Error(`Cloud Function ${name} returned a non-JSON response.`);
   }
-  const fallback = staticApps.find((a) => a.id === appId);
-  return {
-    ok: true,
-    downloadUrl: resolvePublicUrl(fallback?.windowsDownloadUrl, fallbackPath),
-  };
-}
-
-/** Drop expired / abandoned holds so a failed attempt does not fake “already used”. */
-async function releaseStaleReservations(phraseCode: string): Promise<void> {
-  const snap = await getDocs(collection(db, "download_reservations"));
-  const now = Date.now();
-  await Promise.all(
-    snap.docs
-      .filter((d) => {
-        const data = d.data();
-        if (String(data.phraseCode || "") !== phraseCode) return false;
-        const exp = data.expiresAt?.toDate?.()?.getTime?.() ?? 0;
-        const created = data.createdAt?.toDate?.()?.getTime?.() ?? 0;
-        const expired = !exp || exp < now;
-        const stale = !created || now - created >= RESERVATION_STALE_MS;
-        return expired || stale;
-      })
-      .map((d) => deleteDoc(d.ref)),
-  );
-}
-
-/** Clear every hold for a phrase (used when no seat has been confirmed yet). */
-async function releaseAllReservations(phraseCode: string): Promise<void> {
-  const snap = await getDocs(collection(db, "download_reservations"));
-  await Promise.all(
-    snap.docs
-      .filter((d) => String(d.data().phraseCode || "") === phraseCode)
-      .map((d) => deleteDoc(d.ref)),
-  );
-}
-
-async function countActiveReservations(phraseCode: string): Promise<number> {
-  const snap = await getDocs(collection(db, "download_reservations"));
-  const now = Date.now();
-  return snap.docs.filter((d) => {
-    const data = d.data();
-    if (String(data.phraseCode || "") !== phraseCode) return false;
-    const exp = data.expiresAt?.toDate?.()?.getTime?.() ?? 0;
-    const created = data.createdAt?.toDate?.()?.getTime?.() ?? 0;
-    if (!exp || exp < now) return false;
-    if (created && now - created >= RESERVATION_STALE_MS) return false;
-    return true;
-  }).length;
+  return data;
 }
 
 /**
- * Step 1: verify phrase and hold a seat. Does NOT count toward downloadCount yet.
+ * Step 1: verify phrase and hold a seat (Cloud Function / Admin SDK).
+ * Does NOT count toward downloadCount yet.
  */
 export async function beginPhraseDownload(rawCode: string, appId: string): Promise<
   | { ok: true; downloadUrl: string; reservationId: string; phraseCode: string }
@@ -636,44 +578,6 @@ export async function beginPhraseDownload(rawCode: string, appId: string): Promi
 > {
   const code = normalizePhrase(rawCode);
   if (!code) return { ok: false, error: "Enter a download phrase." };
-
-  const phraseRef = doc(db, "download_phrases", code);
-  const phraseSnap = await getDoc(phraseRef);
-  if (!phraseSnap.exists()) {
-    return { ok: false, error: "That phrase was not found." };
-  }
-  const phrase = phraseSnap.data();
-  if (phrase.active === false) {
-    return { ok: false, error: "That phrase is turned off." };
-  }
-  if (String(phrase.appId || "") !== appId) {
-    return { ok: false, error: "That phrase is for a different app." };
-  }
-
-  await releaseStaleReservations(code);
-
-  const maxDownloads = Number(phrase.maxDownloads || 0);
-  const downloadCount = Number(phrase.downloadCount || 0);
-
-  // If the phrase still has seats left, drop abandoned holds so a prior failed
-  // attempt cannot look “used” in the download dialog while admin still says unused.
-  if (downloadCount < maxDownloads) {
-    await releaseAllReservations(code);
-  }
-
-  const held = await countActiveReservations(code);
-  if (downloadCount + held >= maxDownloads) {
-    return {
-      ok: false,
-      error:
-        maxDownloads <= 1
-          ? "This phrase has already been used."
-          : "This phrase has no downloads left.",
-    };
-  }
-
-  const urlResult = await resolveWindowsDownloadUrl(appId);
-  if (!urlResult.ok) return urlResult;
 
   let ip = "unknown";
   try {
@@ -684,24 +588,40 @@ export async function beginPhraseDownload(rawCode: string, appId: string): Promi
     /* ignore */
   }
 
-  const reservationId = `r-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  const expiresAt = Timestamp.fromDate(new Date(Date.now() + RESERVATION_TTL_MS));
-  await setDoc(doc(db, "download_reservations", reservationId), {
-    phraseId: code,
-    phraseCode: code,
-    appId,
-    ip,
-    userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
-    createdAt: Timestamp.now(),
-    expiresAt,
-  });
-
-  return {
-    ok: true,
-    downloadUrl: urlResult.downloadUrl,
-    reservationId,
-    phraseCode: code,
-  };
+  try {
+    const data = await postFunction<{
+      ok?: boolean;
+      error?: string;
+      downloadUrl?: string;
+      windowsDownloadUrl?: string;
+      reservationId?: string;
+      phraseCode?: string;
+    }>("beginPhraseDownload", {
+      phraseCode: code,
+      appId,
+      ip,
+      userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+    });
+    if (!data.ok) {
+      return { ok: false, error: data.error || "Could not start download." };
+    }
+    const rawUrl = data.downloadUrl || data.windowsDownloadUrl || "";
+    const downloadUrl = resolvePublicUrl(
+      rawUrl || undefined,
+      "/downloads/LandPlotMapper-Setup-1.0.0.exe",
+    );
+    if (!data.reservationId) {
+      return { ok: false, error: "Could not start download." };
+    }
+    return {
+      ok: true,
+      downloadUrl,
+      reservationId: data.reservationId,
+      phraseCode: data.phraseCode || code,
+    };
+  } catch {
+    return { ok: false, error: "Could not reach the download service. Try again." };
+  }
 }
 
 /**
@@ -711,65 +631,31 @@ export async function confirmPhraseDownload(reservationId: string): Promise<
   { ok: true; downloadId: string; phraseCode: string } | { ok: false; error: string }
 > {
   if (!reservationId) return { ok: false, error: "Missing download reservation." };
-  const reservationRef = doc(db, "download_reservations", reservationId);
-  const reservationSnap = await getDoc(reservationRef);
-  if (!reservationSnap.exists()) {
-    return { ok: false, error: "Download reservation expired. Try the phrase again." };
+  try {
+    const data = await postFunction<{
+      ok?: boolean;
+      error?: string;
+      downloadId?: string;
+      phraseCode?: string;
+    }>("confirmPhraseDownload", { reservationId });
+    if (!data.ok || !data.downloadId) {
+      return { ok: false, error: data.error || "Could not finish download." };
+    }
+    return {
+      ok: true,
+      downloadId: data.downloadId,
+      phraseCode: data.phraseCode || "",
+    };
+  } catch {
+    return { ok: false, error: "Could not reach the download service. Try again." };
   }
-  const reservation = reservationSnap.data();
-  const exp = reservation.expiresAt?.toDate?.()?.getTime?.() ?? 0;
-  if (exp && exp < Date.now()) {
-    await deleteDoc(reservationRef);
-    return { ok: false, error: "Download reservation expired. Try the phrase again." };
-  }
-
-  const code = String(reservation.phraseCode || "");
-  const appId = String(reservation.appId || "");
-  const phraseRef = doc(db, "download_phrases", code);
-  const phraseSnap = await getDoc(phraseRef);
-  if (!phraseSnap.exists()) {
-    await deleteDoc(reservationRef);
-    return { ok: false, error: "That phrase was not found." };
-  }
-  const phrase = phraseSnap.data();
-  const maxDownloads = Number(phrase.maxDownloads || 0);
-  const downloadCount = Number(phrase.downloadCount || 0);
-  if (downloadCount >= maxDownloads) {
-    await deleteDoc(reservationRef);
-    return { ok: false, error: "This phrase has no downloads left." };
-  }
-
-  const downloadId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  await setDoc(doc(db, "download_events", downloadId), {
-    phraseId: code,
-    phraseCode: code,
-    appId,
-    ip: String(reservation.ip || "unknown"),
-    userAgent: String(reservation.userAgent || ""),
-    at: Timestamp.now(),
-    activated: false,
-    revoked: false,
-    reservationId,
-  });
-
-  const nextCount = downloadCount + 1;
-  const exhausted = nextCount >= maxDownloads;
-  await updateDoc(phraseRef, {
-    downloadCount: nextCount,
-    // One-time / exhausted phrases cannot be reused for another download.
-    ...(exhausted ? { active: false } : {}),
-    updatedAt: Timestamp.now(),
-  });
-  await deleteDoc(reservationRef);
-
-  return { ok: true, downloadId, phraseCode: code };
 }
 
 /** Cancel a held seat when the browser could not finish downloading the file. */
 export async function cancelPhraseDownload(reservationId: string): Promise<void> {
   if (!reservationId) return;
   try {
-    await deleteDoc(doc(db, "download_reservations", reservationId));
+    await postFunction("cancelPhraseDownload", { reservationId });
   } catch {
     /* ignore */
   }
