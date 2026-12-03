@@ -11,10 +11,51 @@ export type GeoVertex = {
   latitude: number;
 };
 
-function utmProj(zone: number, hemi: "N" | "S"): string {
-  const south = hemi === "S";
-  // WGS 84 / UTM (Adindan uses same projection params for web export geometry).
-  return `+proj=utm +zone=${zone}${south ? " +south" : ""} +datum=WGS84 +units=m +no_defs`;
+/** Clarke 1880 (RGS) — same constants as PC/phone CrsCatalog (not clrk80 alias). */
+const CLARKE_1880_RGS_A = 6378249.145;
+const CLARKE_1880_RGS_RF = 293.465;
+
+const ADINDAN_SHIFTS: Record<string, { dx: number; dy: number; dz: number }> = {
+  "epsg-1103": { dx: -165, dy: -11, dz: 206 }, // Ethiopia (app default)
+  "epsg-1100": { dx: -166, dy: -15, dz: 204 }, // regional mean
+};
+
+function centralMeridianDegrees(zone: number): number {
+  return 6 * zone - 183;
+}
+
+function towgs84Clause(transformationId: string | null | undefined): string {
+  const id = transformationId && ADINDAN_SHIFTS[transformationId]
+    ? transformationId
+    : "epsg-1103";
+  const t = ADINDAN_SHIFTS[id];
+  return `+towgs84=${t.dx},${t.dy},${t.dz},0,0,0,0`;
+}
+
+function ellipsoidClause(crs: CoordinateSettings): string {
+  if (crs.datumFamily !== "adindan") return "+datum=WGS84";
+  return (
+    `+a=${CLARKE_1880_RGS_A} +rf=${CLARKE_1880_RGS_RF} ` +
+    towgs84Clause(crs.transformationId)
+  );
+}
+
+/**
+ * Source CRS proj4 — mirrors phone/PC `CoordinateTransformationService.buildSourceProj4`.
+ * Adindan always includes Clarke 1880 (RGS) + the selected geocentric shift.
+ */
+export function buildSourceProj4(crs: CoordinateSettings): string {
+  const ellipsoid = ellipsoidClause(crs);
+  if (isGeographic(crs)) {
+    return `+proj=longlat ${ellipsoid} +no_defs`;
+  }
+  const zone = crs.utmZone && crs.utmZone >= 1 && crs.utmZone <= 60 ? crs.utmZone : 37;
+  const southNorthing = crs.hemisphere === "S" ? 10_000_000 : 0;
+  const meridian = centralMeridianDegrees(zone);
+  return (
+    `+proj=tmerc +lat_0=0 +lon_0=${meridian} +k=0.9996 ` +
+    `+x_0=500000 +y_0=${southNorthing} ${ellipsoid} +units=m +no_defs`
+  );
 }
 
 /** Transform entered points to WGS 84 lon/lat for export/map (PC table columns). */
@@ -22,22 +63,18 @@ export function toWgs84Vertices(
   points: PlotPoint[],
   crs: CoordinateSettings,
 ): GeoVertex[] {
-  if (isGeographic(crs)) {
-    return points.map((p) => ({
-      name: p.name,
-      enteredX: p.x,
-      enteredY: p.y,
-      longitude: p.x,
-      latitude: p.y,
-    }));
+  const source = buildSourceProj4(crs);
+  // Register a unique name so repeated calls with different Adindan shifts stay correct.
+  const srcName = `LP-SRC-${crs.datumFamily}-${crs.projection}-${crs.utmZone ?? 0}-${crs.hemisphere ?? "N"}-${crs.transformationId ?? "none"}`;
+  try {
+    proj4.defs(srcName, source);
+  } catch {
+    /* already defined with same string is fine */
   }
-  const zone = crs.utmZone ?? 37;
-  const hemi = crs.hemisphere ?? "N";
-  const from = utmProj(zone, hemi);
-  const to = "EPSG:4326";
+
   return points.map((p) => {
     try {
-      const [lon, lat] = proj4(from, to, [p.x, p.y]);
+      const [lon, lat] = proj4(srcName, "EPSG:4326", [p.x, p.y]);
       return {
         name: p.name,
         enteredX: p.x,

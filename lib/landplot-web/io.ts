@@ -100,7 +100,11 @@ export function settingsToPackageJson(
     utmZone: crs.utmZone && crs.utmZone >= 1 && crs.utmZone <= 60 ? crs.utmZone : 37,
     hemisphere: hemi,
     transformationId:
-      crs.datumFamily === "adindan" ? "epsg-1103" : null,
+      crs.datumFamily === "adindan"
+        ? crs.transformationId === "epsg-1100"
+          ? "epsg-1100"
+          : "epsg-1103"
+        : null,
     linearUnit: "meters",
   };
 }
@@ -130,8 +134,17 @@ export function settingsFromPackageJson(
       : 37;
   const hemi =
     json.hemisphere === "south" || json.hemisphere === "S" ? "S" : "N";
-  if (projection === "geographic") return makeGeographic(datum);
-  return makeUtm(datum, zone, hemi);
+  const shift =
+    typeof json.transformationId === "string" ? json.transformationId : null;
+  if (projection === "geographic") {
+    return makeGeographic(datum, datum === "adindan" ? shift ?? "epsg-1103" : null);
+  }
+  return makeUtm(
+    datum,
+    zone,
+    hemi,
+    datum === "adindan" ? shift ?? "epsg-1103" : null,
+  );
 }
 
 export function plotPackageJson(plot: ExportPlot): Record<string, unknown> {

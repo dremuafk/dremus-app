@@ -12,6 +12,8 @@ export type CoordinateSettings = {
   hemisphere: Hemisphere | null;
   epsgCode: string;
   title: string;
+  /** Adindan→WGS 84 shift id (`epsg-1103` Ethiopia, `epsg-1100` regional mean). */
+  transformationId?: string | null;
 };
 
 export type CountryRegion = {
@@ -78,16 +80,19 @@ function adindanEpsg(zone: number): string {
 
 export function makeGeographic(
   datumFamily: DatumFamily,
+  transformationId: string | null = datumFamily === "adindan" ? "epsg-1103" : null,
 ): CoordinateSettings {
   if (datumFamily === "adindan") {
+    const shift = transformationId ?? "epsg-1103";
     return {
-      id: "adindan-geo",
+      id: shift === "epsg-1103" ? "adindan-geo" : `adindan-geo-${shift}`,
       datumFamily: "adindan",
       projection: "geographic",
       utmZone: null,
       hemisphere: null,
       epsgCode: "EPSG:4201",
       title: "Adindan geographic",
+      transformationId: shift,
     };
   }
   return {
@@ -98,6 +103,7 @@ export function makeGeographic(
     hemisphere: null,
     epsgCode: "EPSG:4326",
     title: "WGS 84 geographic",
+    transformationId: null,
   };
 }
 
@@ -105,16 +111,22 @@ export function makeUtm(
   datumFamily: DatumFamily,
   zone: number,
   hemisphere: Hemisphere,
+  transformationId: string | null = datumFamily === "adindan" ? "epsg-1103" : null,
 ): CoordinateSettings {
   if (datumFamily === "adindan") {
+    const shift = transformationId ?? "epsg-1103";
     return {
-      id: `adindan-utm-${zone}n`,
+      id:
+        shift === "epsg-1103"
+          ? `adindan-utm-${zone}n`
+          : `adindan-utm-${zone}n-${shift}`,
       datumFamily: "adindan",
       projection: "utm",
       utmZone: zone,
       hemisphere: "N",
       epsgCode: adindanEpsg(zone),
       title: `Adindan / UTM zone ${zone}N`,
+      transformationId: shift,
     };
   }
   const hemi = hemisphere;
@@ -126,6 +138,7 @@ export function makeUtm(
     hemisphere: hemi,
     epsgCode: wgsEpsg(zone, hemi),
     title: `WGS 84 / UTM zone ${zone}${hemi}`,
+    transformationId: null,
   };
 }
 
@@ -152,6 +165,20 @@ function hasAdindan(code: string): boolean {
   return code === "ET" || code === "ER" || code === "SD" || code === "SS";
 }
 
+/** Default Adindan shifts offered per country (phone CountryCatalog). */
+function adindanShiftsFor(code: string): string[] {
+  switch (code) {
+    case "ET":
+      return ["epsg-1103", "epsg-1100"];
+    case "ER":
+    case "SD":
+    case "SS":
+      return ["epsg-1100"];
+    default:
+      return [];
+  }
+}
+
 /** Same option list shape the Settings screen uses on PC/phone. */
 export function systemsForCountry(
   country: CountryRegion,
@@ -164,11 +191,14 @@ export function systemsForCountry(
       options.push(makeUtm("wgs84", zone, hemi));
     }
   }
-  if (hasAdindan(country.code)) {
-    options.push(makeGeographic("adindan"));
-    if (hemispheres.includes("N")) {
-      for (const zone of zones) {
-        options.push(makeUtm("adindan", zone, "N"));
+  const shifts = adindanShiftsFor(country.code);
+  if (hasAdindan(country.code) && shifts.length) {
+    for (const shift of shifts) {
+      options.push(makeGeographic("adindan", shift));
+      if (hemispheres.includes("N")) {
+        for (const zone of zones) {
+          options.push(makeUtm("adindan", zone, "N", shift));
+        }
       }
     }
   }
@@ -233,6 +263,7 @@ export function sameCrs(
     a.datumFamily === b.datumFamily &&
     a.projection === b.projection &&
     a.utmZone === b.utmZone &&
-    a.hemisphere === b.hemisphere
+    a.hemisphere === b.hemisphere &&
+    (a.transformationId ?? null) === (b.transformationId ?? null)
   );
 }
