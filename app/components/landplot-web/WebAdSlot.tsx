@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ADSENSE_CLIENT,
   ADSENSE_SAMPLE,
@@ -17,13 +17,18 @@ type Props = {
   sample?: boolean;
   label?: string;
   className?: string;
+  /**
+   * When true, the slot takes no vertical space until an ad (or iframe) fills.
+   * Content below stays at the top until then, then is pushed down.
+   */
+  collapseUntilReady?: boolean;
 };
 
 const SIZES: Record<
   AdSlotKind,
   { width: number; height: number; short: string }
 > = {
-  banner: { width: 320, height: 50, short: "320×50 banner" },
+  banner: { width: 728, height: 90, short: "banner" },
   rectangle: { width: 300, height: 250, short: "300×250 rectangle" },
   vertical: { width: 160, height: 600, short: "160×600 vertical" },
 };
@@ -42,8 +47,11 @@ export default function WebAdSlot({
   sample = false,
   label,
   className = "",
+  collapseUntilReady = false,
 }: Props) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
   const pushed = useRef(false);
+  const [filled, setFilled] = useState(!collapseUntilReady);
   const client = ADSENSE_CLIENT;
   const unit = unitFor(slot);
   const { width, height, short } = SIZES[slot];
@@ -60,15 +68,73 @@ export default function WebAdSlot({
     }
   }, [forceSample, client, unit]);
 
+  useEffect(() => {
+    if (!collapseUntilReady || forceSample) return;
+    const host = hostRef.current;
+    if (!host) return;
+
+    const check = () => {
+      const iframe = host.querySelector("iframe");
+      const ins = host.querySelector("ins.adsbygoogle");
+      const status = ins?.getAttribute("data-ad-status");
+      if (iframe || status === "filled") {
+        setFilled(true);
+        return true;
+      }
+      if (status === "unfilled") {
+        setFilled(false);
+        return true;
+      }
+      return false;
+    };
+
+    if (check()) return;
+
+    const observer = new MutationObserver(() => {
+      check();
+    });
+    observer.observe(host, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-ad-status", "style", "class"],
+    });
+
+    const timer = window.setInterval(() => {
+      if (check()) window.clearInterval(timer);
+    }, 500);
+    const stop = window.setTimeout(() => window.clearInterval(timer), 15000);
+
+    return () => {
+      observer.disconnect();
+      window.clearInterval(timer);
+      window.clearTimeout(stop);
+    };
+  }, [collapseUntilReady, forceSample, unit]);
+
   if (!forceSample && client && unit) {
+    const show = !collapseUntilReady || filled;
     return (
       <div
-        className={`mx-auto overflow-hidden ${className}`}
-        style={{ maxWidth: width, minHeight: height }}
+        ref={hostRef}
+        className={`mx-auto overflow-hidden transition-[min-height,margin,padding,opacity] duration-300 ${className}`}
+        style={{
+          maxWidth: slot === "banner" ? "100%" : width,
+          width: "100%",
+          minHeight: show ? height : 0,
+          height: collapseUntilReady && !filled ? 0 : undefined,
+          opacity: show ? 1 : 0,
+          marginBottom: collapseUntilReady && !filled ? 0 : undefined,
+        }}
+        aria-hidden={!show}
       >
         <ins
           className="adsbygoogle"
-          style={{ display: "block", width: "100%", minHeight: height }}
+          style={{
+            display: "block",
+            width: "100%",
+            minHeight: collapseUntilReady && !filled ? 0 : height,
+          }}
           data-ad-client={client}
           data-ad-slot={unit}
           data-ad-format="auto"
@@ -76,6 +142,11 @@ export default function WebAdSlot({
         />
       </div>
     );
+  }
+
+  if (collapseUntilReady) {
+    // Sample / empty: stay collapsed so content starts at the top.
+    return null;
   }
 
   const title = label || short;

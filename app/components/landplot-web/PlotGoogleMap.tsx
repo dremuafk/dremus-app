@@ -1,0 +1,584 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Icon } from "@iconify/react";
+import type { PlotPoint } from "@/lib/landplot-web/geometry";
+import type { MapStyle } from "@/lib/landplot-web/maps";
+import "leaflet/dist/leaflet.css";
+
+export type DrawnVertex = { lat: number; lng: number };
+
+type Props = {
+  points: PlotPoint[];
+  mode: "wgs84" | "meters";
+  className?: string;
+  height?: string;
+  fill?: boolean;
+  enableDraw?: boolean;
+  /** Initial basemap; matches Settings “Default map”. */
+  initialStyle?: MapStyle;
+  /** Called with closed ring vertices; parent owns the Save dialog. */
+  onDrawComplete?: (vertices: DrawnVertex[]) => void;
+};
+
+const ink = "#1F4E5F";
+const brass = "#8C6A3D";
+
+const LAYER_CHOICES = [
+  ["hybrid", "Hybrid"],
+  ["satellite", "Satellite"],
+  ["roadmap", "Standard"],
+  ["terrain", "Terrain"],
+] as const;
+
+function tileUrl(style: MapStyle): string {
+  const layer =
+    style === "satellite"
+      ? "s"
+      : style === "hybrid"
+        ? "y"
+        : style === "terrain"
+          ? "p"
+          : "m";
+  return `https://mt{s}.google.com/vt/lyrs=${layer}&x={x}&y={y}&z={z}`;
+}
+
+function haversineMeters(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
+): number {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+export default function PlotGoogleMap({
+  points,
+  mode,
+  className = "",
+  height = "min(62vh, 560px)",
+  fill = false,
+  enableDraw = false,
+  initialStyle = "hybrid",
+  onDrawComplete,
+}: Props) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const mapRef = useRef<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const tilesRef = useRef<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const overlayRef = useRef<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const draftLayerRef = useRef<any>(null);
+
+  const drawingRef = useRef(false);
+  const closedRef = useRef(false);
+  const draftRef = useRef<DrawnVertex[]>([]);
+  const onDrawCompleteRef = useRef(onDrawComplete);
+  onDrawCompleteRef.current = onDrawComplete;
+
+  const [style, setStyle] = useState<MapStyle>(initialStyle);
+  const [error, setError] = useState("");
+  const [mapReady, setMapReady] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [drawing, setDrawing] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const [draftCount, setDraftCount] = useState(0);
+
+  const syncDraftUi = () => {
+    setDraftCount(draftRef.current.length);
+    setClosed(closedRef.current);
+  };
+
+  const redrawDraft = async () => {
+    const map = mapRef.current;
+    if (!map) return;
+    const L = (await import("leaflet")).default;
+    if (draftLayerRef.current) {
+      map.removeLayer(draftLayerRef.current);
+      draftLayerRef.current = null;
+    }
+    const draft = draftRef.current;
+    if (!drawingRef.current || !draft.length) return;
+
+    const group = L.layerGroup();
+    const latLngs = draft.map((p) => L.latLng(p.lat, p.lng));
+    draft.forEach((_, i) => {
+      group.addLayer(
+        L.circleMarker(latLngs[i], {
+          radius: i === 0 ? 8 : 6,
+          color: "#fff",
+          weight: 2,
+          fillColor: i === 0 ? brass : ink,
+          fillOpacity: 1,
+        }),
+      );
+    });
+    if (closedRef.current && latLngs.length >= 3) {
+      group.addLayer(
+        L.polygon(latLngs, {
+          color: ink,
+          weight: 2,
+          fillColor: ink,
+          fillOpacity: 0.28,
+        }),
+      );
+    } else if (latLngs.length >= 2) {
+      group.addLayer(
+        L.polyline(latLngs, {
+          color: ink,
+          weight: 2,
+          dashArray: "6 6",
+        }),
+      );
+    }
+    group.addTo(map);
+    draftLayerRef.current = group;
+  };
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (drawingRef.current) {
+        drawingRef.current = false;
+        closedRef.current = false;
+        draftRef.current = [];
+        setDrawing(false);
+        syncDraftUi();
+        void redrawDraft();
+      } else {
+        setExpanded(false);
+      }
+      setLayersOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded]);
+
+  useEffect(() => {
+    if (mode !== "wgs84") {
+      setMapReady(false);
+      return;
+    }
+
+    let cancelled = false;
+    let resize: (() => void) | null = null;
+
+    (async () => {
+      try {
+        const L = (await import("leaflet")).default;
+        if (cancelled || !hostRef.current) return;
+
+        if (mapRef.current) {
+          mapRef.current.remove();
+          mapRef.current = null;
+        }
+
+        const map = L.map(hostRef.current, {
+          center: [9.03, 38.74],
+          zoom: 15,
+          zoomControl: false,
+        });
+        L.control.zoom({ position: "bottomright" }).addTo(map);
+        const tiles = L.tileLayer(tileUrl(style), {
+          subdomains: ["0", "1", "2", "3"],
+          maxZoom: 20,
+          attribution: "&copy; Google",
+        });
+        tiles.addTo(map);
+        mapRef.current = map;
+        tilesRef.current = tiles;
+        setMapReady(true);
+        setError("");
+
+        resize = () => map.invalidateSize();
+        requestAnimationFrame(resize);
+        window.setTimeout(resize, 120);
+        window.setTimeout(resize, 400);
+        window.addEventListener("resize", resize);
+      } catch (e) {
+        if (!cancelled) {
+          setError(e instanceof Error ? e.message : "Map failed to load");
+          setMapReady(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (resize) window.removeEventListener("resize", resize);
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+        tilesRef.current = null;
+        overlayRef.current = null;
+        draftLayerRef.current = null;
+      }
+      setMapReady(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    requestAnimationFrame(() => map.invalidateSize());
+    const t = window.setTimeout(() => map.invalidateSize(), 200);
+    return () => window.clearTimeout(t);
+  }, [expanded, fill, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || mode !== "wgs84") return;
+    (async () => {
+      const L = (await import("leaflet")).default;
+      if (tilesRef.current) map.removeLayer(tilesRef.current);
+      const tiles = L.tileLayer(tileUrl(style), {
+        subdomains: ["0", "1", "2", "3"],
+        maxZoom: 20,
+        attribution: "&copy; Google",
+      });
+      tiles.addTo(map);
+      tilesRef.current = tiles;
+      map.invalidateSize();
+    })();
+  }, [style, mapReady, mode]);
+
+  // Saved plot overlay when not drawing.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || mode !== "wgs84" || drawing) return;
+
+    let cancelled = false;
+    (async () => {
+      const L = (await import("leaflet")).default;
+      if (cancelled) return;
+      if (overlayRef.current) {
+        map.removeLayer(overlayRef.current);
+        overlayRef.current = null;
+      }
+
+      const wgsPoints = points.filter(
+        (p) =>
+          Number.isFinite(p.x) &&
+          Number.isFinite(p.y) &&
+          !(p.x === 0 && p.y === 0),
+      );
+      if (!wgsPoints.length) return;
+
+      const group = L.layerGroup();
+      const latLngs = wgsPoints.map((p) => L.latLng(p.y, p.x));
+      wgsPoints.forEach((p, i) => {
+        const marker = L.circleMarker(latLngs[i], {
+          radius: 7,
+          color: "#fff",
+          weight: 2,
+          fillColor: brass,
+          fillOpacity: 1,
+        });
+        marker.bindTooltip(p.name, {
+          permanent: true,
+          direction: "right",
+          offset: [8, 0],
+          className: "landplot-map-label",
+        });
+        group.addLayer(marker);
+      });
+      if (latLngs.length >= 2) {
+        group.addLayer(
+          L.polygon(latLngs, {
+            color: ink,
+            weight: 2,
+            fillColor: ink,
+            fillOpacity: 0.22,
+          }),
+        );
+      }
+      group.addTo(map);
+      overlayRef.current = group;
+      if (latLngs.length === 1) map.setView(latLngs[0], 17);
+      else map.fitBounds(L.latLngBounds(latLngs).pad(0.18));
+      map.invalidateSize();
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [points, mapReady, mode, drawing]);
+
+  // Map click for drawing (stable listener via refs).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !enableDraw) return;
+
+    const onClick = (e: { latlng: { lat: number; lng: number } }) => {
+      if (!drawingRef.current || closedRef.current) return;
+      const next = { lat: e.latlng.lat, lng: e.latlng.lng };
+      const prev = draftRef.current;
+      const zoom = map.getZoom?.() ?? 15;
+      const hit = Math.max(12, 55 * Math.pow(2, 15 - zoom));
+
+      if (prev.length >= 3 && haversineMeters(prev[0], next) <= hit) {
+        closedRef.current = true;
+        syncDraftUi();
+        void redrawDraft();
+        return;
+      }
+      draftRef.current = [...prev, next];
+      syncDraftUi();
+      void redrawDraft();
+    };
+
+    map.on("click", onClick);
+    return () => {
+      map.off("click", onClick);
+    };
+  }, [mapReady, enableDraw]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.getContainer().style.cursor = drawing ? "crosshair" : "";
+  }, [drawing]);
+
+  const startDraw = () => {
+    drawingRef.current = true;
+    closedRef.current = false;
+    draftRef.current = [];
+    setDrawing(true);
+    syncDraftUi();
+    setLayersOpen(false);
+    if (overlayRef.current && mapRef.current) {
+      mapRef.current.removeLayer(overlayRef.current);
+      overlayRef.current = null;
+    }
+    void redrawDraft();
+  };
+
+  const cancelDraw = () => {
+    drawingRef.current = false;
+    closedRef.current = false;
+    draftRef.current = [];
+    setDrawing(false);
+    syncDraftUi();
+    void redrawDraft();
+  };
+
+  const undoDraw = () => {
+    closedRef.current = false;
+    draftRef.current = draftRef.current.slice(0, -1);
+    syncDraftUi();
+    void redrawDraft();
+  };
+
+  const closeRing = () => {
+    if (draftRef.current.length < 3) return;
+    closedRef.current = true;
+    syncDraftUi();
+    void redrawDraft();
+  };
+
+  const finishDraw = () => {
+    const verts = draftRef.current;
+    if (verts.length < 3) {
+      window.alert("Add at least 3 points, then tap Save plot.");
+      return;
+    }
+    // Auto-close if user forgot to tap the first point.
+    if (!closedRef.current) {
+      closedRef.current = true;
+      syncDraftUi();
+      void redrawDraft();
+    }
+    const snapshot = verts.map((v) => ({ ...v }));
+    // Hand off to parent Save dialog (must sit above map overlays).
+    try {
+      onDrawCompleteRef.current?.(snapshot);
+    } catch (err) {
+      window.alert(
+        err instanceof Error ? err.message : "Could not open save dialog.",
+      );
+    }
+  };
+
+  /** Parent calls this after save/cancel dialog. */
+  const resetDrawAfterDialog = () => {
+    drawingRef.current = false;
+    closedRef.current = false;
+    draftRef.current = [];
+    setDrawing(false);
+    syncDraftUi();
+    void redrawDraft();
+  };
+
+  // Expose reset via custom event so parent can clear without prop drilling complexity.
+  useEffect(() => {
+    const handler = () => resetDrawAfterDialog();
+    window.addEventListener("landplot-draw-reset", handler);
+    return () => window.removeEventListener("landplot-draw-reset", handler);
+  });
+
+  if (mode === "meters") {
+    return (
+      <div
+        className={`rounded-xl border border-[#E2DDD4] bg-white p-4 text-[13px] opacity-80 ${className}`}
+        style={{ minHeight: 220 }}
+      >
+        Drawing on the map needs geographic coordinates (lat/lon).
+      </div>
+    );
+  }
+
+  const shellClass = expanded
+    ? "fixed inset-0 z-[80] bg-black"
+    : fill
+      ? `relative w-full h-full min-h-0 overflow-hidden ${className}`
+      : `relative rounded-xl border border-[#E2DDD4] overflow-hidden ${className}`;
+
+  const canSave = draftCount >= 3;
+
+  return (
+    <div className={shellClass}>
+      {error ? (
+        <div className="p-4 text-[13px] text-[#8b2e2e] bg-white h-full">
+          {error}
+        </div>
+      ) : (
+        <div
+          ref={hostRef}
+          className="w-full h-full bg-[#e8eef1]"
+          style={
+            expanded || fill
+              ? { height: "100%", minHeight: expanded ? "100vh" : 280 }
+              : { height, minHeight: 360 }
+          }
+        />
+      )}
+
+      {enableDraw ? (
+        <div className="pointer-events-none absolute top-3 left-3 z-[30] flex flex-wrap gap-2 max-w-[75%]">
+          {!drawing ? (
+            <button
+              type="button"
+              onClick={startDraw}
+              className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-md border border-black/10 text-[12px] font-semibold"
+              style={{ color: ink }}
+            >
+              Draw plot
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={undoDraw}
+                disabled={draftCount === 0}
+                className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-md border border-black/10 text-[12px] font-semibold disabled:opacity-40"
+                style={{ color: ink }}
+              >
+                Undo
+              </button>
+              {!closed && draftCount >= 3 ? (
+                <button
+                  type="button"
+                  onClick={closeRing}
+                  className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-md border border-black/10 text-[12px] font-semibold"
+                  style={{ color: ink }}
+                >
+                  Close ring
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={finishDraw}
+                disabled={!canSave}
+                className="pointer-events-auto h-10 px-4 rounded-full shadow-md text-[12px] font-semibold text-white disabled:opacity-40"
+                style={{ background: ink }}
+              >
+                Save plot
+              </button>
+              <button
+                type="button"
+                onClick={cancelDraw}
+                className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-md border border-black/10 text-[12px] font-semibold"
+                style={{ color: brass }}
+              >
+                Cancel
+              </button>
+              <span className="pointer-events-none self-center rounded-full bg-black/55 px-3 py-1 text-[10px] text-white tracking-[0.06em] uppercase">
+                {closed
+                  ? "Ring closed · Save plot"
+                  : draftCount < 3
+                    ? `Tap map (${draftCount}/3+)`
+                    : "Close ring or tap first point"}
+              </span>
+            </>
+          )}
+        </div>
+      ) : null}
+
+      <div className="pointer-events-none absolute top-3 right-3 z-[30] flex flex-col items-end gap-2">
+        <div className="pointer-events-auto relative">
+          <button
+            type="button"
+            aria-label="Map type"
+            onClick={() => setLayersOpen((o) => !o)}
+            className="w-11 h-11 rounded-full bg-white shadow-md border border-black/10 flex items-center justify-center"
+            style={{ color: ink }}
+          >
+            <Icon icon="mdi:layers" className="w-6 h-6" />
+          </button>
+          {layersOpen ? (
+            <div className="absolute right-0 top-12 w-40 rounded-xl bg-white shadow-lg border border-black/10 overflow-hidden py-1">
+              {LAYER_CHOICES.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setStyle(id);
+                    setLayersOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2.5 text-[13px] hover:bg-black/5 flex items-center justify-between"
+                  style={{
+                    color: ink,
+                    fontWeight: style === id ? 700 : 500,
+                    background: style === id ? `${ink}14` : undefined,
+                  }}
+                >
+                  {label}
+                  {style === id ? (
+                    <Icon icon="mdi:check" className="w-4 h-4" />
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          aria-label={expanded ? "Exit full screen" : "Expand map"}
+          onClick={() => {
+            setExpanded((v) => !v);
+            setLayersOpen(false);
+          }}
+          className="pointer-events-auto w-11 h-11 rounded-full bg-white shadow-md border border-black/10 flex items-center justify-center"
+          style={{ color: ink }}
+        >
+          <Icon
+            icon={expanded ? "mdi:fullscreen-exit" : "mdi:fullscreen"}
+            className="w-6 h-6"
+          />
+        </button>
+      </div>
+    </div>
+  );
+}
