@@ -33,13 +33,19 @@ import {
   revokeActivation,
   revokeDownload,
   saveAppsOrder,
+  combineLicenseInterval,
   formatAppLastUpdated,
+  formatLicenseInterval,
   saveSiteApp,
   seedAppsFromStatic,
+  setActivationLicenseInterval,
+  setActivationsLicenseInterval,
   setPhraseActive,
+  splitLicenseInterval,
   toDateTimeLocalValue,
   upsertPhrase,
   type DownloadLog,
+  type LicenseIntervalUnit,
   type PhraseCode,
   type SiteApp,
 } from "@/lib/catalog";
@@ -75,6 +81,10 @@ export default function AdminPage() {
   const [activations, setActivations] = useState<
     Awaited<ReturnType<typeof listActivations>>
   >([]);
+  const [selectedActivationIds, setSelectedActivationIds] = useState<string[]>([]);
+  const [batchIntervalAmount, setBatchIntervalAmount] = useState(14);
+  const [batchIntervalUnit, setBatchIntervalUnit] =
+    useState<LicenseIntervalUnit>("day");
   const [apps, setApps] = useState<SiteApp[]>([]);
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState("Working…");
@@ -1266,48 +1276,206 @@ export default function AdminPage() {
           <section className="bg-white rounded-2xl p-5 shadow-sm overflow-x-auto">
             <h2 className="text-lg font-medium">PC activations</h2>
             <p className="mt-1 text-sm opacity-70">
-              Revoke blocks that PC. Remove deletes the activation row from this list.
+              Revoke blocks that PC. Set re-check schedule per PC or in batch
+              (minutes → never). The Windows app fetches its own schedule on
+              each online check.
             </p>
+            <div className="mt-4 flex flex-wrap gap-2 items-end rounded-xl border p-3 bg-[#f8fafc]">
+              <label className="grid gap-1 text-xs">
+                <span className="opacity-70">Batch schedule amount</span>
+                <input
+                  type="number"
+                  min={1}
+                  className="h-10 rounded-xl border px-3 w-28"
+                  disabled={batchIntervalUnit === "infinity"}
+                  value={batchIntervalUnit === "infinity" ? "" : batchIntervalAmount}
+                  onChange={(e) =>
+                    setBatchIntervalAmount(Math.max(1, Math.floor(Number(e.target.value) || 1)))
+                  }
+                />
+              </label>
+              <label className="grid gap-1 text-xs">
+                <span className="opacity-70">Unit</span>
+                <select
+                  className="h-10 rounded-xl border px-3"
+                  value={batchIntervalUnit}
+                  onChange={(e) =>
+                    setBatchIntervalUnit(e.target.value as LicenseIntervalUnit)
+                  }
+                >
+                  <option value="minute">Minutes</option>
+                  <option value="hour">Hours</option>
+                  <option value="day">Days</option>
+                  <option value="infinity">Never (infinity)</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className="h-10 px-4 rounded-xl bg-[#152238] text-white text-sm disabled:opacity-50"
+                disabled={busy || selectedActivationIds.length === 0}
+                onClick={() =>
+                  void withBusy("Updating schedules…", async () => {
+                    const minutes = combineLicenseInterval(
+                      batchIntervalAmount,
+                      batchIntervalUnit,
+                    );
+                    const n = await setActivationsLicenseInterval(
+                      selectedActivationIds,
+                      minutes,
+                    );
+                    await refresh({ quiet: true });
+                    setSelectedActivationIds([]);
+                    flashNotice(
+                      `Updated ${n} activation${n === 1 ? "" : "s"} → ${formatLicenseInterval(minutes)}.`,
+                    );
+                  })
+                }
+              >
+                Apply to selected ({selectedActivationIds.length})
+              </button>
+              <button
+                type="button"
+                className="h-10 px-3 rounded-xl border text-sm"
+                onClick={() =>
+                  setSelectedActivationIds(activations.map((a) => a.id))
+                }
+              >
+                Select all
+              </button>
+              <button
+                type="button"
+                className="h-10 px-3 rounded-xl border text-sm"
+                onClick={() => setSelectedActivationIds([])}
+              >
+                Clear
+              </button>
+            </div>
             <table className="mt-4 w-full text-sm">
               <thead>
                 <tr className="text-left border-b">
-                  <th className="py-2">When</th>
+                  <th className="py-2 w-8" />
+                  <th>When</th>
                   <th>Phrase</th>
                   <th>Machine</th>
+                  <th>Re-check</th>
                   <th>Status</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {activations.map((a) => (
-                  <tr key={a.id} className="border-b border-black/5">
-                    <td className="py-2 whitespace-nowrap">{String(a.activatedAt).slice(0, 19)}</td>
-                    <td className="font-mono">{a.phraseCode || "—"}</td>
-                    <td className="font-mono text-xs">{a.machineId.slice(0, 16)}…</td>
-                    <td>{a.revoked ? "Revoked" : "Active"}</td>
-                    <td className="text-right space-x-2 whitespace-nowrap">
-                      <button
-                        type="button"
-                        className="underline"
-                        onClick={() => void revokeActivation(a.id, !a.revoked).then(() => refresh())}
-                      >
-                        {a.revoked ? "Restore" : "Revoke"}
-                      </button>
-                      <button
-                        type="button"
-                        className="underline text-red-700"
-                        onClick={() =>
-                          void deleteActivation(a.id)
-                            .then(() => refresh({ quiet: true }))
-                            .then(() => flashNotice("Activation removed."))
-                            .catch((err) => setError(String(err)))
-                        }
-                      >
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {activations.map((a) => {
+                  const split = splitLicenseInterval(a.licenseCheckIntervalMinutes);
+                  return (
+                    <tr key={a.id} className="border-b border-black/5 align-top">
+                      <td className="py-2">
+                        <input
+                          type="checkbox"
+                          checked={selectedActivationIds.includes(a.id)}
+                          onChange={(e) =>
+                            setSelectedActivationIds((prev) =>
+                              e.target.checked
+                                ? [...prev, a.id]
+                                : prev.filter((id) => id !== a.id),
+                            )
+                          }
+                        />
+                      </td>
+                      <td className="py-2 whitespace-nowrap">
+                        {String(a.activatedAt).slice(0, 19)}
+                      </td>
+                      <td className="font-mono">{a.phraseCode || "—"}</td>
+                      <td className="font-mono text-xs">{a.machineId.slice(0, 16)}…</td>
+                      <td className="py-2">
+                        <div className="flex flex-wrap gap-1 items-center">
+                          <input
+                            type="number"
+                            min={1}
+                            className="h-8 rounded-lg border px-2 w-20 text-xs"
+                            disabled={split.unit === "infinity"}
+                            value={split.unit === "infinity" ? "" : split.amount}
+                            onChange={(e) => {
+                              const minutes = combineLicenseInterval(
+                                Number(e.target.value) || 1,
+                                split.unit === "infinity" ? "day" : split.unit,
+                              );
+                              setActivations((prev) =>
+                                prev.map((row) =>
+                                  row.id === a.id
+                                    ? { ...row, licenseCheckIntervalMinutes: minutes }
+                                    : row,
+                                ),
+                              );
+                            }}
+                          />
+                          <select
+                            className="h-8 rounded-lg border px-2 text-xs"
+                            value={split.unit}
+                            onChange={(e) => {
+                              const unit = e.target.value as LicenseIntervalUnit;
+                              const minutes = combineLicenseInterval(
+                                split.amount || 1,
+                                unit,
+                              );
+                              setActivations((prev) =>
+                                prev.map((row) =>
+                                  row.id === a.id
+                                    ? { ...row, licenseCheckIntervalMinutes: minutes }
+                                    : row,
+                                ),
+                              );
+                            }}
+                          >
+                            <option value="minute">min</option>
+                            <option value="hour">hr</option>
+                            <option value="day">day</option>
+                            <option value="infinity">never</option>
+                          </select>
+                          <button
+                            type="button"
+                            className="underline text-xs"
+                            onClick={() =>
+                              void withBusy("Saving schedule…", async () => {
+                                await setActivationLicenseInterval(
+                                  a.id,
+                                  a.licenseCheckIntervalMinutes,
+                                );
+                                flashNotice(
+                                  `Saved ${formatLicenseInterval(a.licenseCheckIntervalMinutes)}.`,
+                                );
+                              })
+                            }
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </td>
+                      <td>{a.revoked ? "Revoked" : "Active"}</td>
+                      <td className="text-right space-x-2 whitespace-nowrap">
+                        <button
+                          type="button"
+                          className="underline"
+                          onClick={() =>
+                            void revokeActivation(a.id, !a.revoked).then(() => refresh())
+                          }
+                        >
+                          {a.revoked ? "Restore" : "Revoke"}
+                        </button>
+                        <button
+                          type="button"
+                          className="underline text-red-700"
+                          onClick={() =>
+                            void deleteActivation(a.id)
+                              .then(() => refresh({ quiet: true }))
+                              .then(() => flashNotice("Activation removed."))
+                              .catch((err) => setError(String(err)))
+                          }
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </section>
@@ -1335,7 +1503,7 @@ export default function AdminPage() {
                       downloadsPaused: false,
                       inProgress: false,
                       requiresPhrase: false,
-                      licenseCheckDays: 14,
+                      licenseCheckIntervalMinutes: 14 * 24 * 60,
                       sortOrder: apps.length,
                       lastUpdatedAt: new Date().toISOString(),
                       screenshots: [],
@@ -1546,32 +1714,65 @@ export default function AdminPage() {
                     Require phrase code for Windows download
                   </label>
                   {(appForm.requiresPhrase || appForm.id === "landplot-mapper") && (
-                    <label className="grid gap-1 text-sm">
-                      <span className="opacity-70">
-                        License re-check interval (days)
+                    <div className="grid gap-1 text-sm rounded-xl border p-3">
+                      <span className="opacity-70 font-medium">
+                        Default license re-check schedule
                       </span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={365}
-                        className="h-10 rounded-xl border px-3 w-40"
-                        value={appForm.licenseCheckDays ?? 14}
-                        onChange={(e) =>
-                          setAppForm({
-                            ...appForm,
-                            licenseCheckDays: Math.max(
-                              1,
-                              Math.min(365, Math.floor(Number(e.target.value) || 14)),
-                            ),
-                          })
-                        }
-                      />
-                      <span className="text-xs opacity-60">
-                        Windows installs fetch this from the web on each license
-                        check. Example: 7 = weekly, 14 = every two weeks. Range
-                        1–365.
-                      </span>
-                    </label>
+                      <p className="text-xs opacity-60">
+                        Applied to new PC activations. Change existing PCs under
+                        the Activations tab (one-by-one or batch). Use Never for
+                        no forced online re-check.
+                      </p>
+                      {(() => {
+                        const split = splitLicenseInterval(
+                          appForm.licenseCheckIntervalMinutes ?? 14 * 24 * 60,
+                        );
+                        return (
+                          <div className="flex flex-wrap gap-2 items-center mt-1">
+                            <input
+                              type="number"
+                              min={1}
+                              className="h-10 rounded-xl border px-3 w-28"
+                              disabled={split.unit === "infinity"}
+                              value={split.unit === "infinity" ? "" : split.amount}
+                              onChange={(e) =>
+                                setAppForm({
+                                  ...appForm,
+                                  licenseCheckIntervalMinutes: combineLicenseInterval(
+                                    Number(e.target.value) || 1,
+                                    split.unit === "infinity" ? "day" : split.unit,
+                                  ),
+                                })
+                              }
+                            />
+                            <select
+                              className="h-10 rounded-xl border px-3"
+                              value={split.unit}
+                              onChange={(e) => {
+                                const unit = e.target.value as LicenseIntervalUnit;
+                                setAppForm({
+                                  ...appForm,
+                                  licenseCheckIntervalMinutes: combineLicenseInterval(
+                                    split.amount || 1,
+                                    unit,
+                                  ),
+                                });
+                              }}
+                            >
+                              <option value="minute">Minutes</option>
+                              <option value="hour">Hours</option>
+                              <option value="day">Days</option>
+                              <option value="infinity">Never (infinity)</option>
+                            </select>
+                            <span className="text-xs opacity-70">
+                              {formatLicenseInterval(
+                                appForm.licenseCheckIntervalMinutes ?? 14 * 24 * 60,
+                              )}
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    </div>
                   )}
 
                   <textarea

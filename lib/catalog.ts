@@ -26,9 +26,12 @@ export type SiteApp = AppItem & {
   inProgress: boolean;
   sortOrder: number;
   /**
-   * How often the Windows app must come online to re-check activation (days).
-   * Fetched by the PC app during license checks. Default 14.
+   * Default Windows license re-check interval in minutes for new activations.
+   * `0` = never (infinity). Copied onto each PC activation at claim time.
+   * Default: 14 days.
    */
+  licenseCheckIntervalMinutes?: number;
+  /** @deprecated Prefer licenseCheckIntervalMinutes */
   licenseCheckDays?: number;
   /** Public “last updated” date (set in admin / when a build is uploaded). */
   lastUpdatedAt?: string;
@@ -36,11 +39,75 @@ export type SiteApp = AppItem & {
   updatedAt?: string;
 };
 
-/** Clamp admin / remote license check interval to a safe range. */
-export function normalizeLicenseCheckDays(value: unknown, fallback = 14): number {
+export type PcActivation = {
+  id: string;
+  machineId: string;
+  phraseCode: string;
+  downloadId: string;
+  app: string;
+  revoked: boolean;
+  activatedAt: string;
+  /** 0 = never re-check online. */
+  licenseCheckIntervalMinutes: number;
+};
+
+/** 0 = infinity (no forced online re-check). Otherwise 1 minute … ~100 years. */
+export function normalizeLicenseCheckIntervalMinutes(
+  value: unknown,
+  fallback = 14 * 24 * 60,
+): number {
+  if (value === null || value === undefined || value === "") return fallback;
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n)) return fallback;
-  return Math.max(1, Math.min(365, Math.floor(n)));
+  const rounded = Math.floor(n);
+  if (rounded <= 0) return 0;
+  return Math.min(100 * 365 * 24 * 60, rounded);
+}
+
+/** Read interval from mixed legacy day / new minute fields. */
+export function readLicenseCheckIntervalMinutes(
+  data: Record<string, unknown> | DocumentData | undefined,
+  fallback = 14 * 24 * 60,
+): number {
+  if (!data) return fallback;
+  if (data.licenseCheckIntervalMinutes !== undefined && data.licenseCheckIntervalMinutes !== null) {
+    return normalizeLicenseCheckIntervalMinutes(data.licenseCheckIntervalMinutes, fallback);
+  }
+  if (data.licenseCheckDays !== undefined && data.licenseCheckDays !== null) {
+    const days = Number(data.licenseCheckDays);
+    if (Number.isFinite(days) && days <= 0) return 0;
+    if (Number.isFinite(days)) return normalizeLicenseCheckIntervalMinutes(days * 24 * 60, fallback);
+  }
+  return fallback;
+}
+
+export type LicenseIntervalUnit = "minute" | "hour" | "day" | "infinity";
+
+export function splitLicenseInterval(minutes: number): {
+  amount: number;
+  unit: LicenseIntervalUnit;
+} {
+  const m = normalizeLicenseCheckIntervalMinutes(minutes, 14 * 24 * 60);
+  if (m === 0) return { amount: 0, unit: "infinity" };
+  if (m % (24 * 60) === 0) return { amount: m / (24 * 60), unit: "day" };
+  if (m % 60 === 0) return { amount: m / 60, unit: "hour" };
+  return { amount: m, unit: "minute" };
+}
+
+export function combineLicenseInterval(amount: number, unit: LicenseIntervalUnit): number {
+  if (unit === "infinity") return 0;
+  const n = Math.max(1, Math.floor(Number(amount) || 1));
+  if (unit === "minute") return normalizeLicenseCheckIntervalMinutes(n, n);
+  if (unit === "hour") return normalizeLicenseCheckIntervalMinutes(n * 60, n * 60);
+  return normalizeLicenseCheckIntervalMinutes(n * 24 * 60, n * 24 * 60);
+}
+
+export function formatLicenseInterval(minutes: number): string {
+  const { amount, unit } = splitLicenseInterval(minutes);
+  if (unit === "infinity") return "Never (no re-check)";
+  if (unit === "minute") return amount === 1 ? "Every 1 minute" : `Every ${amount} minutes`;
+  if (unit === "hour") return amount === 1 ? "Every 1 hour" : `Every ${amount} hours`;
+  return amount === 1 ? "Every 1 day" : `Every ${amount} days`;
 }
 
 /** Format a public last-updated value for app cards and detail pages. */
@@ -182,7 +249,11 @@ function mapApp(id: string, data: DocumentData): SiteApp {
     // LandPlot Mapper Windows builds always need an admin phrase seat.
     requiresPhrase: id === "landplot-mapper" ? true : data.requiresPhrase === true,
     sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 0,
-    licenseCheckDays: normalizeLicenseCheckDays(data.licenseCheckDays, 14),
+    licenseCheckIntervalMinutes: readLicenseCheckIntervalMinutes(data),
+    licenseCheckDays:
+      readLicenseCheckIntervalMinutes(data) === 0
+        ? 0
+        : Math.max(1, Math.round(readLicenseCheckIntervalMinutes(data) / (24 * 60))),
     lastUpdatedAt:
       data.lastUpdatedAt?.toDate?.()?.toISOString?.() ||
       (typeof data.lastUpdatedAt === "string" ? data.lastUpdatedAt : undefined) ||
@@ -221,7 +292,7 @@ function staticAsSiteApps(): SiteApp[] {
     downloadsPaused: false,
     inProgress: app.id === "building-boq",
     requiresPhrase: app.id === "landplot-mapper",
-    licenseCheckDays: 14,
+    licenseCheckIntervalMinutes: 14 * 24 * 60,
     sortOrder: index,
     notes: app.notes || [],
     promoVideos: app.promoVideos || [],
@@ -346,7 +417,11 @@ export async function saveSiteApp(app: SiteApp): Promise<void> {
     inProgress: !!rest.inProgress,
     requiresPhrase: id === "landplot-mapper" ? true : !!rest.requiresPhrase,
     sortOrder: typeof rest.sortOrder === "number" ? rest.sortOrder : 0,
-    licenseCheckDays: normalizeLicenseCheckDays(rest.licenseCheckDays, 14),
+    licenseCheckIntervalMinutes: normalizeLicenseCheckIntervalMinutes(
+      rest.licenseCheckIntervalMinutes ??
+        (rest.licenseCheckDays != null ? Number(rest.licenseCheckDays) * 24 * 60 : undefined),
+      14 * 24 * 60,
+    ),
     lastUpdatedAt,
     updatedAt: Timestamp.now(),
   };
@@ -574,7 +649,7 @@ export async function deleteDownload(id: string): Promise<void> {
   }
 }
 
-export async function listActivations(limitCount = 100) {
+export async function listActivations(limitCount = 100): Promise<PcActivation[]> {
   const snap = await getDocs(
     query(collection(db, "pc_activations"), orderBy("activatedAt", "desc"), limit(limitCount)),
   );
@@ -588,7 +663,8 @@ export async function listActivations(limitCount = 100) {
       app: String(data.app || ""),
       revoked: data.revoked === true,
       activatedAt: data.activatedAt?.toDate?.()?.toISOString?.() || String(data.activatedAt || ""),
-    };
+      licenseCheckIntervalMinutes: readLicenseCheckIntervalMinutes(data),
+    } satisfies PcActivation;
   });
 }
 
@@ -597,6 +673,44 @@ export async function revokeActivation(id: string, revoked = true): Promise<void
     revoked,
     revokedAt: Timestamp.now(),
   });
+}
+
+export async function setActivationLicenseInterval(
+  id: string,
+  licenseCheckIntervalMinutes: number,
+): Promise<void> {
+  await updateDoc(doc(db, "pc_activations", id), {
+    licenseCheckIntervalMinutes: normalizeLicenseCheckIntervalMinutes(
+      licenseCheckIntervalMinutes,
+      14 * 24 * 60,
+    ),
+    scheduleUpdatedAt: Timestamp.now(),
+  });
+}
+
+/** Batch-set license re-check interval on many activations (chunks of 400). */
+export async function setActivationsLicenseInterval(
+  ids: string[],
+  licenseCheckIntervalMinutes: number,
+): Promise<number> {
+  const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+  const minutes = normalizeLicenseCheckIntervalMinutes(
+    licenseCheckIntervalMinutes,
+    14 * 24 * 60,
+  );
+  const chunkSize = 400;
+  for (let i = 0; i < unique.length; i += chunkSize) {
+    const chunk = unique.slice(i, i + chunkSize);
+    const batch = writeBatch(db);
+    for (const id of chunk) {
+      batch.update(doc(db, "pc_activations", id), {
+        licenseCheckIntervalMinutes: minutes,
+        scheduleUpdatedAt: Timestamp.now(),
+      });
+    }
+    await batch.commit();
+  }
+  return unique.length;
 }
 
 export async function deleteActivation(id: string): Promise<void> {
