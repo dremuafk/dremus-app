@@ -32,8 +32,10 @@ type Props = {
   onSave: (plot: DetailPlot) => void;
   onEditCoordinates: (plot: DetailPlot) => void;
   onDelete?: (plot: DetailPlot) => void;
-  onExportKml: (plot: DetailPlot) => void;
-  onExportCsv: (plot: DetailPlot) => void;
+  onExport: (
+    plot: DetailPlot,
+    kind: "csv" | "kml" | "kmz" | "xlsx",
+  ) => void;
 };
 
 async function fileToDataUrl(file: File): Promise<string> {
@@ -54,8 +56,7 @@ export default function PlotDetailView({
   onSave,
   onEditCoordinates,
   onDelete,
-  onExportKml,
-  onExportCsv,
+  onExport,
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -122,8 +123,10 @@ export default function PlotDetailView({
               {(
                 [
                   ["edit", "Edit coordinates"],
+                  ["kmz", "Share KMZ"],
                   ["kml", "Save KML"],
                   ["csv", "Share CSV"],
+                  ["xlsx", "Save Excel"],
                   ...(onDelete ? ([["delete", "Delete"]] as const) : []),
                 ] as const
               ).map(([id, label]) => (
@@ -137,9 +140,14 @@ export default function PlotDetailView({
                     onClick={() => {
                       setMenuOpen(false);
                       if (id === "edit") onEditCoordinates(plot);
-                      else if (id === "kml") onExportKml(plot);
-                      else if (id === "csv") onExportCsv(plot);
-                      else if (id === "delete" && onDelete) onDelete(plot);
+                      else if (
+                        id === "kml" ||
+                        id === "kmz" ||
+                        id === "csv" ||
+                        id === "xlsx"
+                      ) {
+                        onExport(plot, id);
+                      } else if (id === "delete" && onDelete) onDelete(plot);
                     }}
                   >
                     {label}
@@ -277,7 +285,7 @@ export default function PlotDetailView({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => onExportKml(plot)}
+              onClick={() => onExport(plot, "kml")}
               className="h-10 px-3 rounded-xl border text-[12px]"
               style={{ borderColor: ink }}
             >
@@ -285,11 +293,27 @@ export default function PlotDetailView({
             </button>
             <button
               type="button"
-              onClick={() => onExportCsv(plot)}
+              onClick={() => onExport(plot, "kmz")}
+              className="h-10 px-3 rounded-xl border text-[12px]"
+              style={{ borderColor: ink }}
+            >
+              Save KMZ
+            </button>
+            <button
+              type="button"
+              onClick={() => onExport(plot, "csv")}
               className="h-10 px-3 rounded-xl border text-[12px]"
               style={{ borderColor: ink }}
             >
               Share CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => onExport(plot, "xlsx")}
+              className="h-10 px-3 rounded-xl border text-[12px]"
+              style={{ borderColor: ink }}
+            >
+              Save Excel
             </button>
           </div>
 

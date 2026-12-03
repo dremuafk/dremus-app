@@ -46,8 +46,9 @@ export type ExportPlot = {
   points: PlotPoint[];
   areaSquareMeters: number | null;
   perimeterMeters: number | null;
-  fillColor?: string;
-  strokeColor?: string;
+  /** ARGB int (Flutter) or CSS hex string. */
+  fillColor?: number | string;
+  strokeColor?: number | string;
 };
 
 export type ImportedRecord = {
@@ -56,9 +57,31 @@ export type ImportedRecord = {
   notes: string;
   points: PlotPoint[];
   crs: CoordinateSettings | null;
-  fillColor?: string;
-  strokeColor?: string;
+  fillColor?: number | string;
+  strokeColor?: number | string;
 };
+
+export type ExportFileKind = "csv" | "kml" | "kmz" | "xlsx";
+
+/** Rebuild LandPlot marker text so applyImport can load one or many records. */
+export function importedRecordsToMarkerText(records: ImportedRecord[]): string {
+  return records
+    .map((r) => {
+      const payload: Record<string, unknown> = {
+        name: r.name,
+        referenceNumber: r.referenceNumber,
+        notes: r.notes,
+        points: r.points.map((p) => ({ name: p.name, x: p.x, y: p.y })),
+        fillColor: r.fillColor ?? 0x661f4e5f,
+        strokeColor: r.strokeColor ?? 0xff1f4e5f,
+      };
+      if (r.crs) {
+        payload.settings = settingsToPackageJson(r.crs);
+      }
+      return `# ${LANDPLOT_MARKER} ${JSON.stringify(payload)}`;
+    })
+    .join("\n");
+}
 
 /** PC `CoordinateSettings.toJson` / `fromJson` fields. */
 export function settingsToPackageJson(
@@ -154,6 +177,16 @@ function recordFromPackage(
     notes: typeof decoded.notes === "string" ? decoded.notes : "",
     points,
     crs: settingsFromPackageJson(decoded.settings),
+    fillColor:
+      typeof decoded.fillColor === "number" ||
+      typeof decoded.fillColor === "string"
+        ? decoded.fillColor
+        : undefined,
+    strokeColor:
+      typeof decoded.strokeColor === "number" ||
+      typeof decoded.strokeColor === "string"
+        ? decoded.strokeColor
+        : undefined,
   };
 }
 
@@ -184,6 +217,101 @@ export function plotToCsv(plot: ExportPlot): string {
 /** Several plots in one CSV (PC `csvMany`). */
 export function plotsToCsv(plots: ExportPlot[]): string {
   return plots.map(plotToCsv).join("\n");
+}
+
+function loadXlsx(): typeof import("xlsx") {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require("xlsx") as typeof import("xlsx");
+}
+
+function sheetRowsForPlot(plot: ExportPlot): (string | number)[][] {
+  const src = sourceDescription(plot.crs);
+  const verts = toWgs84Vertices(plot.points, plot.crs);
+  return [
+    [plot.name],
+    [`Source: ${src}`],
+    ["Output: WGS 84 geographic, EPSG:4326"],
+    [`Area m2: ${plot.areaSquareMeters ?? ""}`],
+    [`Perimeter m: ${plot.perimeterMeters ?? ""}`],
+    [`Notes: ${(plot.notes ?? "").replace(/\n/g, " ")}`],
+    [`Reference: ${plot.referenceNumber ?? ""}`],
+    [markerLine(plot)],
+    ["Point", "Easting", "Northing", "Latitude", "Longitude"],
+    ...verts.map((v) => [
+      v.name,
+      v.enteredX,
+      v.enteredY,
+      Number.isFinite(v.latitude) ? v.latitude : "",
+      Number.isFinite(v.longitude) ? v.longitude : "",
+    ]),
+  ];
+}
+
+/** PC/phone `TableExportService.xlsx` — sheet name "Coordinates", metadata + marker + 5 columns. */
+export function plotToXlsx(plot: ExportPlot): Uint8Array {
+  const XLSX = loadXlsx();
+  const ws = XLSX.utils.aoa_to_sheet(sheetRowsForPlot(plot));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Coordinates");
+  const out = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as number[];
+  return new Uint8Array(out);
+}
+
+/** Multi-sheet workbook like PC `xlsxMany`. */
+export function plotsToXlsx(plots: ExportPlot[]): Uint8Array {
+  const XLSX = loadXlsx();
+  const wb = XLSX.utils.book_new();
+  const used = new Set<string>();
+  plots.forEach((plot, index) => {
+    let name = (plot.name || `Plot ${index + 1}`)
+      .replace(/[:\\/?*[\]]/g, " ")
+      .trim()
+      .slice(0, 31);
+    if (!name) name = `Plot ${index + 1}`;
+    let candidate = name;
+    let suffix = 2;
+    while (used.has(candidate)) {
+      const tail = ` ${suffix}`;
+      candidate = `${name.slice(0, Math.max(1, 31 - tail.length))}${tail}`;
+      suffix++;
+    }
+    used.add(candidate);
+    const ws = XLSX.utils.aoa_to_sheet(sheetRowsForPlot(plot));
+    XLSX.utils.book_append_sheet(wb, ws, candidate);
+  });
+  const out = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as number[];
+  return new Uint8Array(out);
+}
+
+/** Multi-plot KML document (PC `buildMany`). */
+export function plotsToKml(plots: ExportPlot[]): string {
+  if (!plots.length) throw new Error("Choose at least one plot to export.");
+  const placemarks = plots
+    .map((plot) => {
+      const single = plotToKml(plot);
+      const match = single.match(/<Placemark>[\s\S]*?<\/Placemark>/);
+      return match ? match[0] : "";
+    })
+    .filter(Boolean)
+    .join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Plots</name>
+    <Style id="plotStyle">
+      <LineStyle><color>ff5f4e1f</color><width>3</width></LineStyle>
+      <PolyStyle><color>405f4e1f</color></PolyStyle>
+    </Style>
+${placemarks}
+  </Document>
+</kml>
+`;
+}
+
+export function plotsToKmz(plots: ExportPlot[]): Uint8Array {
+  return zipSync({
+    "doc.kml": strToU8(plotsToKml(plots)),
+  });
 }
 
 /** PC `KmlExportService.build` — WGS 84 geometry + ExtendedData landplot JSON. */
@@ -332,10 +460,30 @@ function splitRow(line: string): string[] {
 
 function looksLikeHeader(cells: string[]): boolean {
   const joined = cells.join(" ").toLowerCase();
+  // Require a name/point column AND a coordinate column (phone/PC Excel header).
+  // Avoid matching metadata like "Datum: ... dX -165 m".
+  const hasPoint = /\bpoint\b|\bname\b/.test(joined);
+  const hasCoord =
+    /\beasting\b|\bnorthing\b|\blatitude\b|\blongitude\b|\blon\b|\blat\b/.test(
+      joined,
+    ) ||
+    (/\bx\b/.test(joined) && /\by\b/.test(joined));
   return (
-    /lat|lon|long|east|north|name|x\b|y\b|point/.test(joined) &&
+    hasPoint &&
+    hasCoord &&
     cells.filter((c) => parseNumber(c) != null).length < 2
   );
+}
+
+/** Parse coordinate rows already split into cells (Excel sheets). */
+export function parseSheetRows(rows: string[][]): {
+  points: PlotPoint[];
+  errors: string[];
+  warnings: string[];
+  records: ImportedRecord[];
+} {
+  const text = rows.map((row) => row.join("\t")).join("\n");
+  return parseCoordinateText(text);
 }
 
 /** Parse LandPlot: JSON blocks from CSV/text (PC package marker). */
@@ -395,37 +543,48 @@ export function parseCoordinateText(input: string): {
     };
   }
 
-  let start = 0;
-  const firstCells = splitRow(lines[0]);
   let eastIdx = -1;
   let northIdx = -1;
   let latIdx = -1;
   let lonIdx = -1;
   let nameIdx = -1;
+  let start = 0;
 
-  if (looksLikeHeader(firstCells)) {
-    warnings.push("First row treated as a header.");
-    start = 1;
-    firstCells.forEach((c, i) => {
+  // Phone/PC Excel puts metadata above the header — find the header anywhere.
+  for (let i = 0; i < lines.length; i++) {
+    const cells = splitRow(lines[i]);
+    if (!looksLikeHeader(cells)) continue;
+    warnings.push("Header row found; metadata above it was skipped.");
+    start = i + 1;
+    cells.forEach((c, idx) => {
       const k = c.toLowerCase();
-      if (/^point$|^name$/.test(k)) nameIdx = i;
-      if (/east/.test(k)) eastIdx = i;
-      if (/north/.test(k)) northIdx = i;
-      if (/^lat/.test(k)) latIdx = i;
-      if (/lon|long/.test(k)) lonIdx = i;
+      if (/^point$|^name$/.test(k)) nameIdx = idx;
+      if (/east/.test(k)) eastIdx = idx;
+      if (/north/.test(k)) northIdx = idx;
+      if (/^lat/.test(k)) latIdx = idx;
+      if (/^lon|^long/.test(k)) lonIdx = idx;
     });
+    break;
   }
 
   for (let i = start; i < lines.length; i++) {
     const cells = splitRow(lines[i]);
-    // Prefer original Easting/Northing when present (PC export).
+    if (looksLikeHeader(cells)) continue;
+    // Prefer original Easting/Northing when present (PC/phone export).
     if (eastIdx >= 0 && northIdx >= 0) {
       const x = parseNumber(cells[eastIdx] ?? "");
       const y = parseNumber(cells[northIdx] ?? "");
       if (x == null || y == null) continue;
       const name =
-        (nameIdx >= 0 ? cells[nameIdx] : "") ||
-        cells.find((c, idx) => idx !== eastIdx && idx !== northIdx && /[A-Za-z]/.test(c)) ||
+        (nameIdx >= 0 ? String(cells[nameIdx] ?? "").trim() : "") ||
+        cells.find(
+          (c, idx) =>
+            idx !== eastIdx &&
+            idx !== northIdx &&
+            idx !== latIdx &&
+            idx !== lonIdx &&
+            /[A-Za-z]/.test(c),
+        ) ||
         `P${points.length + 1}`;
       points.push({ id: uid(), name, x, y });
       continue;
@@ -435,7 +594,8 @@ export function parseCoordinateText(input: string): {
       const y = parseNumber(cells[latIdx] ?? "");
       if (x == null || y == null) continue;
       const name =
-        (nameIdx >= 0 ? cells[nameIdx] : "") || `P${points.length + 1}`;
+        (nameIdx >= 0 ? String(cells[nameIdx] ?? "").trim() : "") ||
+        `P${points.length + 1}`;
       points.push({ id: uid(), name, x, y });
       continue;
     }
@@ -443,7 +603,6 @@ export function parseCoordinateText(input: string): {
       .map((c, idx) => ({ idx, n: parseNumber(c) }))
       .filter((c) => c.n != null) as { idx: number; n: number }[];
     if (nums.length < 2) {
-      warnings.push(`Skipped line (need two numbers): ${lines[i]}`);
       continue;
     }
     const x = nums[nums.length - 2].n;
@@ -607,6 +766,171 @@ export function parsePackageZip(bytes: Uint8Array): ImportedRecord[] {
   }
 }
 
+/**
+ * Read phone/PC Excel (.xlsx) workbooks.
+ * Sheets match TableExportService: metadata rows (incl. LandPlot: JSON),
+ * then Point,Easting,Northing,Latitude,Longitude.
+ */
+export function parseXlsxBytes(bytes: Uint8Array): {
+  points: PlotPoint[];
+  errors: string[];
+  warnings: string[];
+  records: ImportedRecord[];
+} {
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0xd0 &&
+    bytes[1] === 0xcf &&
+    bytes[2] === 0x11 &&
+    bytes[3] === 0xe0
+  ) {
+    return {
+      points: [],
+      errors: [
+        "This is an older .xls workbook. On the phone, export again as .xlsx, or Save as CSV.",
+      ],
+      warnings: [],
+      records: [],
+    };
+  }
+
+  let XLSX: typeof import("xlsx");
+  let workbook: import("xlsx").WorkBook;
+  try {
+    // Sync import — Next bundles this for client use when Excel is chosen.
+    XLSX = require("xlsx") as typeof import("xlsx");
+    workbook = XLSX.read(bytes, { type: "array", cellDates: false });
+  } catch (err) {
+    return {
+      points: [],
+      errors: [
+        err instanceof Error && /xls workbook/i.test(err.message)
+          ? err.message
+          : "This file is not a readable .xlsx workbook.",
+      ],
+      warnings: [],
+      records: [],
+    };
+  }
+
+  if (!workbook.SheetNames.length) {
+    return {
+      points: [],
+      errors: ["The workbook has no worksheets."],
+      warnings: [],
+      records: [],
+    };
+  }
+
+  const allRecords: ImportedRecord[] = [];
+  const warnings: string[] = [];
+  let firstPoints: PlotPoint[] = [];
+  let lastErrors: string[] = [];
+
+  for (const sheetName of workbook.SheetNames) {
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet) continue;
+    const rows = XLSX.utils.sheet_to_json<(string | number | null | undefined)[]>(
+      sheet,
+      {
+        header: 1,
+        raw: false,
+        defval: "",
+      },
+    ) as (string | number)[][];
+
+    const stringRows: string[][] = rows.map((row) => {
+      // Keep a stable column count so tab joins don't collapse into space-split lines.
+      const cells = row.map((cell) => String(cell ?? "").trim());
+      while (cells.length < 5) cells.push("");
+      return cells;
+    });
+    const text = stringRows.map((row) => row.join("\t")).join("\n");
+
+    if (!text.trim()) continue;
+
+    const parsed = parseCoordinateText(text);
+    if (parsed.records.length) {
+      allRecords.push(...parsed.records);
+      if (!firstPoints.length) firstPoints = parsed.records[0].points;
+      warnings.push(
+        ...parsed.warnings.map((w) =>
+          workbook.SheetNames.length > 1 ? `${sheetName}: ${w}` : w,
+        ),
+      );
+      continue;
+    }
+    if (parsed.points.length) {
+      if (!firstPoints.length) firstPoints = parsed.points;
+      // Infer name / CRS from phone Excel metadata rows when LandPlot: is missing.
+      const metaName =
+        rows
+          .map((r) => String(r[0] ?? "").trim())
+          .find(
+            (c) =>
+              c &&
+              !/^source:|^output:|^datum:|^area |^perimeter |^notes:|^reference:|^point$/i.test(
+                c,
+              ) &&
+              !c.includes(LANDPLOT_MARKER),
+          ) ?? "";
+      const sourceLine =
+        rows
+          .map((r) => String(r[0] ?? "").trim())
+          .find((c) => /^source:/i.test(c)) ?? "";
+      let inferredCrs: CoordinateSettings | null = null;
+      if (/adindan/i.test(sourceLine) && /utm/i.test(sourceLine)) {
+        const zoneMatch = sourceLine.match(/zone\s+(\d+)/i);
+        const zone = zoneMatch ? Number(zoneMatch[1]) : 37;
+        inferredCrs = makeUtm("adindan", zone, /south|\bS\b/i.test(sourceLine) ? "S" : "N");
+      } else if (/wgs\s*84/i.test(sourceLine) && /utm/i.test(sourceLine)) {
+        const zoneMatch = sourceLine.match(/zone\s+(\d+)/i);
+        const zone = zoneMatch ? Number(zoneMatch[1]) : 37;
+        inferredCrs = makeUtm("wgs84", zone, /south|\bS\b/i.test(sourceLine) ? "S" : "N");
+      } else if (/geographic|lat/i.test(sourceLine)) {
+        inferredCrs = makeGeographic(
+          /adindan/i.test(sourceLine) ? "adindan" : "wgs84",
+        );
+      }
+      allRecords.push({
+        name:
+          metaName ||
+          (sheetName === "Coordinates" ? "" : sheetName),
+        referenceNumber: "",
+        notes: "",
+        points: parsed.points,
+        crs: inferredCrs,
+      });
+      warnings.push(...parsed.warnings);
+    } else {
+      lastErrors = parsed.errors;
+    }
+  }
+
+  if (allRecords.length) {
+    return {
+      points: allRecords[0].points,
+      errors: [],
+      warnings: [
+        `Read ${allRecords.length} plot${allRecords.length === 1 ? "" : "s"} from Excel.`,
+        ...warnings,
+      ],
+      records: allRecords,
+    };
+  }
+
+  return {
+    points: firstPoints,
+    errors: firstPoints.length
+      ? []
+      : lastErrors.length
+        ? lastErrors
+        : ["No coordinates were found in that Excel file."],
+    warnings,
+    records: [],
+  };
+}
+
 /** @deprecated Prefer plotToCsv — kept name for older call sites. */
 export function pointsToCsv(
   points: PlotPoint[],
@@ -649,4 +973,132 @@ export function describeExportCrs(crs: CoordinateSettings): string {
 
 export function isGeoCrs(crs: CoordinateSettings): boolean {
   return isGeographic(crs);
+}
+
+export type ParsedImportFile = {
+  points: PlotPoint[];
+  errors: string[];
+  warnings: string[];
+  records: ImportedRecord[];
+  kind: "xlsx" | "kmz" | "kml" | "csv" | "package" | "json" | "text";
+};
+
+/**
+ * Auto-detect phone/PC outputs by extension + magic bytes.
+ * Handles .xlsx/.xls, .kmz, .kml, .csv/.txt, package .zip/.json.
+ */
+export function parseAnyPlotBytes(
+  bytes: Uint8Array,
+  fileName: string,
+  textHint?: string,
+): ParsedImportFile {
+  const lower = fileName.toLowerCase();
+  const text =
+    textHint ??
+    (() => {
+      try {
+        return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+      } catch {
+        return "";
+      }
+    })();
+
+  const isZip =
+    bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b; // PK
+  const isXlsxExt = lower.endsWith(".xlsx") || lower.endsWith(".xls");
+  const looksXlsxZip =
+    isZip &&
+    (isXlsxExt ||
+      (!lower.endsWith(".kmz") &&
+        !lower.endsWith(".zip") &&
+        !/plots\.json/i.test(text.slice(0, 200))));
+
+  if (isXlsxExt || (looksXlsxZip && isXlsxExt)) {
+    const parsed = parseXlsxBytes(bytes);
+    return { ...parsed, kind: "xlsx" };
+  }
+
+  if (lower.endsWith(".kmz") || (isZip && lower.endsWith(".kmz"))) {
+    const parsed = parseKmzBytes(bytes);
+    return { ...parsed, kind: "kmz" };
+  }
+
+  if (lower.endsWith(".zip") || (isZip && !isXlsxExt)) {
+    const records = parsePackageZip(bytes);
+    if (records.length) {
+      return {
+        points: records[0].points,
+        errors: [],
+        warnings: [`Read ${records.length} plot(s) from package.`],
+        records,
+        kind: "package",
+      };
+    }
+    // Zip that isn't a package — try KMZ (doc.kml) then xlsx.
+    const kmz = parseKmzBytes(bytes);
+    if (kmz.points.length || kmz.records.length) {
+      return { ...kmz, kind: "kmz" };
+    }
+    const xlsx = parseXlsxBytes(bytes);
+    if (xlsx.points.length || xlsx.records.length) {
+      return { ...xlsx, kind: "xlsx" };
+    }
+    return {
+      points: [],
+      errors: ["No LandPlot package or coordinates were found in that zip."],
+      warnings: [],
+      records: [],
+      kind: "package",
+    };
+  }
+
+  if (lower.endsWith(".json")) {
+    try {
+      const decoded = JSON.parse(text) as {
+        plots?: Record<string, unknown>[];
+      };
+      if (Array.isArray(decoded.plots)) {
+        const records = decoded.plots
+          .map((p) => recordFromPackage(p))
+          .filter((r): r is ImportedRecord => !!r);
+        if (records.length) {
+          return {
+            points: records[0].points,
+            errors: [],
+            warnings: [],
+            records,
+            kind: "json",
+          };
+        }
+      }
+    } catch {
+      /* fall through */
+    }
+  }
+
+  if (
+    lower.endsWith(".kml") ||
+    lower.endsWith(".xml") ||
+    /<kml[\s>]/i.test(text)
+  ) {
+    const parsed = parseKmlCoordinates(text);
+    return { ...parsed, kind: "kml" };
+  }
+
+  // CSV / text / LandPlot markers (phone & PC).
+  if (text.includes(LANDPLOT_MARKER) || lower.endsWith(".csv") || lower.endsWith(".txt") || lower.endsWith(".tsv")) {
+    const parsed = parseCoordinateText(text);
+    return { ...parsed, kind: "csv" };
+  }
+
+  // Last resort: try Excel if zip magic, else coordinate text.
+  if (isZip) {
+    const xlsx = parseXlsxBytes(bytes);
+    if (xlsx.points.length || xlsx.records.length || !xlsx.errors.length) {
+      return { ...xlsx, kind: "xlsx" };
+    }
+  }
+
+  const parsed = parseCoordinateText(text);
+  return { ...parsed, kind: "text" };
 }
