@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import type { PlotPoint } from "@/lib/landplot-web/geometry";
 import type { CoordinateSettings } from "@/lib/landplot-web/crs";
 import { describeCrs } from "@/lib/landplot-web/crs";
+import { pointsForMap } from "@/lib/landplot-web/transform";
 import PlotGoogleMap from "./PlotGoogleMap";
 
 const ink = "#1F4E5F";
@@ -60,6 +61,10 @@ export default function PlotDetailView({
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const mapPoints = useMemo(
+    () => pointsForMap(plot.points, plot.crs),
+    [plot.points, plot.crs],
+  );
 
   const patch = (partial: Partial<DetailPlot>) => {
     onChange({ ...plot, ...partial });
@@ -248,17 +253,16 @@ export default function PlotDetailView({
           <p className="text-[13px]">Perimeter {plot.perimeterLabel}</p>
 
           <div className="rounded-xl overflow-hidden border border-[#E2DDD4] min-h-[280px]">
-            {plot.mode === "wgs84" ? (
+            {mapPoints.length ? (
               <PlotGoogleMap
-                points={plot.points}
+                points={mapPoints}
                 mode="wgs84"
                 height="min(55vh, 420px)"
               />
             ) : (
               <div className="p-4 text-[13px] opacity-80 bg-white">
-                This plot uses projected coordinates. Convert to WGS 84
-                geographic to open it on the map, or edit coordinates on New
-                plot.
+                No mapable coordinates yet. Check the CRS and points, then try
+                again.
               </div>
             )}
           </div>

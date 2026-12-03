@@ -38,6 +38,7 @@ import {
   type ImportedRecord,
 } from "@/lib/landplot-web/io";
 import { readPictureText } from "@/lib/landplot-web/picture-text";
+import { pointsForMap } from "@/lib/landplot-web/transform";
 import ImportMenu, { type ImportMenuChoice } from "./ImportMenu";
 import PlotDetailView, { type DetailPlot } from "./PlotDetailView";
 import PlotGoogleMap, { type DrawnVertex } from "./PlotGoogleMap";
@@ -218,6 +219,7 @@ export default function LandPlotWebApp() {
   const addRowButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const mode = modeFromCrs(crs);
+  const mapRows = useMemo(() => pointsForMap(rows, crs), [rows, crs]);
   const { xLabel, yLabel } = axisLabels(crs);
   const activeCountry =
     COUNTRIES.find((c) => c.code === display.countryCode) ?? COUNTRIES[0];
@@ -626,6 +628,7 @@ export default function LandPlotWebApp() {
   };
 
   const applyImportedRecord = (rec: ImportedRecord) => {
+    const nextCrs = rec.crs ?? crs;
     setRows(rec.points);
     if (rec.name) setName(rec.name);
     if (rec.referenceNumber) setReference(rec.referenceNumber);
@@ -635,7 +638,34 @@ export default function LandPlotWebApp() {
       persistCrs(rec.crs);
     }
     setReviewOpen(false);
-    setTab("new");
+    // Open map detail immediately so UTM imports are visible (projected to WGS 84).
+    const usable = rec.points.filter(
+      (r) => Number.isFinite(r.x) && Number.isFinite(r.y),
+    );
+    if (usable.length >= 2 && pointsForMap(usable, nextCrs).length >= 2) {
+      const assessed = assessPolygon(
+        usable,
+        isGeographic(nextCrs) ? "wgs84" : "meters",
+      );
+      setDetailFromSaved(false);
+      setDetail({
+        id: uid(),
+        name: (rec.name || "Imported plot").trim(),
+        referenceNumber: rec.referenceNumber ?? "",
+        notes: rec.notes ?? "",
+        mode: isGeographic(nextCrs) ? "wgs84" : "meters",
+        crs: nextCrs,
+        points: usable.map((r) => ({ ...r })),
+        areaLabel: formatAreaPref(assessed.areaSquareMeters, display.areaUnit),
+        perimeterLabel: formatLengthPref(
+          assessed.perimeterMeters,
+          display.lengthUnit,
+        ),
+        pictures: [],
+      });
+    } else {
+      setTab("new");
+    }
   };
 
   const applyImport = (text: string) => {
@@ -671,8 +701,11 @@ export default function LandPlotWebApp() {
         return next;
       });
       setTab("saved");
+      setSelectedId(savedPlots[0].id);
+      setDetailFromSaved(true);
+      setDetail(toDetailPlot(savedPlots[0]));
       window.alert(
-        `${savedPlots.length} plots were imported to Saved plots.`,
+        `${savedPlots.length} plots were imported. Showing the first on the map.`,
       );
       return;
     }
@@ -1075,7 +1108,7 @@ export default function LandPlotWebApp() {
           </aside>
           <div className="flex-1 min-h-0 min-w-0 relative">
             <PlotGoogleMap
-              points={rows}
+              points={mapRows}
               mode="wgs84"
               fill
               enableDraw

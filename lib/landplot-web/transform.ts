@@ -60,3 +60,27 @@ export function toWgs84Vertices(
 export function sourceDescription(crs: CoordinateSettings): string {
   return describeCrs(crs);
 }
+
+/**
+ * Points for Leaflet: always lon/lat (x=longitude, y=latitude).
+ * Projected CRS entries are transformed the same way as phone/PC map display.
+ */
+export function pointsForMap(
+  points: PlotPoint[],
+  crs: CoordinateSettings,
+): PlotPoint[] {
+  return toWgs84Vertices(points, crs)
+    .filter(
+      (v) =>
+        Number.isFinite(v.longitude) &&
+        Number.isFinite(v.latitude) &&
+        Math.abs(v.latitude) <= 90 &&
+        Math.abs(v.longitude) <= 180,
+    )
+    .map((v, i) => ({
+      id: points[i]?.id ?? `map-${i}`,
+      name: v.name,
+      x: v.longitude,
+      y: v.latitude,
+    }));
+}
