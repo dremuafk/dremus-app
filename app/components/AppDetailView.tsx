@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Icon } from "@iconify/react";
 import AppDownloadActions from "./AppDownloadActions";
-import type { SiteApp } from "@/lib/catalog";
+import { formatAppLastUpdated, type SiteApp } from "@/lib/catalog";
 
 function youtubeEmbed(url: string): string | null {
   try {
@@ -74,6 +74,9 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
             <div>
               <p className="text-[11.5px] tracking-[0.2em] uppercase text-[#f4f7fb]/65">
                 {app.category} · {app.version}
+                {formatAppLastUpdated(app.lastUpdatedAt)
+                  ? ` · Updated ${formatAppLastUpdated(app.lastUpdatedAt)}`
+                  : ""}
               </p>
               <h1 className="mt-2 text-[40px] lg:text-[4.5vw] font-black uppercase leading-tight">
                 {app.name}

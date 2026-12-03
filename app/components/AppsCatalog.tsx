@@ -3,7 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@iconify/react";
-import { loadPublicApps, mergeWithLocalMedia, type SiteApp } from "@/lib/catalog";
+import {
+  formatAppLastUpdated,
+  loadPublicApps,
+  mergeWithLocalMedia,
+  type SiteApp,
+} from "@/lib/catalog";
 import { appDetailPath, apps as staticApps } from "@/lib/apps";
 import {
   applyHomeAppsLimit,
@@ -102,6 +107,9 @@ export default function AppsCatalog({ mode = "page" }: Props) {
                 )}
                 <p className="lg:text-[0.75vw] text-[11.5px] tracking-[0.2em] uppercase text-[#152238]/70">
                   {app.category} · {app.version}
+                  {formatAppLastUpdated(app.lastUpdatedAt)
+                    ? ` · Updated ${formatAppLastUpdated(app.lastUpdatedAt)}`
+                    : ""}
                 </p>
               </div>
               <h3 className="lg:text-[2.4vw] text-[32px] font-medium text-[#152238]">
@@ -203,6 +211,9 @@ export default function AppsCatalog({ mode = "page" }: Props) {
               )}
               <p className="text-[11.5px] tracking-[0.2em] uppercase text-[#152238]/70">
                 {app.category} · {app.version}
+                {formatAppLastUpdated(app.lastUpdatedAt)
+                  ? ` · Updated ${formatAppLastUpdated(app.lastUpdatedAt)}`
+                  : ""}
               </p>
             </div>
             <h2 className="mt-1 text-[32px] lg:text-[2.2vw] font-medium text-[#152238]">

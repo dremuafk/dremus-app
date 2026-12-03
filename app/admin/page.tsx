@@ -33,9 +33,11 @@ import {
   revokeActivation,
   revokeDownload,
   saveAppsOrder,
+  formatAppLastUpdated,
   saveSiteApp,
   seedAppsFromStatic,
   setPhraseActive,
+  toDateTimeLocalValue,
   upsertPhrase,
   type DownloadLog,
   type PhraseCode,
@@ -508,7 +510,13 @@ export default function AdminPage() {
         (file.type === "image/gif" || /\.gif$/i.test(file.name));
       setAppForm((prev) => {
         if (!prev || prev.id !== appId) return prev;
-        if (kind === "exe") return { ...prev, windowsDownloadUrl: url };
+        if (kind === "exe") {
+          return {
+            ...prev,
+            windowsDownloadUrl: url,
+            lastUpdatedAt: new Date().toISOString(),
+          };
+        }
         if (kind === "icon") return { ...prev, icon: url };
         if (kind === "cover") return { ...prev, cover: url };
         if (kind === "gallery" || isGif) {
@@ -1328,6 +1336,7 @@ export default function AdminPage() {
                       inProgress: false,
                       requiresPhrase: false,
                       sortOrder: apps.length,
+                      lastUpdatedAt: new Date().toISOString(),
                       screenshots: [],
                       gallery: [],
                       features: [],
@@ -1366,6 +1375,9 @@ export default function AdminPage() {
                             {app.visible ? "Visible" : "Hidden"}
                             {app.inProgress ? " · In progress" : ""}
                             {app.downloadsPaused ? " · Paused" : ""}
+                            {formatAppLastUpdated(app.lastUpdatedAt)
+                              ? ` · Updated ${formatAppLastUpdated(app.lastUpdatedAt)}`
+                              : ""}
                           </span>
                         </div>
                       </button>
@@ -1410,9 +1422,48 @@ export default function AdminPage() {
                       />
                     </label>
                   </div>
+                  <label className="grid gap-1 text-sm">
+                    <span className="opacity-70">Last updated / uploaded</span>
+                    <div className="flex flex-wrap gap-2 items-center">
+                      <input
+                        type="datetime-local"
+                        className="h-10 rounded-xl border px-3 flex-1 min-w-[220px]"
+                        value={toDateTimeLocalValue(appForm.lastUpdatedAt)}
+                        onChange={(e) =>
+                          setAppForm({
+                            ...appForm,
+                            lastUpdatedAt: e.target.value
+                              ? new Date(e.target.value).toISOString()
+                              : undefined,
+                          })
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="h-10 px-3 rounded-xl border text-sm"
+                        onClick={() =>
+                          setAppForm({
+                            ...appForm,
+                            lastUpdatedAt: new Date().toISOString(),
+                          })
+                        }
+                      >
+                        Set to now
+                      </button>
+                    </div>
+                    <span className="text-xs opacity-60">
+                      Shown on the home page and app page. Uploading a Windows
+                      installer also sets this automatically — save the app after
+                      upload.
+                    </span>
+                  </label>
                   <p className="text-xs opacity-60 -mt-1">
-                    Shown on the app page as “{appForm.category || "Category"} ·{" "}
-                    {appForm.version || "Version"}”.
+                    Shown as “{appForm.category || "Category"} ·{" "}
+                    {appForm.version || "Version"}
+                    {formatAppLastUpdated(appForm.lastUpdatedAt)
+                      ? ` · Updated ${formatAppLastUpdated(appForm.lastUpdatedAt)}`
+                      : ""}
+                    ”.
                   </p>
                   <input
                     className="h-10 rounded-xl border px-3"

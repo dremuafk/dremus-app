@@ -25,8 +25,32 @@ export type SiteApp = AppItem & {
   /** Listed publicly but downloads are disabled with an in-progress notice. */
   inProgress: boolean;
   sortOrder: number;
+  /** Public “last updated” date (set in admin / when a build is uploaded). */
+  lastUpdatedAt?: string;
+  /** Internal Firestore save timestamp. */
   updatedAt?: string;
 };
+
+/** Format a public last-updated value for app cards and detail pages. */
+export function formatAppLastUpdated(value?: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** Value for `<input type="datetime-local" />` from an ISO / Date string. */
+export function toDateTimeLocalValue(value?: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 export type PhraseCode = {
   id: string;
@@ -146,6 +170,11 @@ function mapApp(id: string, data: DocumentData): SiteApp {
     // LandPlot Mapper Windows builds always need an admin phrase seat.
     requiresPhrase: id === "landplot-mapper" ? true : data.requiresPhrase === true,
     sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 0,
+    lastUpdatedAt:
+      data.lastUpdatedAt?.toDate?.()?.toISOString?.() ||
+      (typeof data.lastUpdatedAt === "string" ? data.lastUpdatedAt : undefined) ||
+      data.updatedAt?.toDate?.()?.toISOString?.() ||
+      (typeof data.updatedAt === "string" ? data.updatedAt : undefined),
     updatedAt: data.updatedAt?.toDate?.()?.toISOString?.() || data.updatedAt || undefined,
   };
 }
@@ -262,6 +291,14 @@ export async function saveSiteApp(app: SiteApp): Promise<void> {
     const trimmed = value?.trim() || "";
     return trimmed ? trimmed : deleteField();
   };
+  let lastUpdatedAt: ReturnType<typeof Timestamp.fromDate> | ReturnType<typeof deleteField> =
+    deleteField();
+  if (rest.lastUpdatedAt) {
+    const parsed = new Date(rest.lastUpdatedAt);
+    if (!Number.isNaN(parsed.getTime())) {
+      lastUpdatedAt = Timestamp.fromDate(parsed);
+    }
+  }
   const payload: Record<string, unknown> = {
     name: rest.name,
     tagline: rest.tagline || "",
@@ -295,6 +332,7 @@ export async function saveSiteApp(app: SiteApp): Promise<void> {
     inProgress: !!rest.inProgress,
     requiresPhrase: id === "landplot-mapper" ? true : !!rest.requiresPhrase,
     sortOrder: typeof rest.sortOrder === "number" ? rest.sortOrder : 0,
+    lastUpdatedAt,
     updatedAt: Timestamp.now(),
   };
   await setDoc(doc(db, "site_apps", id), payload, { merge: true });
