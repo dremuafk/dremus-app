@@ -25,11 +25,23 @@ export type SiteApp = AppItem & {
   /** Listed publicly but downloads are disabled with an in-progress notice. */
   inProgress: boolean;
   sortOrder: number;
+  /**
+   * How often the Windows app must come online to re-check activation (days).
+   * Fetched by the PC app during license checks. Default 14.
+   */
+  licenseCheckDays?: number;
   /** Public “last updated” date (set in admin / when a build is uploaded). */
   lastUpdatedAt?: string;
   /** Internal Firestore save timestamp. */
   updatedAt?: string;
 };
+
+/** Clamp admin / remote license check interval to a safe range. */
+export function normalizeLicenseCheckDays(value: unknown, fallback = 14): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(1, Math.min(365, Math.floor(n)));
+}
 
 /** Format a public last-updated value for app cards and detail pages. */
 export function formatAppLastUpdated(value?: string | null): string | null {
@@ -170,6 +182,7 @@ function mapApp(id: string, data: DocumentData): SiteApp {
     // LandPlot Mapper Windows builds always need an admin phrase seat.
     requiresPhrase: id === "landplot-mapper" ? true : data.requiresPhrase === true,
     sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 0,
+    licenseCheckDays: normalizeLicenseCheckDays(data.licenseCheckDays, 14),
     lastUpdatedAt:
       data.lastUpdatedAt?.toDate?.()?.toISOString?.() ||
       (typeof data.lastUpdatedAt === "string" ? data.lastUpdatedAt : undefined) ||
@@ -208,6 +221,7 @@ function staticAsSiteApps(): SiteApp[] {
     downloadsPaused: false,
     inProgress: app.id === "building-boq",
     requiresPhrase: app.id === "landplot-mapper",
+    licenseCheckDays: 14,
     sortOrder: index,
     notes: app.notes || [],
     promoVideos: app.promoVideos || [],
@@ -332,6 +346,7 @@ export async function saveSiteApp(app: SiteApp): Promise<void> {
     inProgress: !!rest.inProgress,
     requiresPhrase: id === "landplot-mapper" ? true : !!rest.requiresPhrase,
     sortOrder: typeof rest.sortOrder === "number" ? rest.sortOrder : 0,
+    licenseCheckDays: normalizeLicenseCheckDays(rest.licenseCheckDays, 14),
     lastUpdatedAt,
     updatedAt: Timestamp.now(),
   };

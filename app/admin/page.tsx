@@ -1335,6 +1335,7 @@ export default function AdminPage() {
                       downloadsPaused: false,
                       inProgress: false,
                       requiresPhrase: false,
+                      licenseCheckDays: 14,
                       sortOrder: apps.length,
                       lastUpdatedAt: new Date().toISOString(),
                       screenshots: [],
@@ -1544,6 +1545,34 @@ export default function AdminPage() {
                     />
                     Require phrase code for Windows download
                   </label>
+                  {(appForm.requiresPhrase || appForm.id === "landplot-mapper") && (
+                    <label className="grid gap-1 text-sm">
+                      <span className="opacity-70">
+                        License re-check interval (days)
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={365}
+                        className="h-10 rounded-xl border px-3 w-40"
+                        value={appForm.licenseCheckDays ?? 14}
+                        onChange={(e) =>
+                          setAppForm({
+                            ...appForm,
+                            licenseCheckDays: Math.max(
+                              1,
+                              Math.min(365, Math.floor(Number(e.target.value) || 14)),
+                            ),
+                          })
+                        }
+                      />
+                      <span className="text-xs opacity-60">
+                        Windows installs fetch this from the web on each license
+                        check. Example: 7 = weekly, 14 = every two weeks. Range
+                        1–365.
+                      </span>
+                    </label>
+                  )}
 
                   <textarea
                     className="min-h-24 rounded-xl border px-3 py-2 text-sm"
