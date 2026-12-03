@@ -1723,11 +1723,20 @@ export default function LandPlotWebApp() {
                     <span>About</span>
                     <Icon icon="mdi:chevron-down" className="w-5 h-5 opacity-60" />
                   </summary>
-                  <div className="px-4 pb-4 space-y-3 border-t border-[#E2DDD4] pt-3 text-[13px]">
-                    <p className="opacity-80 leading-relaxed">
-                      Online LandPlot Mapper with ads. Draw on Home or enter
-                      coordinates on New plot. The Windows download stays
-                      ad-free with phrase activation.
+                  <div className="px-4 pb-4 space-y-3 border-t border-[#E2DDD4] pt-3 text-[13px] leading-relaxed whitespace-pre-line">
+                    <p>
+                      {`What the map is for
+LandPlot Mapper helps you record a land plot, see it on the map, and keep its coordinates, area, perimeter, notes, and pictures together. You can enter the corners, draw them, or import a file, then save or share a report.
+
+How your work is kept
+Plots stay on this computer. The app does not ask for an account, and a plot leaves the computer only when you save or share a file. Map pictures, advertisements, and an optional photo reading use an internet connection.
+
+How the measurements are made
+Area on a projected grid uses the shoelace method in meters. Geographic coordinates are transformed with published datum parameters, including WGS 84 and Adindan where that system is selected, and a local transverse Mercator. The international foot is the exact factor 0.3048 m. These are the published formulas used for this kind of coordinate work.
+
+Developer
+Murtessa Afework
+Addis Ababa`}
                     </p>
                     <p className="opacity-60 text-[12px]">
                       Version web · 1.0.0 (2026)

@@ -58,10 +58,14 @@ export default function ReportMapPanel({
         keyboard: false,
         touchZoom: false,
       });
-      L.tileLayer("https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", {
-        subdomains: ["0", "1", "2", "3"],
-        maxZoom: 20,
-      }).addTo(map);
+      const tiles = L.tileLayer(
+        "https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
+        {
+          subdomains: ["0", "1", "2", "3"],
+          maxZoom: 20,
+        },
+      );
+      tiles.addTo(map);
 
       const latLngs = points.map((p) => L.latLng(p.y, p.x));
       if (latLngs.length >= 2) {
@@ -89,8 +93,14 @@ export default function ReportMapPanel({
         fillOpacity: 1,
       }).addTo(map);
 
+      // Give tiles time to paint before print/share (phone waits for a clear map).
       requestAnimationFrame(() => map.invalidateSize());
       window.setTimeout(() => map.invalidateSize(), 200);
+      window.setTimeout(() => map.invalidateSize(), 1200);
+      window.setTimeout(() => map.invalidateSize(), 2500);
+      tiles.on("load", () => {
+        if (!cancelled) map.invalidateSize();
+      });
     })();
 
     return () => {

@@ -118,16 +118,28 @@ export default function PlotReportView({ plot, onClose }: Props) {
   }, [onClose]);
 
   useEffect(() => {
-    // Same idea as phone: wait for the map picture, then open the report.
+    // Phone/PC: stay on the map (~4s) until the picture is clear, then open report.
     setStatus(
       "The map is loading. The report starts when the picture is clear.",
     );
     const t = window.setTimeout(() => {
       setPhase("report");
-      setStatus("");
-    }, 2800);
+      setStatus(
+        "Waiting for the report map views to finish loading…",
+      );
+    }, 4500);
     return () => window.clearTimeout(t);
   }, []);
+
+  useEffect(() => {
+    if (phase !== "report") return;
+    // Extra settle time so the four scale maps paint before print/share.
+    setStatus("Waiting for the report map views to finish loading…");
+    const t = window.setTimeout(() => {
+      setStatus("");
+    }, 4000);
+    return () => window.clearTimeout(t);
+  }, [phase]);
 
   const printReport = () => {
     window.print();
@@ -219,15 +231,20 @@ img,canvas{max-width:100%}
         <div className="flex-1 min-w-0">
           <p className="font-bold text-[15px] truncate">{title}</p>
           <p className="text-[11px] opacity-80">
-            {phase === "map" ? "Preparing report…" : "Plot report"}
+            {phase === "map"
+              ? "Preparing report…"
+              : status
+                ? "Loading map views…"
+                : "Plot report"}
           </p>
         </div>
         {phase === "report" ? (
           <>
             <button
               type="button"
+              disabled={!!status}
               onClick={() => void shareReport()}
-              className="w-10 h-10 rounded-full flex items-center justify-center"
+              className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-40"
               title="Share"
               aria-label="Share"
             >
@@ -235,8 +252,9 @@ img,canvas{max-width:100%}
             </button>
             <button
               type="button"
+              disabled={!!status}
               onClick={() => void saveReport()}
-              className="w-10 h-10 rounded-full flex items-center justify-center"
+              className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-40"
               title="Save"
               aria-label="Save"
             >
@@ -244,8 +262,9 @@ img,canvas{max-width:100%}
             </button>
             <button
               type="button"
+              disabled={!!status}
               onClick={printReport}
-              className="w-10 h-10 rounded-full flex items-center justify-center"
+              className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-40"
               title="Print"
               aria-label="Print"
             >
@@ -280,10 +299,15 @@ img,canvas{max-width:100%}
           </p>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
+          {status ? (
+            <p className="shrink-0 px-4 py-3 text-[13px] bg-white border-b border-[#E2DDD4] print:hidden">
+              {status}
+            </p>
+          ) : null}
           <div
             id="landplot-report-sheet"
-            className="p-4 space-y-4 max-w-3xl mx-auto pb-10"
+            className="p-4 space-y-4 max-w-3xl mx-auto pb-10 flex-1"
           >
             <h1 className="text-[22px] font-bold">{title}</h1>
             {plot.referenceNumber ? (
