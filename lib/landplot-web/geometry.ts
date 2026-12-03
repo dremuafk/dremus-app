@@ -1,5 +1,8 @@
 /** Planar plot geometry (shoelace + perimeter) for the web mapper. */
 
+import type { CoordinateSettings } from "./crs";
+import { isGeographic } from "./crs";
+
 export type PlotPoint = {
   id: string;
   name: string;
@@ -109,4 +112,42 @@ export function formatArea(m2: number | null): string {
 export function formatLength(m: number | null): string {
   if (m == null || !Number.isFinite(m)) return "—";
   return `${m.toFixed(2)} m`;
+}
+
+/**
+ * Area/perimeter using the CRS stored with the plot (phone/PC PlotReviewService).
+ * Geographic → local meter plane from lon/lat. Projected → easting/northing meters.
+ */
+export function assessFromCrs(
+  points: PlotPoint[],
+  crs: CoordinateSettings,
+): GeometryResult {
+  return assessPolygon(points, isGeographic(crs) ? "wgs84" : "meters");
+}
+
+export type SideLength = { label: string; meters: number };
+
+/** Side lengths in the plot's own CRS metric space (like phone `plotSides`). */
+export function sideLengths(
+  points: PlotPoint[],
+  crs: CoordinateSettings,
+): SideLength[] {
+  if (points.length < 2) return [];
+  const metric = isGeographic(crs)
+    ? geographicToLocalMeters(points)
+    : points;
+  const out: SideLength[] = [];
+  const edgeCount = metric.length >= 3 ? metric.length : metric.length - 1;
+  for (let i = 0; i < edgeCount; i++) {
+    const j = (i + 1) % metric.length;
+    const a = metric[i];
+    const b = metric[j];
+    out.push({
+      label: `${points[i].name || `P${i + 1}`} → ${
+        points[j].name || `P${j + 1}`
+      }`,
+      meters: hypot(b.x - a.x, b.y - a.y),
+    });
+  }
+  return out;
 }

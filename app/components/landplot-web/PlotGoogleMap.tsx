@@ -19,6 +19,15 @@ type Props = {
   pickMode?: boolean;
   /** Initial basemap; matches Settings “Default map”. */
   initialStyle?: MapStyle;
+  /** Home/start camera (last plot, saved view, or country). */
+  initialCenter?: { lat: number; lng: number };
+  initialZoom?: number;
+  /** Persist pan/zoom (debounced by parent). */
+  onViewChange?: (view: {
+    lat: number;
+    lng: number;
+    zoom: number;
+  }) => void;
   fillColor?: string;
   strokeColor?: string;
   /** Called with closed ring vertices; parent owns the Save dialog. */
@@ -72,6 +81,9 @@ export default function PlotGoogleMap({
   enableDraw = false,
   pickMode = false,
   initialStyle = "hybrid",
+  initialCenter,
+  initialZoom = 15,
+  onViewChange,
   fillColor = "rgba(31, 78, 95, 0.4)",
   strokeColor = ink,
   onDrawComplete,
@@ -96,6 +108,9 @@ export default function PlotGoogleMap({
   onPickPointRef.current = onPickPoint;
   const pickModeRef = useRef(pickMode);
   pickModeRef.current = pickMode;
+  const onViewChangeRef = useRef(onViewChange);
+  onViewChangeRef.current = onViewChange;
+  const skipViewPersistRef = useRef(0);
 
   const [style, setStyle] = useState<MapStyle>(initialStyle);
   const [error, setError] = useState("");
@@ -196,9 +211,13 @@ export default function PlotGoogleMap({
           mapRef.current = null;
         }
 
+        const startLat = initialCenter?.lat ?? 9.03;
+        const startLng = initialCenter?.lng ?? 38.74;
+        const startZoom =
+          Number.isFinite(initialZoom) && initialZoom > 0 ? initialZoom : 15;
         const map = L.map(hostRef.current, {
-          center: [9.03, 38.74],
-          zoom: 15,
+          center: [startLat, startLng],
+          zoom: startZoom,
           zoomControl: false,
         });
         L.control.zoom({ position: "bottomright" }).addTo(map);
@@ -210,6 +229,27 @@ export default function PlotGoogleMap({
         tiles.addTo(map);
         mapRef.current = map;
         tilesRef.current = tiles;
+
+        let persistTimer: number | null = null;
+        const emitView = () => {
+          const center = map.getCenter();
+          const zoom = map.getZoom();
+          if (skipViewPersistRef.current > 0) {
+            skipViewPersistRef.current -= 1;
+            return;
+          }
+          if (persistTimer != null) window.clearTimeout(persistTimer);
+          persistTimer = window.setTimeout(() => {
+            onViewChangeRef.current?.({
+              lat: center.lat,
+              lng: center.lng,
+              zoom,
+            });
+          }, 400);
+        };
+        map.on("moveend", emitView);
+        map.on("zoomend", emitView);
+
         setMapReady(true);
         setError("");
 
@@ -230,6 +270,8 @@ export default function PlotGoogleMap({
       cancelled = true;
       if (resize) window.removeEventListener("resize", resize);
       if (mapRef.current) {
+        mapRef.current.off("moveend");
+        mapRef.current.off("zoomend");
         mapRef.current.remove();
         mapRef.current = null;
         tilesRef.current = null;
@@ -238,6 +280,7 @@ export default function PlotGoogleMap({
       }
       setMapReady(false);
     };
+    // initialCenter/zoom only seed first paint; remount via parent key to relocate.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 

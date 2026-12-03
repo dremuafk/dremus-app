@@ -38,6 +38,27 @@ export const COUNTRIES: CountryRegion[] = [
   { code: "GB", name: "United Kingdom", west: -8.6, south: 49.9, east: 1.8, north: 60.9 },
 ].sort((a, b) => a.name.localeCompare(b.name));
 
+/** Approximate map center + zoom for a country (home map fallback). */
+export function countryMapView(country: CountryRegion): {
+  lat: number;
+  lng: number;
+  zoom: number;
+} {
+  const lat = (country.south + country.north) / 2;
+  const lng = (country.west + country.east) / 2;
+  const span = Math.max(
+    Math.abs(country.north - country.south),
+    Math.abs(country.east - country.west),
+  );
+  let zoom = 6;
+  if (span > 40) zoom = 4;
+  else if (span > 20) zoom = 5;
+  else if (span > 10) zoom = 6;
+  else if (span > 4) zoom = 7;
+  else zoom = 8;
+  return { lat, lng, zoom };
+}
+
 function zoneOf(longitude: number): number {
   const zone = Math.floor((longitude + 180) / 6) + 1;
   return Math.min(60, Math.max(1, zone));

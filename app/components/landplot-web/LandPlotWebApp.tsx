@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import {
+  assessFromCrs,
   assessPolygon,
   type PlotPoint,
 } from "@/lib/landplot-web/geometry";
 import {
   axisLabels,
   COUNTRIES,
+  countryMapView,
   CRS_PRESETS,
   DEFAULT_CRS,
   describeCrs,
@@ -17,6 +19,7 @@ import {
   systemsForCountry,
   utmFromLngLat,
   type CoordinateSettings,
+  type CountryRegion,
 } from "@/lib/landplot-web/crs";
 import {
   downloadBytes,
@@ -38,10 +41,13 @@ import {
   type ImportedRecord,
 } from "@/lib/landplot-web/io";
 import { readPictureText } from "@/lib/landplot-web/picture-text";
+import { openPlotReport } from "@/lib/landplot-web/report";
 import { pointsForMap } from "@/lib/landplot-web/transform";
 import ImportMenu, { type ImportMenuChoice } from "./ImportMenu";
 import PlotDetailView, { type DetailPlot } from "./PlotDetailView";
 import PlotGoogleMap, { type DrawnVertex } from "./PlotGoogleMap";
+import PlotReviewView from "./PlotReviewView";
+import { DEFAULT_PLOT_STYLE } from "./PlotColorPicker";
 import WebAdSlot from "./WebAdSlot";
 
 type Tab = "home" | "new" | "saved" | "settings";
@@ -68,6 +74,7 @@ type SavedPlot = {
 const STORAGE_KEY = "landplot-web-plots-v1";
 const CRS_KEY = "landplot-web-crs-v1";
 const DISPLAY_KEY = "landplot-web-display-v1";
+const MAP_VIEW_KEY = "landplot-web-map-view-v1";
 const ink = "#1F4E5F";
 const brass = "#8C6A3D";
 const paper = "#F7F5F2";
@@ -79,6 +86,13 @@ type DisplayPrefs = {
   areaUnit: "m2" | "ha" | "km2" | "acres" | "ft2";
   lengthUnit: "m" | "km" | "ft";
   coordinateFormat: "decimal" | "dms";
+};
+
+type MapView = {
+  lat: number;
+  lng: number;
+  zoom: number;
+  countryCode?: string;
 };
 
 const DEFAULT_DISPLAY: DisplayPrefs = {
@@ -102,6 +116,67 @@ function loadDisplay(): DisplayPrefs {
 
 function persistDisplay(display: DisplayPrefs) {
   localStorage.setItem(DISPLAY_KEY, JSON.stringify(display));
+}
+
+function loadMapView(): MapView | null {
+  try {
+    const raw = localStorage.getItem(MAP_VIEW_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as MapView;
+    if (
+      typeof v.lat === "number" &&
+      typeof v.lng === "number" &&
+      typeof v.zoom === "number" &&
+      Number.isFinite(v.lat) &&
+      Number.isFinite(v.lng) &&
+      Number.isFinite(v.zoom)
+    ) {
+      return v;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function persistMapView(view: MapView) {
+  localStorage.setItem(MAP_VIEW_KEY, JSON.stringify(view));
+}
+
+function newestPlotCentroid(
+  plots: SavedPlot[],
+  crsFor: (p: SavedPlot) => CoordinateSettings,
+): MapView | null {
+  let newest: SavedPlot | null = null;
+  for (const plot of plots) {
+    if (!plot.points.length) continue;
+    if (!newest || plot.createdAt > newest.createdAt) newest = plot;
+  }
+  if (!newest) return null;
+  const geo = pointsForMap(newest.points, crsFor(newest));
+  if (!geo.length) return null;
+  const lat = geo.reduce((s, p) => s + p.y, 0) / geo.length;
+  const lng = geo.reduce((s, p) => s + p.x, 0) / geo.length;
+  return { lat, lng, zoom: 16 };
+}
+
+function resolveHomeMapView(
+  plots: SavedPlot[],
+  country: CountryRegion,
+  crsFor: (p: SavedPlot) => CoordinateSettings,
+  saved: MapView | null,
+): MapView {
+  // Prefer last camera if it matches the selected country (or no country stamp yet).
+  if (
+    saved &&
+    (!saved.countryCode || saved.countryCode === country.code)
+  ) {
+    return { ...saved, countryCode: country.code };
+  }
+  const fromPlot = newestPlotCentroid(plots, crsFor);
+  if (fromPlot) return { ...fromPlot, countryCode: country.code };
+  const c = countryMapView(country);
+  return { ...c, countryCode: country.code };
 }
 
 function formatAreaPref(m2: number | null, unit: DisplayPrefs["areaUnit"]): string {
@@ -213,6 +288,11 @@ export default function LandPlotWebApp() {
   const [draftPictures, setDraftPictures] = useState<string[]>([]);
   const [detail, setDetail] = useState<DetailPlot | null>(null);
   const [detailFromSaved, setDetailFromSaved] = useState(false);
+  const [prefsReady, setPrefsReady] = useState(false);
+  const [homeMapView, setHomeMapView] = useState<MapView>(() =>
+    countryMapView(COUNTRIES.find((c) => c.code === "ET") ?? COUNTRIES[0]),
+  );
+  const [mapSeed, setMapSeed] = useState(0);
   const pendingDrawRef = useRef<DrawnVertex[] | null>(null);
   const newPlotScrollRef = useRef<HTMLElement | null>(null);
   const lastRowXRef = useRef<HTMLInputElement | null>(null);
@@ -223,6 +303,7 @@ export default function LandPlotWebApp() {
   const { xLabel, yLabel } = axisLabels(crs);
   const activeCountry =
     COUNTRIES.find((c) => c.code === display.countryCode) ?? COUNTRIES[0];
+  const geometry = useMemo(() => assessFromCrs(rows, crs), [rows, crs]);
   /** Search alone drives country + system list (no separate country dropdown). */
   const filteredSystems = useMemo(() => {
     const q = crsSearch.trim().toLowerCase();
@@ -260,9 +341,28 @@ export default function LandPlotWebApp() {
   }, [crsSearch, activeCountry]);
 
   useEffect(() => {
-    setPlots(loadPlots());
-    setCrs(loadCrs());
-    setDisplay(loadDisplay());
+    const loadedPlots = loadPlots();
+    const loadedDisplay = loadDisplay();
+    const loadedCrs = loadCrs();
+    setPlots(loadedPlots);
+    setCrs(loadedCrs);
+    setDisplay(loadedDisplay);
+    const country =
+      COUNTRIES.find((c) => c.code === loadedDisplay.countryCode) ??
+      COUNTRIES[0];
+    const crsFor = (plot: SavedPlot) =>
+      plot.crs ??
+      CRS_PRESETS.find((c) => c.id === plot.crsId) ??
+      loadedCrs;
+    const view = resolveHomeMapView(
+      loadedPlots,
+      country,
+      crsFor,
+      loadMapView(),
+    );
+    setHomeMapView(view);
+    persistMapView(view);
+    setPrefsReady(true);
   }, []);
 
   useEffect(() => {
@@ -280,7 +380,6 @@ export default function LandPlotWebApp() {
     }
   }, [tab]);
 
-  const geometry = useMemo(() => assessPolygon(rows, mode), [rows, mode]);
   const applyCrs = (next: CoordinateSettings) => {
     setCrs(next);
     persistCrs(next);
@@ -293,6 +392,17 @@ export default function LandPlotWebApp() {
     setDisplay((prev) => {
       const next = { ...prev, ...patch };
       persistDisplay(next);
+      if (patch.countryCode && patch.countryCode !== prev.countryCode) {
+        const country =
+          COUNTRIES.find((c) => c.code === next.countryCode) ?? COUNTRIES[0];
+        const view = {
+          ...countryMapView(country),
+          countryCode: country.code,
+        };
+        setHomeMapView(view);
+        persistMapView(view);
+        setMapSeed((s) => s + 1);
+      }
       return next;
     });
   };
@@ -332,27 +442,42 @@ export default function LandPlotWebApp() {
     CRS_PRESETS.find((c) => c.id === plot.crsId) ??
     DEFAULT_CRS;
 
-  const toDetailPlot = (plot: SavedPlot): DetailPlot => ({
-    id: plot.id,
-    name: plot.name,
-    referenceNumber: plot.referenceNumber ?? "",
-    notes: plot.notes,
-    mode: plot.mode,
-    crs: crsForPlot(plot),
-    points: plot.points,
-    areaLabel: formatAreaPref(plot.areaSquareMeters, display.areaUnit),
-    perimeterLabel: formatLengthPref(
-      plot.perimeterMeters,
-      display.lengthUnit,
-    ),
-    pictures: plot.pictures ?? [],
-    createdAt: plot.createdAt,
-  });
+  const toDetailPlot = (plot: SavedPlot): DetailPlot => {
+    const plotCrs = crsForPlot(plot);
+    // Always recompute with the CRS stored on this plot (phone/PC parity).
+    const assessed = assessFromCrs(plot.points, plotCrs);
+    const area = assessed.areaSquareMeters ?? plot.areaSquareMeters;
+    const peri = assessed.perimeterMeters ?? plot.perimeterMeters;
+    return {
+      id: plot.id,
+      name: plot.name,
+      referenceNumber: plot.referenceNumber ?? "",
+      notes: plot.notes,
+      mode: isGeographic(plotCrs) ? "wgs84" : "meters",
+      crs: plotCrs,
+      points: plot.points,
+      areaLabel: formatAreaPref(area, display.areaUnit),
+      perimeterLabel: formatLengthPref(peri, display.lengthUnit),
+      pictures: plot.pictures ?? [],
+      createdAt: plot.createdAt,
+      fillColor: plot.fillColor,
+      strokeColor: plot.strokeColor,
+    };
+  };
 
   const openDetailFromSaved = (plot: SavedPlot) => {
     setSelectedId(plot.id);
     setDetailFromSaved(true);
     setDetail(toDetailPlot(plot));
+    // Remember this plot's location for the next home refresh.
+    const geo = pointsForMap(plot.points, crsForPlot(plot));
+    if (geo.length) {
+      const lat = geo.reduce((s, p) => s + p.y, 0) / geo.length;
+      const lng = geo.reduce((s, p) => s + p.x, 0) / geo.length;
+      const view = { lat, lng, zoom: 16, countryCode: display.countryCode };
+      setHomeMapView(view);
+      persistMapView(view);
+    }
   };
 
   const openDetailFromReview = () => {
@@ -363,7 +488,7 @@ export default function LandPlotWebApp() {
       window.alert("A plot needs at least 3 points to open on the map.");
       return;
     }
-    const result = assessPolygon(usable, mode);
+    const result = assessFromCrs(usable, crs);
     if (result.errors.length) {
       window.alert(result.errors[0]);
       return;
@@ -387,13 +512,13 @@ export default function LandPlotWebApp() {
   };
 
   const persistDetailPlot = (d: DetailPlot) => {
-    const result = assessPolygon(d.points, d.mode);
+    const result = assessFromCrs(d.points, d.crs);
     const saved: SavedPlot = {
       id: d.id,
       name: d.name.trim() || "Untitled plot",
       referenceNumber: d.referenceNumber.trim(),
       notes: d.notes.trim(),
-      mode: d.mode,
+      mode: isGeographic(d.crs) ? "wgs84" : "meters",
       crsId: d.crs.id,
       crs: d.crs,
       points: d.points,
@@ -401,6 +526,8 @@ export default function LandPlotWebApp() {
       perimeterMeters: result.perimeterMeters,
       createdAt: d.createdAt ?? new Date().toISOString(),
       pictures: d.pictures.slice(0, 8),
+      fillColor: d.fillColor,
+      strokeColor: d.strokeColor,
     };
     setPlots((prev) => {
       const without = prev.filter((p) => p.id !== saved.id);
@@ -459,7 +586,7 @@ export default function LandPlotWebApp() {
         setMessage("Enter at least one coordinate.");
         return null;
       }
-      const result = assessPolygon(usable, mode);
+      const result = assessFromCrs(usable, crs);
       if (result.errors.length && usable.length >= 3) {
         setMessage(result.errors[0]);
         return null;
@@ -503,19 +630,14 @@ export default function LandPlotWebApp() {
     setReviewOpen(false);
   }, [buildPlotFromDraft, name]);
 
-  /** Review plot — preview metrics without leaving (then user can Save). */
+  /** Review plot — full-screen page like phone/PC PlotPreviewScreen. */
   const reviewPlot = () => {
     const usable = rows.filter(
-      (r) => Number.isFinite(r.x) && Number.isFinite(r.y),
+      (r) => Number.isFinite(r.x) && Number.isFinite(r.y) && !(r.x === 0 && r.y === 0),
     );
     if (usable.length < 3) {
-      setMessage("A plot needs at least 3 points to review area.");
-      setReviewOpen(true);
+      window.alert("A plot needs at least 3 points to review area.");
       return;
-    }
-    const result = assessPolygon(usable, mode);
-    if (result.errors.length) {
-      setMessage(result.errors[0]);
     }
     setReviewOpen(true);
   };
@@ -643,10 +765,7 @@ export default function LandPlotWebApp() {
       (r) => Number.isFinite(r.x) && Number.isFinite(r.y),
     );
     if (usable.length >= 2 && pointsForMap(usable, nextCrs).length >= 2) {
-      const assessed = assessPolygon(
-        usable,
-        isGeographic(nextCrs) ? "wgs84" : "meters",
-      );
+      const assessed = assessFromCrs(usable, nextCrs);
       setDetailFromSaved(false);
       setDetail({
         id: uid(),
@@ -677,10 +796,7 @@ export default function LandPlotWebApp() {
       }
       const savedPlots: SavedPlot[] = parsed.records.map((rec) => {
         const plotCrs = rec.crs ?? crs;
-        const assessed = assessPolygon(
-          rec.points,
-          isGeographic(plotCrs) ? "wgs84" : "meters",
-        );
+        const assessed = assessFromCrs(rec.points, plotCrs);
         return {
           id: uid(),
           name: rec.name.trim() || "Imported plot",
@@ -1107,16 +1223,39 @@ export default function LandPlotWebApp() {
             <WebAdSlot slot="vertical" />
           </aside>
           <div className="flex-1 min-h-0 min-w-0 relative">
-            <PlotGoogleMap
-              points={mapRows}
-              mode="wgs84"
-              fill
-              enableDraw
-              initialStyle={
-                display.mapType === "normal" ? "roadmap" : display.mapType
-              }
-              onDrawComplete={onDrawComplete}
-            />
+            {prefsReady ? (
+              <PlotGoogleMap
+                key={`home-map-${mapSeed}-${homeMapView.countryCode ?? "xx"}`}
+                points={mapRows}
+                mode="wgs84"
+                fill
+                enableDraw
+                initialCenter={{
+                  lat: homeMapView.lat,
+                  lng: homeMapView.lng,
+                }}
+                initialZoom={homeMapView.zoom}
+                initialStyle={
+                  display.mapType === "normal" ? "roadmap" : display.mapType
+                }
+                onViewChange={(view) => {
+                  const next = {
+                    ...view,
+                    countryCode: display.countryCode,
+                  };
+                  setHomeMapView(next);
+                  persistMapView(next);
+                }}
+                onDrawComplete={onDrawComplete}
+              />
+            ) : (
+              <div
+                className="h-full min-h-[50vh] rounded-xl flex items-center justify-center text-[13px] opacity-70"
+                style={{ background: paper, color: ink }}
+              >
+                Loading map…
+              </div>
+            )}
             {message && tab === "home" ? (
               <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[40] rounded-full bg-white/95 px-4 py-2 text-[12px] shadow-md border border-[#E2DDD4] max-w-[90%] text-center">
                 {message}
@@ -1262,100 +1401,6 @@ export default function LandPlotWebApp() {
                   </div>
                 </div>
 
-                {reviewOpen ? (
-                  <div className="rounded-2xl border border-[#E2DDD4] bg-white p-4 space-y-3">
-                    <h3 className="font-bold text-[15px]">
-                      {name.trim() || "Untitled plot"}
-                    </h3>
-                    <p className="text-[13px] opacity-80">{describeCrs(crs)}</p>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="rounded-xl border border-[#E2DDD4] p-3">
-                        <p className="text-[11px] uppercase tracking-[0.1em] opacity-60">
-                          Area
-                        </p>
-                        <p className="font-semibold mt-1">
-                          {formatAreaPref(
-                            geometry.areaSquareMeters,
-                            display.areaUnit,
-                          )}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-[#E2DDD4] p-3">
-                        <p className="text-[11px] uppercase tracking-[0.1em] opacity-60">
-                          Perimeter
-                        </p>
-                        <p className="font-semibold mt-1">
-                          {formatLengthPref(
-                            geometry.perimeterMeters,
-                            display.lengthUnit,
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                    {geometry.warnings.map((w) => (
-                      <p key={w} className="text-[12px] text-[#8A5A00]">
-                        {w}
-                      </p>
-                    ))}
-                    {geometry.errors.map((e) => (
-                      <p key={e} className="text-[12px] text-[#8b2e2e]">
-                        {e}
-                      </p>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={openDetailFromReview}
-                      className="w-full h-11 rounded-xl border text-[13px] font-semibold inline-flex items-center justify-center gap-2"
-                      style={{ borderColor: ink, color: ink }}
-                    >
-                      <Icon icon="mdi:map-outline" className="w-5 h-5" />
-                      Open map
-                    </button>
-                    <button
-                      type="button"
-                      onClick={savePlot}
-                      className="w-full h-11 rounded-xl text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2"
-                      style={{ background: ink }}
-                    >
-                      <Icon icon="mdi:content-save" className="w-5 h-5" />
-                      Save on this computer
-                    </button>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => exportDraft("kml")}
-                        className="h-10 px-3 rounded-xl border text-[12px]"
-                        style={{ borderColor: ink }}
-                      >
-                        Save KML
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => exportDraft("kmz")}
-                        className="h-10 px-3 rounded-xl border text-[12px]"
-                        style={{ borderColor: ink }}
-                      >
-                        Save KMZ
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => exportDraft("csv")}
-                        className="h-10 px-3 rounded-xl border text-[12px]"
-                        style={{ borderColor: ink }}
-                      >
-                        Share CSV
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => exportDraft("xlsx")}
-                        className="h-10 px-3 rounded-xl border text-[12px]"
-                        style={{ borderColor: ink }}
-                      >
-                        Save Excel
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
               </section>
               <div
                 className="shrink-0 flex gap-2 pt-2 border-t border-[#E2DDD4]"
@@ -1923,6 +1968,65 @@ export default function LandPlotWebApp() {
         </div>
       ) : null}
 
+      {reviewOpen ? (
+        <PlotReviewView
+          name={name}
+          referenceNumber={reference}
+          crs={crs}
+          points={rows.filter(
+            (r) =>
+              Number.isFinite(r.x) &&
+              Number.isFinite(r.y) &&
+              !(r.x === 0 && r.y === 0),
+          )}
+          areaPrimary={formatAreaPref(
+            geometry.areaSquareMeters,
+            display.areaUnit,
+          )}
+          areaSecondary={
+            geometry.areaSquareMeters != null
+              ? `${geometry.areaSquareMeters.toFixed(2)} m² · ${(
+                  geometry.areaSquareMeters / 10000
+                ).toFixed(4)} ha`
+              : "—"
+          }
+          perimeterPrimary={formatLengthPref(
+            geometry.perimeterMeters,
+            display.lengthUnit,
+          )}
+          perimeterSecondary={
+            geometry.perimeterMeters != null
+              ? `${geometry.perimeterMeters.toFixed(2)} m · ${(
+                  geometry.perimeterMeters / 1000
+                ).toFixed(4)} km`
+              : "—"
+          }
+          errors={geometry.errors}
+          warnings={geometry.warnings}
+          canUseResults={
+            geometry.errors.length === 0 &&
+            geometry.areaSquareMeters != null
+          }
+          plotStyle={DEFAULT_PLOT_STYLE}
+          onClose={() => setReviewOpen(false)}
+          onSave={savePlot}
+          onGenerateReport={() => {
+            openPlotReport({
+              name: name.trim() || "Untitled plot",
+              referenceNumber: reference,
+              notes,
+              crs,
+              points: rows.filter(
+                (r) => Number.isFinite(r.x) && Number.isFinite(r.y),
+              ),
+              areaSquareMeters: geometry.areaSquareMeters,
+              perimeterMeters: geometry.perimeterMeters,
+            });
+          }}
+          onExport={(kind) => exportDraft(kind)}
+        />
+      ) : null}
+
       {detail ? (
         <PlotDetailView
           plot={detail}
@@ -1931,6 +2035,34 @@ export default function LandPlotWebApp() {
           onChange={setDetail}
           onSave={persistDetailPlot}
           onEditCoordinates={openPlotForEdit}
+          onDuplicate={(d) => {
+            duplicatePlot({
+              id: d.id,
+              name: d.name,
+              referenceNumber: d.referenceNumber,
+              notes: d.notes,
+              mode: d.mode,
+              crsId: d.crs.id,
+              crs: d.crs,
+              points: d.points,
+              areaSquareMeters: null,
+              perimeterMeters: null,
+              createdAt: d.createdAt ?? new Date().toISOString(),
+              pictures: d.pictures,
+              fillColor: d.fillColor,
+              strokeColor: d.strokeColor,
+            });
+            window.alert("Copied to Saved plots.");
+          }}
+          onGenerateReport={(d) => {
+            openPlotReport({
+              name: d.name,
+              referenceNumber: d.referenceNumber,
+              notes: d.notes,
+              crs: d.crs,
+              points: d.points,
+            });
+          }}
           onDelete={
             detailFromSaved
               ? (d) => {

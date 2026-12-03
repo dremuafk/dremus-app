@@ -3,10 +3,15 @@
 import { useMemo, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import type { PlotPoint } from "@/lib/landplot-web/geometry";
+import { sideLengths } from "@/lib/landplot-web/geometry";
 import type { CoordinateSettings } from "@/lib/landplot-web/crs";
-import { describeCrs } from "@/lib/landplot-web/crs";
-import { pointsForMap } from "@/lib/landplot-web/transform";
-import PlotGoogleMap from "./PlotGoogleMap";
+import { describeCrs, isGeographic } from "@/lib/landplot-web/crs";
+import { toWgs84Vertices } from "@/lib/landplot-web/transform";
+import PlotMapOverlay from "./PlotMapOverlay";
+import PlotColorPicker, {
+  DEFAULT_PLOT_STYLE,
+  type PlotStyle,
+} from "./PlotColorPicker";
 
 const ink = "#1F4E5F";
 const paper = "#F7F5F2";
@@ -23,6 +28,8 @@ export type DetailPlot = {
   perimeterLabel: string;
   pictures: string[];
   createdAt?: string;
+  fillColor?: string;
+  strokeColor?: string;
 };
 
 type Props = {
@@ -33,6 +40,8 @@ type Props = {
   onSave: (plot: DetailPlot) => void;
   onEditCoordinates: (plot: DetailPlot) => void;
   onDelete?: (plot: DetailPlot) => void;
+  onDuplicate?: (plot: DetailPlot) => void;
+  onGenerateReport: (plot: DetailPlot) => void;
   onExport: (
     plot: DetailPlot,
     kind: "csv" | "kml" | "kmz" | "xlsx",
@@ -48,7 +57,7 @@ async function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
-/** Full-screen plot detail — map, notes, pictures, exports (PC/phone parity). */
+/** Full-screen saved/review detail — matches phone/PC SavedPlotDetailScreen. */
 export default function PlotDetailView({
   plot,
   title,
@@ -57,14 +66,27 @@ export default function PlotDetailView({
   onSave,
   onEditCoordinates,
   onDelete,
+  onDuplicate,
+  onGenerateReport,
   onExport,
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [colorOpen, setColorOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
-  const mapPoints = useMemo(
-    () => pointsForMap(plot.points, plot.crs),
+  const geographic = isGeographic(plot.crs);
+  const verts = useMemo(
+    () => toWgs84Vertices(plot.points, plot.crs),
     [plot.points, plot.crs],
   );
+  const sides = useMemo(
+    () => sideLengths(plot.points, plot.crs),
+    [plot.points, plot.crs],
+  );
+  const plotStyle: PlotStyle = {
+    fill: plot.fillColor || DEFAULT_PLOT_STYLE.fill,
+    stroke: plot.strokeColor || DEFAULT_PLOT_STYLE.stroke,
+  };
 
   const patch = (partial: Partial<DetailPlot>) => {
     onChange({ ...plot, ...partial });
@@ -124,10 +146,11 @@ export default function PlotDetailView({
             <Icon icon="mdi:dots-vertical" className="w-6 h-6" />
           </button>
           {menuOpen ? (
-            <ul className="absolute right-0 top-[calc(100%+4px)] z-10 min-w-[11rem] rounded-xl bg-white text-[ink] shadow-lg border border-black/10 overflow-hidden py-1">
+            <ul className="absolute right-0 top-[calc(100%+4px)] z-10 min-w-[12rem] rounded-xl bg-white shadow-lg border border-black/10 overflow-hidden py-1">
               {(
                 [
                   ["edit", "Edit coordinates"],
+                  ["duplicate", "Duplicate"],
                   ["kmz", "Share KMZ"],
                   ["kml", "Save KML"],
                   ["csv", "Share CSV"],
@@ -145,6 +168,7 @@ export default function PlotDetailView({
                     onClick={() => {
                       setMenuOpen(false);
                       if (id === "edit") onEditCoordinates(plot);
+                      else if (id === "duplicate") onDuplicate?.(plot);
                       else if (
                         id === "kml" ||
                         id === "kmz" ||
@@ -167,6 +191,10 @@ export default function PlotDetailView({
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="p-3 space-y-3 max-w-3xl mx-auto pb-8">
           <p className="font-bold text-[14px]">{describeCrs(plot.crs)}</p>
+          <p className="text-[12px] opacity-70">
+            Area and map use this plot&apos;s stored coordinate system, not the
+            current Settings CRS.
+          </p>
 
           <label className="block text-[13px]">
             Plot name
@@ -252,31 +280,46 @@ export default function PlotDetailView({
           <p className="text-[13px]">Area {plot.areaLabel}</p>
           <p className="text-[13px]">Perimeter {plot.perimeterLabel}</p>
 
-          <div className="rounded-xl overflow-hidden border border-[#E2DDD4] min-h-[280px]">
-            {mapPoints.length ? (
-              <PlotGoogleMap
-                points={mapPoints}
-                mode="wgs84"
-                height="min(55vh, 420px)"
-              />
-            ) : (
-              <div className="p-4 text-[13px] opacity-80 bg-white">
-                No mapable coordinates yet. Check the CRS and points, then try
-                again.
-              </div>
-            )}
-          </div>
-
           <button
             type="button"
-            onClick={() => onSave(plot)}
+            onClick={() => setMapOpen(true)}
             className="w-full h-11 rounded-xl text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2"
             style={{ background: ink }}
           >
-            <Icon icon="mdi:content-save" className="w-5 h-5" />
+            <Icon icon="mdi:map-outline" className="w-5 h-5" />
+            Open map
+          </button>
+          <button
+            type="button"
+            onClick={() => setColorOpen(true)}
+            className="w-full h-11 rounded-xl border text-[13px] font-semibold inline-flex items-center justify-center gap-2"
+            style={{ borderColor: ink, color: ink }}
+          >
+            <Icon
+              icon="mdi:palette-outline"
+              className="w-5 h-5"
+              style={{ color: plotStyle.stroke }}
+            />
+            Plot color
+          </button>
+          <button
+            type="button"
+            onClick={() => onGenerateReport(plot)}
+            className="w-full h-11 rounded-xl border text-[13px] font-semibold inline-flex items-center justify-center gap-2"
+            style={{ borderColor: ink, color: ink }}
+          >
+            <Icon icon="mdi:file-document-outline" className="w-5 h-5" />
+            Generate report
+          </button>
+          <button
+            type="button"
+            onClick={() => onSave(plot)}
+            className="w-full h-11 rounded-xl border text-[13px] font-semibold inline-flex items-center justify-center gap-2"
+            style={{ borderColor: ink, color: ink }}
+          >
+            <Icon icon="mdi:content-save-outline" className="w-5 h-5" />
             Save on this computer
           </button>
-
           <button
             type="button"
             onClick={() => onEditCoordinates(plot)}
@@ -287,63 +330,120 @@ export default function PlotDetailView({
           </button>
 
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => onExport(plot, "kml")}
-              className="h-10 px-3 rounded-xl border text-[12px]"
-              style={{ borderColor: ink }}
-            >
-              Save KML
-            </button>
-            <button
-              type="button"
-              onClick={() => onExport(plot, "kmz")}
-              className="h-10 px-3 rounded-xl border text-[12px]"
-              style={{ borderColor: ink }}
-            >
-              Save KMZ
-            </button>
-            <button
-              type="button"
-              onClick={() => onExport(plot, "csv")}
-              className="h-10 px-3 rounded-xl border text-[12px]"
-              style={{ borderColor: ink }}
-            >
-              Share CSV
-            </button>
-            <button
-              type="button"
-              onClick={() => onExport(plot, "xlsx")}
-              className="h-10 px-3 rounded-xl border text-[12px]"
-              style={{ borderColor: ink }}
-            >
-              Save Excel
-            </button>
+            {(
+              [
+                ["kmz", "Share KMZ"],
+                ["kml", "Save KML"],
+                ["csv", "Share CSV"],
+                ["xlsx", "Save Excel"],
+              ] as const
+            ).map(([kind, label]) => (
+              <button
+                key={kind}
+                type="button"
+                onClick={() => onExport(plot, kind)}
+                className="h-10 px-3 rounded-xl border text-[12px]"
+                style={{ borderColor: ink }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           <h2 className="font-bold text-[14px] pt-2">Original coordinates</h2>
           <div className="overflow-x-auto rounded-xl border border-[#E2DDD4] bg-white">
-            <table className="w-full text-[12px]">
+            <table className="w-full text-[12px] min-w-[36rem]">
               <thead style={{ background: `${ink}12` }}>
                 <tr>
                   <th className="p-2 text-left">Point</th>
-                  <th className="p-2 text-left">X</th>
-                  <th className="p-2 text-left">Y</th>
+                  <th className="p-2 text-left">Entered X</th>
+                  <th className="p-2 text-left">Entered Y</th>
+                  <th className="p-2 text-left">Latitude</th>
+                  <th className="p-2 text-left">Longitude</th>
                 </tr>
               </thead>
               <tbody>
-                {plot.points.map((p) => (
-                  <tr key={p.id} className="border-t border-[#E2DDD4]">
-                    <td className="p-2">{p.name}</td>
-                    <td className="p-2">{p.x}</td>
-                    <td className="p-2">{p.y}</td>
+                {verts.map((v, i) => (
+                  <tr
+                    key={plot.points[i]?.id ?? i}
+                    className="border-t border-[#E2DDD4]"
+                  >
+                    <td className="p-2">{v.name}</td>
+                    <td className="p-2">
+                      {geographic
+                        ? v.enteredX.toFixed(8)
+                        : v.enteredX.toFixed(4)}
+                    </td>
+                    <td className="p-2">
+                      {geographic
+                        ? v.enteredY.toFixed(8)
+                        : v.enteredY.toFixed(4)}
+                    </td>
+                    <td className="p-2">
+                      {Number.isFinite(v.latitude)
+                        ? v.latitude.toFixed(8)
+                        : "—"}
+                    </td>
+                    <td className="p-2">
+                      {Number.isFinite(v.longitude)
+                        ? v.longitude.toFixed(8)
+                        : "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+
+          <h2 className="font-bold text-[14px] pt-2">Side lengths</h2>
+          {sides.length === 0 ? (
+            <p className="text-[12px] opacity-70">
+              A side length needs at least two points.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-[#E2DDD4] bg-white">
+              <table className="w-full text-[12px]">
+                <thead style={{ background: `${ink}12` }}>
+                  <tr>
+                    <th className="p-2 text-left">Side</th>
+                    <th className="p-2 text-left">Length</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sides.map((s) => (
+                    <tr key={s.label} className="border-t border-[#E2DDD4]">
+                      <td className="p-2">{s.label}</td>
+                      <td className="p-2">{s.meters.toFixed(2)} m</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
+
+      {mapOpen ? (
+        <PlotMapOverlay
+          title={plot.name || "Plot map"}
+          points={plot.points}
+          crs={plot.crs}
+          fillColor={plotStyle.fill}
+          strokeColor={plotStyle.stroke}
+          onClose={() => setMapOpen(false)}
+        />
+      ) : null}
+
+      {colorOpen ? (
+        <PlotColorPicker
+          initial={plotStyle}
+          onClose={() => setColorOpen(false)}
+          onApply={(style) => {
+            patch({ fillColor: style.fill, strokeColor: style.stroke });
+            setColorOpen(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
