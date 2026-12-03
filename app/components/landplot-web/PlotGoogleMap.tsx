@@ -19,6 +19,8 @@ type Props = {
   pickMode?: boolean;
   /** Initial basemap; matches Settings “Default map”. */
   initialStyle?: MapStyle;
+  fillColor?: string;
+  strokeColor?: string;
   /** Called with closed ring vertices; parent owns the Save dialog. */
   onDrawComplete?: (vertices: DrawnVertex[]) => void;
   onPickPoint?: (point: DrawnVertex) => void;
@@ -70,6 +72,8 @@ export default function PlotGoogleMap({
   enableDraw = false,
   pickMode = false,
   initialStyle = "hybrid",
+  fillColor = "rgba(31, 78, 95, 0.4)",
+  strokeColor = ink,
   onDrawComplete,
   onPickPoint,
 }: Props) {
@@ -291,7 +295,7 @@ export default function PlotGoogleMap({
           radius: 7,
           color: "#fff",
           weight: 2,
-          fillColor: brass,
+          fillColor: strokeColor,
           fillOpacity: 1,
         });
         marker.bindTooltip(p.name, {
@@ -305,10 +309,10 @@ export default function PlotGoogleMap({
       if (latLngs.length >= 2) {
         group.addLayer(
           L.polygon(latLngs, {
-            color: ink,
+            color: strokeColor,
             weight: 2,
-            fillColor: ink,
-            fillOpacity: 0.22,
+            fillColor,
+            fillOpacity: 1,
           }),
         );
       }
@@ -322,7 +326,7 @@ export default function PlotGoogleMap({
     return () => {
       cancelled = true;
     };
-  }, [points, mapReady, mode, drawing]);
+  }, [points, mapReady, mode, drawing, fillColor, strokeColor]);
 
   // Map click for drawing or single-point pick (stable listener via refs).
   useEffect(() => {

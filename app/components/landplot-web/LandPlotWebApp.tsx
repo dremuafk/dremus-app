@@ -19,11 +19,19 @@ import {
   type CoordinateSettings,
 } from "@/lib/landplot-web/crs";
 import {
+  downloadBytes,
   downloadText,
   parseCoordinateText,
   parseKmlCoordinates,
-  pointsToCsv,
-  pointsToKml,
+  parseKmzBytes,
+  parsePackageZip,
+  plotToCsv,
+  plotToKml,
+  plotToKmz,
+  plotsPackageZip,
+  plotsToCsv,
+  type ExportPlot,
+  type ImportedRecord,
 } from "@/lib/landplot-web/io";
 import { readPictureText } from "@/lib/landplot-web/picture-text";
 import ImportMenu, { type ImportMenuChoice } from "./ImportMenu";
@@ -48,6 +56,8 @@ type SavedPlot = {
   perimeterMeters: number | null;
   createdAt: string;
   pictures?: string[];
+  fillColor?: string;
+  strokeColor?: string;
 };
 
 const STORAGE_KEY = "landplot-web-plots-v1";
@@ -566,8 +576,89 @@ export default function LandPlotWebApp() {
     );
   }, [plots, savedQuery]);
 
+  const toExportPlot = (
+    plotLike: {
+      name: string;
+      referenceNumber?: string;
+      notes?: string;
+      points: PlotPoint[];
+      areaSquareMeters?: number | null;
+      perimeterMeters?: number | null;
+      crs?: CoordinateSettings;
+      crsId?: string;
+      mode?: CoordMode;
+    },
+    overrideCrs?: CoordinateSettings,
+  ): ExportPlot => {
+    const resolved =
+      overrideCrs ??
+      plotLike.crs ??
+      (plotLike.crsId
+        ? CRS_PRESETS.find((c) => c.id === plotLike.crsId)
+        : undefined) ??
+      crs;
+    return {
+      name: plotLike.name.trim() || "Untitled plot",
+      referenceNumber: plotLike.referenceNumber ?? "",
+      notes: plotLike.notes ?? "",
+      crs: resolved,
+      points: plotLike.points,
+      areaSquareMeters: plotLike.areaSquareMeters ?? null,
+      perimeterMeters: plotLike.perimeterMeters ?? null,
+    };
+  };
+
+  const applyImportedRecord = (rec: ImportedRecord) => {
+    setRows(rec.points);
+    if (rec.name) setName(rec.name);
+    if (rec.referenceNumber) setReference(rec.referenceNumber);
+    if (rec.notes) setNotes(rec.notes);
+    if (rec.crs) {
+      setCrs(rec.crs);
+      persistCrs(rec.crs);
+    }
+    setReviewOpen(false);
+    setTab("new");
+  };
+
   const applyImport = (text: string) => {
     const parsed = parseCoordinateText(text);
+    if (parsed.records.length) {
+      if (parsed.records.length === 1) {
+        applyImportedRecord(parsed.records[0]);
+        return;
+      }
+      const savedPlots: SavedPlot[] = parsed.records.map((rec) => {
+        const plotCrs = rec.crs ?? crs;
+        const assessed = assessPolygon(
+          rec.points,
+          isGeographic(plotCrs) ? "wgs84" : "meters",
+        );
+        return {
+          id: uid(),
+          name: rec.name.trim() || "Imported plot",
+          referenceNumber: rec.referenceNumber,
+          notes: rec.notes,
+          mode: isGeographic(plotCrs) ? "wgs84" : "meters",
+          crsId: plotCrs.id,
+          crs: plotCrs,
+          points: rec.points,
+          areaSquareMeters: assessed.areaSquareMeters,
+          perimeterMeters: assessed.perimeterMeters,
+          createdAt: new Date().toISOString(),
+        };
+      });
+      setPlots((prev) => {
+        const next = [...savedPlots, ...prev];
+        savePlots(next);
+        return next;
+      });
+      setTab("saved");
+      window.alert(
+        `${savedPlots.length} plots were imported to Saved plots.`,
+      );
+      return;
+    }
     if (parsed.errors.length) {
       window.alert(parsed.errors[0]);
       return;
@@ -577,40 +668,75 @@ export default function LandPlotWebApp() {
     setTab("new");
   };
 
-  const exportDraft = (kind: "csv" | "kml") => {
+  const exportDraft = (kind: "csv" | "kml" | "kmz") => {
     const base = safeFileBase(name);
-    if (kind === "csv") {
+    const payload = toExportPlot({
+      name: name.trim() || "Untitled plot",
+      referenceNumber: reference,
+      notes,
+      points: rows,
+      areaSquareMeters: geometry.areaSquareMeters,
+      perimeterMeters: geometry.perimeterMeters,
+      crs,
+    });
+    try {
+      if (kind === "csv") {
+        downloadText(
+          `${base}.csv`,
+          plotToCsv(payload),
+          "text/csv;charset=utf-8",
+        );
+        setMessage("CSV downloaded (PC/phone format).");
+        return;
+      }
+      if (kind === "kmz") {
+        downloadBytes(
+          `${base}.kmz`,
+          plotToKmz(payload),
+          "application/vnd.google-earth.kmz",
+        );
+        setMessage("KMZ downloaded (PC/phone format).");
+        return;
+      }
       downloadText(
-        `${base}.csv`,
-        pointsToCsv(rows, mode),
-        "text/csv;charset=utf-8",
+        `${base}.kml`,
+        plotToKml(payload),
+        "application/vnd.google-earth.kml+xml",
       );
-      setMessage("CSV downloaded.");
-      return;
+      setMessage("KML downloaded (PC/phone format).");
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Export failed.");
     }
-    downloadText(
-      `${base}.kml`,
-      pointsToKml(name, rows, mode),
-      "application/vnd.google-earth.kml+xml",
-    );
-    setMessage("KML downloaded.");
   };
 
-  const exportSaved = (plot: SavedPlot, kind: "csv" | "kml") => {
+  const exportSaved = (plot: SavedPlot, kind: "csv" | "kml" | "kmz") => {
     const base = safeFileBase(plot.name);
-    if (kind === "csv") {
+    const payload = toExportPlot(plot, crsForPlot(plot));
+    try {
+      if (kind === "csv") {
+        downloadText(
+          `${base}.csv`,
+          plotToCsv(payload),
+          "text/csv;charset=utf-8",
+        );
+        return;
+      }
+      if (kind === "kmz") {
+        downloadBytes(
+          `${base}.kmz`,
+          plotToKmz(payload),
+          "application/vnd.google-earth.kmz",
+        );
+        return;
+      }
       downloadText(
-        `${base}.csv`,
-        pointsToCsv(plot.points, plot.mode),
-        "text/csv;charset=utf-8",
+        `${base}.kml`,
+        plotToKml(payload),
+        "application/vnd.google-earth.kml+xml",
       );
-      return;
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Export failed.");
     }
-    downloadText(
-      `${base}.kml`,
-      pointsToKml(plot.name, plot.points, plot.mode),
-      "application/vnd.google-earth.kml+xml",
-    );
   };
 
   const importPictureWithAi = async (file: File) => {
@@ -646,13 +772,6 @@ export default function LandPlotWebApp() {
       await importPictureWithAi(file);
       return;
     }
-    if (choice === "package") {
-      setTab("saved");
-      window.alert(
-        "Use Export plots from Saved, then re-import a CSV or KML from Import.",
-      );
-      return;
-    }
     if (!file) return;
     const lower = file.name.toLowerCase();
     try {
@@ -664,19 +783,154 @@ export default function LandPlotWebApp() {
         await importPictureWithAi(file);
         return;
       }
-      if (choice === "kmz" || lower.endsWith(".kmz")) {
-        window.alert(
-          "KMZ (zipped KML) works best in the desktop app. Extract to .kml, or import KML.",
+
+      if (
+        choice === "package" ||
+        lower.endsWith(".zip") ||
+        lower.endsWith(".json")
+      ) {
+        let records: ImportedRecord[] = [];
+        if (lower.endsWith(".json")) {
+          const text = await file.text();
+          applyImport(
+            text.includes("LandPlot:")
+              ? text
+              : (() => {
+                  try {
+                    const decoded = JSON.parse(text) as {
+                      plots?: Record<string, unknown>[];
+                    };
+                    return (decoded.plots ?? [])
+                      .map((p) => `# LandPlot: ${JSON.stringify(p)}`)
+                      .join("\n");
+                  } catch {
+                    return "";
+                  }
+                })(),
+          );
+          return;
+        }
+        records = parsePackageZip(new Uint8Array(await file.arrayBuffer()));
+        if (!records.length) {
+          window.alert("No LandPlot package was found in that file.");
+          return;
+        }
+        applyImport(
+          records
+            .map((r) => `# LandPlot: ${JSON.stringify({
+              name: r.name,
+              referenceNumber: r.referenceNumber,
+              notes: r.notes,
+              settings: r.crs
+                ? {
+                    version: 1,
+                    datumFamily: r.crs.datumFamily,
+                    projection: r.crs.projection,
+                    utmZone: r.crs.utmZone ?? 37,
+                    hemisphere: r.crs.hemisphere === "S" ? "south" : "north",
+                    transformationId:
+                      r.crs.datumFamily === "adindan" ? "epsg-1103" : null,
+                    linearUnit: "meters",
+                  }
+                : undefined,
+              points: r.points.map((p) => ({ name: p.name, x: p.x, y: p.y })),
+            })}`)
+            .join("\n"),
         );
+        return;
       }
+
+      if (choice === "kmz" || lower.endsWith(".kmz")) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const parsed = parseKmzBytes(bytes);
+        if (parsed.records.length) {
+          applyImport(
+            parsed.records
+              .map(
+                (r) =>
+                  `# LandPlot: ${JSON.stringify({
+                    name: r.name,
+                    referenceNumber: r.referenceNumber,
+                    notes: r.notes,
+                    settings: r.crs
+                      ? {
+                          version: 1,
+                          datumFamily: r.crs.datumFamily,
+                          projection: r.crs.projection,
+                          utmZone: r.crs.utmZone ?? 37,
+                          hemisphere:
+                            r.crs.hemisphere === "S" ? "south" : "north",
+                          transformationId:
+                            r.crs.datumFamily === "adindan"
+                              ? "epsg-1103"
+                              : null,
+                          linearUnit: "meters",
+                        }
+                      : undefined,
+                    points: r.points.map((p) => ({
+                      name: p.name,
+                      x: p.x,
+                      y: p.y,
+                    })),
+                  })}`,
+              )
+              .join("\n"),
+          );
+          return;
+        }
+        if (parsed.errors.length && !parsed.points.length) {
+          window.alert(parsed.errors[0]);
+          return;
+        }
+        setRows(parsed.points);
+        setCrs(DEFAULT_CRS);
+        persistCrs(DEFAULT_CRS);
+        setTab("new");
+        return;
+      }
+
       const text = await file.text();
       if (
         choice === "kml" ||
-        choice === "kmz" ||
         lower.endsWith(".kml") ||
         lower.endsWith(".xml")
       ) {
         const parsed = parseKmlCoordinates(text);
+        if (parsed.records.length) {
+          applyImport(
+            parsed.records
+              .map(
+                (r) =>
+                  `# LandPlot: ${JSON.stringify({
+                    name: r.name,
+                    referenceNumber: r.referenceNumber,
+                    notes: r.notes,
+                    settings: r.crs
+                      ? {
+                          version: 1,
+                          datumFamily: r.crs.datumFamily,
+                          projection: r.crs.projection,
+                          utmZone: r.crs.utmZone ?? 37,
+                          hemisphere:
+                            r.crs.hemisphere === "S" ? "south" : "north",
+                          transformationId:
+                            r.crs.datumFamily === "adindan"
+                              ? "epsg-1103"
+                              : null,
+                          linearUnit: "meters",
+                        }
+                      : undefined,
+                    points: r.points.map((p) => ({
+                      name: p.name,
+                      x: p.x,
+                      y: p.y,
+                    })),
+                  })}`,
+              )
+              .join("\n"),
+          );
+          return;
+        }
         if (parsed.errors.length && !parsed.points.length) {
           applyImport(text);
           return;
@@ -693,7 +947,7 @@ export default function LandPlotWebApp() {
       }
       if (choice === "excel" || lower.endsWith(".xlsx") || lower.endsWith(".xls")) {
         window.alert(
-          "Excel (.xlsx) import is in the desktop app. Save as CSV and choose Import CSV.",
+          "Excel (.xlsx) import is in the desktop app. Save as CSV on PC/phone, then Import CSV here — the CSV format matches.",
         );
         return;
       }
@@ -1064,6 +1318,14 @@ export default function LandPlotWebApp() {
                       </button>
                       <button
                         type="button"
+                        onClick={() => exportDraft("kmz")}
+                        className="h-10 px-3 rounded-xl border text-[12px]"
+                        style={{ borderColor: ink }}
+                      >
+                        Save KMZ
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => exportDraft("csv")}
                         className="h-10 px-3 rounded-xl border text-[12px]"
                         style={{ borderColor: ink }}
@@ -1118,13 +1380,19 @@ export default function LandPlotWebApp() {
                     type="button"
                     onClick={() => {
                       if (!plots.length) return;
-                      const all = plots
-                        .map((p) => pointsToCsv(p.points, p.mode))
-                        .join("\n\n");
                       downloadText(
                         "landplot-export.csv",
-                        all,
+                        plotsToCsv(
+                          plots.map((p) => toExportPlot(p, crsForPlot(p))),
+                        ),
                         "text/csv;charset=utf-8",
+                      );
+                      downloadBytes(
+                        "landplot-plots.zip",
+                        plotsPackageZip(
+                          plots.map((p) => toExportPlot(p, crsForPlot(p))),
+                        ),
+                        "application/zip",
                       );
                     }}
                     className="h-11 flex-1 rounded-xl border text-[13px] inline-flex items-center justify-center gap-1"
@@ -1640,16 +1908,38 @@ export default function LandPlotWebApp() {
               : undefined
           }
           onExportKml={(d) => {
-            downloadText(
-              `${safeFileBase(d.name)}.kml`,
-              pointsToKml(d.name, d.points, d.mode),
-              "application/vnd.google-earth.kml+xml",
-            );
+            try {
+              downloadText(
+                `${safeFileBase(d.name)}.kml`,
+                plotToKml(
+                  toExportPlot({
+                    name: d.name,
+                    referenceNumber: d.referenceNumber,
+                    notes: d.notes,
+                    points: d.points,
+                    crs: d.crs,
+                  }),
+                ),
+                "application/vnd.google-earth.kml+xml",
+              );
+            } catch (err) {
+              window.alert(
+                err instanceof Error ? err.message : "KML export failed.",
+              );
+            }
           }}
           onExportCsv={(d) => {
             downloadText(
               `${safeFileBase(d.name)}.csv`,
-              pointsToCsv(d.points, d.mode),
+              plotToCsv(
+                toExportPlot({
+                  name: d.name,
+                  referenceNumber: d.referenceNumber,
+                  notes: d.notes,
+                  points: d.points,
+                  crs: d.crs,
+                }),
+              ),
               "text/csv;charset=utf-8",
             );
           }}
