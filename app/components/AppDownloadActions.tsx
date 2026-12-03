@@ -3,12 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import type { SiteApp } from "@/lib/catalog";
+import { asset } from "@/lib/paths";
 import PhraseDownloadButton from "./PhraseDownloadButton";
 
 type Props = {
   app: SiteApp;
   windowsLabel?: string;
   playLabel?: string;
+};
+
+const WEB_APP_PATHS: Record<string, string> = {
+  "landplot-mapper": "/apps/landplot-mapper/web/",
 };
 
 function InProgressNotice({ message }: { message: string }) {
@@ -45,6 +50,13 @@ export default function AppDownloadActions({
   const wantsWindows = app.platforms.includes("windows");
   const wantsAndroid = app.platforms.includes("android");
   const inProgress = app.inProgress === true;
+  const webPath = WEB_APP_PATHS[app.id];
+  const webHref = webPath ? asset(webPath) : "";
+
+  function openWebVersion() {
+    if (!webHref) return;
+    window.open(webHref, "_blank", "noopener,noreferrer");
+  }
 
   return (
     <>
@@ -85,6 +97,16 @@ export default function AppDownloadActions({
         ) : (
           <>
             {wantsWindows && <PhraseDownloadButton app={app} label={windowsLabel} />}
+            {webHref ? (
+              <button
+                type="button"
+                onClick={openWebVersion}
+                className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#8C6A3D] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase hover:opacity-90 transition-opacity"
+              >
+                <Icon icon="mdi:web" className="w-5 h-5" />
+                Use online
+              </button>
+            ) : null}
             {wantsAndroid && app.playStoreUrl ? (
               <a
                 href={app.playStoreUrl}
