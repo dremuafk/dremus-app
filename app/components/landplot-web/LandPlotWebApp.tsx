@@ -25,7 +25,9 @@ import {
   pointsToCsv,
   pointsToKml,
 } from "@/lib/landplot-web/io";
+import { readPictureText } from "@/lib/landplot-web/picture-text";
 import ImportMenu, { type ImportMenuChoice } from "./ImportMenu";
+import PlotDetailView, { type DetailPlot } from "./PlotDetailView";
 import PlotGoogleMap, { type DrawnVertex } from "./PlotGoogleMap";
 import WebAdSlot from "./WebAdSlot";
 
@@ -35,13 +37,17 @@ type CoordMode = "wgs84" | "meters";
 type SavedPlot = {
   id: string;
   name: string;
+  referenceNumber?: string;
   notes: string;
   mode: CoordMode;
   crsId: string;
+  /** Full CRS snapshot when available (country systems beyond presets). */
+  crs?: CoordinateSettings;
   points: PlotPoint[];
   areaSquareMeters: number | null;
   perimeterMeters: number | null;
   createdAt: string;
+  pictures?: string[];
 };
 
 const STORAGE_KEY = "landplot-web-plots-v1";
@@ -176,7 +182,6 @@ export default function LandPlotWebApp() {
   const [plots, setPlots] = useState<SavedPlot[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  const [pasteText, setPasteText] = useState("");
   const [crsPickerOpen, setCrsPickerOpen] = useState(false);
   const [drawSaveOpen, setDrawSaveOpen] = useState(false);
   const [pendingDraw, setPendingDraw] = useState<DrawnVertex[] | null>(null);
@@ -188,26 +193,54 @@ export default function LandPlotWebApp() {
   const [crsSearch, setCrsSearch] = useState("");
   const [display, setDisplay] = useState<DisplayPrefs>(DEFAULT_DISPLAY);
   const [zoneDetectOpen, setZoneDetectOpen] = useState(false);
+  const [zonePickMapOpen, setZonePickMapOpen] = useState(false);
+  const [pictureBusy, setPictureBusy] = useState<string | null>(null);
+  const [draftPictures, setDraftPictures] = useState<string[]>([]);
+  const [detail, setDetail] = useState<DetailPlot | null>(null);
+  const [detailFromSaved, setDetailFromSaved] = useState(false);
   const pendingDrawRef = useRef<DrawnVertex[] | null>(null);
+  const newPlotScrollRef = useRef<HTMLElement | null>(null);
+  const lastRowXRef = useRef<HTMLInputElement | null>(null);
 
   const mode = modeFromCrs(crs);
   const { xLabel, yLabel } = axisLabels(crs);
   const activeCountry =
     COUNTRIES.find((c) => c.code === display.countryCode) ?? COUNTRIES[0];
-  const countrySystems = useMemo(
-    () => systemsForCountry(activeCountry),
-    [activeCountry],
-  );
+  /** Search alone drives country + system list (no separate country dropdown). */
   const filteredSystems = useMemo(() => {
     const q = crsSearch.trim().toLowerCase();
-    if (!q) return countrySystems;
-    return countrySystems.filter(
-      (preset) =>
-        preset.title.toLowerCase().includes(q) ||
-        preset.epsgCode.toLowerCase().includes(q) ||
-        activeCountry.name.toLowerCase().includes(q),
+    const seen = new Set<string>();
+    const list: CoordinateSettings[] = [];
+    const pushUnique = (preset: CoordinateSettings) => {
+      if (seen.has(preset.id)) return;
+      seen.add(preset.id);
+      list.push(preset);
+    };
+
+    if (!q) {
+      for (const preset of systemsForCountry(activeCountry)) pushUnique(preset);
+      return list;
+    }
+
+    const matchedCountries = COUNTRIES.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q),
     );
-  }, [countrySystems, crsSearch, activeCountry.name]);
+    if (matchedCountries.length) {
+      for (const country of matchedCountries) {
+        for (const preset of systemsForCountry(country)) pushUnique(preset);
+      }
+      return list;
+    }
+
+    for (const country of COUNTRIES) {
+      for (const preset of systemsForCountry(country)) {
+        const hay = `${preset.title} ${preset.epsgCode}`.toLowerCase();
+        if (hay.includes(q)) pushUnique(preset);
+      }
+    }
+    return list;
+  }, [crsSearch, activeCountry]);
 
   useEffect(() => {
     setPlots(loadPlots());
@@ -231,8 +264,6 @@ export default function LandPlotWebApp() {
   }, [tab]);
 
   const geometry = useMemo(() => assessPolygon(rows, mode), [rows, mode]);
-  const selected = plots.find((p) => p.id === selectedId) ?? null;
-
   const applyCrs = (next: CoordinateSettings) => {
     setCrs(next);
     persistCrs(next);
@@ -257,6 +288,119 @@ export default function LandPlotWebApp() {
 
   const addRow = () => {
     setRows((prev) => [...prev, emptyRow(prev.length)]);
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const row = lastRowXRef.current;
+        row?.scrollIntoView({ behavior: "smooth", block: "center" });
+        row?.focus();
+        row?.select?.();
+      });
+    });
+  };
+
+  const crsForPlot = (plot: SavedPlot): CoordinateSettings =>
+    plot.crs ??
+    CRS_PRESETS.find((c) => c.id === plot.crsId) ??
+    DEFAULT_CRS;
+
+  const toDetailPlot = (plot: SavedPlot): DetailPlot => ({
+    id: plot.id,
+    name: plot.name,
+    referenceNumber: plot.referenceNumber ?? "",
+    notes: plot.notes,
+    mode: plot.mode,
+    crs: crsForPlot(plot),
+    points: plot.points,
+    areaLabel: formatAreaPref(plot.areaSquareMeters, display.areaUnit),
+    perimeterLabel: formatLengthPref(
+      plot.perimeterMeters,
+      display.lengthUnit,
+    ),
+    pictures: plot.pictures ?? [],
+    createdAt: plot.createdAt,
+  });
+
+  const openDetailFromSaved = (plot: SavedPlot) => {
+    setSelectedId(plot.id);
+    setDetailFromSaved(true);
+    setDetail(toDetailPlot(plot));
+  };
+
+  const openDetailFromReview = () => {
+    const usable = rows.filter(
+      (r) => Number.isFinite(r.x) && Number.isFinite(r.y),
+    );
+    if (usable.length < 3) {
+      window.alert("A plot needs at least 3 points to open on the map.");
+      return;
+    }
+    const result = assessPolygon(usable, mode);
+    if (result.errors.length) {
+      window.alert(result.errors[0]);
+      return;
+    }
+    setDetailFromSaved(false);
+    setDetail({
+      id: selectedId ?? uid(),
+      name: name.trim() || "Untitled plot",
+      referenceNumber: reference.trim(),
+      notes: notes.trim(),
+      mode,
+      crs,
+      points: usable.map((r) => ({ ...r })),
+      areaLabel: formatAreaPref(result.areaSquareMeters, display.areaUnit),
+      perimeterLabel: formatLengthPref(
+        result.perimeterMeters,
+        display.lengthUnit,
+      ),
+      pictures: draftPictures,
+    });
+  };
+
+  const persistDetailPlot = (d: DetailPlot) => {
+    const result = assessPolygon(d.points, d.mode);
+    const saved: SavedPlot = {
+      id: d.id,
+      name: d.name.trim() || "Untitled plot",
+      referenceNumber: d.referenceNumber.trim(),
+      notes: d.notes.trim(),
+      mode: d.mode,
+      crsId: d.crs.id,
+      crs: d.crs,
+      points: d.points,
+      areaSquareMeters: result.areaSquareMeters,
+      perimeterMeters: result.perimeterMeters,
+      createdAt: d.createdAt ?? new Date().toISOString(),
+      pictures: d.pictures.slice(0, 8),
+    };
+    setPlots((prev) => {
+      const without = prev.filter((p) => p.id !== saved.id);
+      const next = [saved, ...without];
+      try {
+        savePlots(next);
+      } catch {
+        window.alert(
+          "Could not store all pictures (storage full). Try fewer or smaller photos.",
+        );
+      }
+      return next;
+    });
+    setSelectedId(saved.id);
+    setName(saved.name === "Untitled plot" ? "" : saved.name);
+    setReference(saved.referenceNumber ?? "");
+    setNotes(saved.notes);
+    setDraftPictures(saved.pictures ?? []);
+    setDetail({
+      ...d,
+      name: saved.name,
+      areaLabel: formatAreaPref(saved.areaSquareMeters, display.areaUnit),
+      perimeterLabel: formatLengthPref(
+        saved.perimeterMeters,
+        display.lengthUnit,
+      ),
+    });
+    setDetailFromSaved(true);
+    window.alert("Saved on this computer.");
   };
 
   const removeRow = (id: string) => {
@@ -271,6 +415,7 @@ export default function LandPlotWebApp() {
     setReference("");
     setNotes("");
     setRows([emptyRow(0)]);
+    setDraftPictures([]);
     setMessage("");
     setClearConfirmOpen(false);
     setReviewOpen(false);
@@ -291,20 +436,21 @@ export default function LandPlotWebApp() {
         return null;
       }
       return {
-        id: uid(),
+        id: selectedId ?? uid(),
         name: (forceName ?? name).trim() || "Untitled plot",
-        notes: [reference.trim() && `Ref: ${reference.trim()}`, notes.trim()]
-          .filter(Boolean)
-          .join("\n"),
+        referenceNumber: reference.trim(),
+        notes: notes.trim(),
         mode,
         crsId: crs.id,
+        crs,
         points: usable.map((r) => ({ ...r })),
         areaSquareMeters: result.areaSquareMeters,
         perimeterMeters: result.perimeterMeters,
         createdAt: new Date().toISOString(),
+        pictures: draftPictures,
       };
     },
-    [rows, mode, name, notes, reference, crs.id],
+    [rows, mode, name, notes, reference, crs, selectedId, draftPictures],
   );
 
   /** AppBar Save — persist immediately (like PC/Android). */
@@ -318,7 +464,7 @@ export default function LandPlotWebApp() {
     const plot = buildPlotFromDraft(forceName);
     if (!plot) return;
     setPlots((prev) => {
-      const next = [plot, ...prev];
+      const next = [plot, ...prev.filter((p) => p.id !== plot.id)];
       savePlots(next);
       return next;
     });
@@ -352,25 +498,47 @@ export default function LandPlotWebApp() {
     if (selectedId === id) setSelectedId(null);
   };
 
-  const openPlot = (plot: SavedPlot) => {
-    setSelectedId(plot.id);
-    setName(plot.name === "Untitled plot" ? "" : plot.name);
-    const refMatch = plot.notes.match(/^Ref:\s*(.+?)(?:\n|$)/);
-    setReference(refMatch?.[1] ?? "");
-    setNotes(plot.notes.replace(/^Ref:\s*.+?(?:\n|$)/, "").trim());
-    const matched = CRS_PRESETS.find((p) => p.id === plot.crsId);
-    if (matched) {
-      setCrs(matched);
-      persistCrs(matched);
-    } else if (plot.mode === "wgs84") {
-      setCrs(DEFAULT_CRS);
-      persistCrs(DEFAULT_CRS);
-    }
+  const openPlotForEdit = (plot: SavedPlot | DetailPlot) => {
+    const asSaved: SavedPlot =
+      "crsId" in plot
+        ? plot
+        : {
+            id: plot.id,
+            name: plot.name,
+            referenceNumber: plot.referenceNumber,
+            notes: plot.notes,
+            mode: plot.mode,
+            crsId: plot.crs.id,
+            crs: plot.crs,
+            points: plot.points,
+            areaSquareMeters: null,
+            perimeterMeters: null,
+            createdAt: plot.createdAt ?? new Date().toISOString(),
+            pictures: plot.pictures,
+          };
+    setSelectedId(asSaved.id);
+    setName(asSaved.name === "Untitled plot" ? "" : asSaved.name);
+    setReference(
+      asSaved.referenceNumber ??
+        asSaved.notes.match(/^Ref:\s*(.+?)(?:\n|$)/)?.[1] ??
+        "",
+    );
+    setNotes(
+      asSaved.referenceNumber != null
+        ? asSaved.notes
+        : asSaved.notes.replace(/^Ref:\s*.+?(?:\n|$)/, "").trim(),
+    );
+    const matched = crsForPlot(asSaved);
+    setCrs(matched);
+    persistCrs(matched);
     setRows(
-      plot.points.length
-        ? plot.points.map((p) => ({ ...p, id: p.id || uid() }))
+      asSaved.points.length
+        ? asSaved.points.map((p) => ({ ...p, id: p.id || uid() }))
         : [emptyRow(0)],
     );
+    setDraftPictures(asSaved.pictures ?? []);
+    setDetail(null);
+    setReviewOpen(false);
     setTab("new");
   };
 
@@ -401,15 +569,12 @@ export default function LandPlotWebApp() {
   const applyImport = (text: string) => {
     const parsed = parseCoordinateText(text);
     if (parsed.errors.length) {
-      setMessage(parsed.errors[0]);
+      window.alert(parsed.errors[0]);
       return;
     }
     setRows(parsed.points);
-    setMessage(
-      `Imported ${parsed.points.length} points${
-        parsed.warnings.length ? ` · ${parsed.warnings[0]}` : ""
-      }.`,
-    );
+    setReviewOpen(false);
+    setTab("new");
   };
 
   const exportDraft = (kind: "csv" | "kml") => {
@@ -448,11 +613,28 @@ export default function LandPlotWebApp() {
     );
   };
 
-  const onImportFile = async (file: File | null) => {
-    if (!file) return;
-    const text = await file.text();
-    setPasteText(text);
-    applyImport(text);
+  const importPictureWithAi = async (file: File) => {
+    setTab("new");
+    setPictureBusy("Reading the picture…");
+    try {
+      const text = await readPictureText(file, (p) => setPictureBusy(p.status));
+      const parsed = parseCoordinateText(text);
+      if (parsed.errors.length && !parsed.points.length) {
+        window.alert(parsed.errors[0] || "No coordinates found in that picture.");
+        return;
+      }
+      setRows(parsed.points);
+      setReviewOpen(false);
+      window.alert(
+        `Read ${parsed.points.length} points from the picture. Check the table, then Review plot.`,
+      );
+    } catch (err) {
+      window.alert(
+        err instanceof Error ? err.message : "The picture could not be read.",
+      );
+    } finally {
+      setPictureBusy(null);
+    }
   };
 
   const handleImportChoice = async (
@@ -460,27 +642,32 @@ export default function LandPlotWebApp() {
     file: File | null,
   ) => {
     if (choice === "photo" || choice === "gallery") {
-      setMessage(
-        "Picture OCR import is in the Windows/Android apps. On web, use CSV, TXT, or KML.",
-      );
+      if (!file) return;
+      await importPictureWithAi(file);
       return;
     }
     if (choice === "package") {
       setTab("saved");
-      setMessage("Use Export plots from Saved, then re-import a CSV/KML here.");
+      window.alert(
+        "Use Export plots from Saved, then re-import a CSV or KML from Import.",
+      );
       return;
     }
-    if (!file) {
-      setMessage("No file selected.");
-      return;
-    }
+    if (!file) return;
     const lower = file.name.toLowerCase();
     try {
+      if (
+        choice === "files" &&
+        (file.type.startsWith("image/") ||
+          /\.(png|jpe?g|webp|gif)$/i.test(file.name))
+      ) {
+        await importPictureWithAi(file);
+        return;
+      }
       if (choice === "kmz" || lower.endsWith(".kmz")) {
-        setMessage(
-          "KMZ (zipped KML) works best in the desktop app. Rename/extract to .kml, or import KML.",
+        window.alert(
+          "KMZ (zipped KML) works best in the desktop app. Extract to .kml, or import KML.",
         );
-        // Still try reading as text in case it's plain kml mislabeled.
       }
       const text = await file.text();
       if (
@@ -491,29 +678,29 @@ export default function LandPlotWebApp() {
       ) {
         const parsed = parseKmlCoordinates(text);
         if (parsed.errors.length && !parsed.points.length) {
-          // Fall back to table parse.
           applyImport(text);
           return;
         }
         if (parsed.errors.length) {
-          setMessage(parsed.errors[0]);
+          window.alert(parsed.errors[0]);
           return;
         }
         setRows(parsed.points);
         setCrs(DEFAULT_CRS);
         persistCrs(DEFAULT_CRS);
-        setMessage(`Imported ${parsed.points.length} points from KML.`);
+        setTab("new");
         return;
       }
       if (choice === "excel" || lower.endsWith(".xlsx") || lower.endsWith(".xls")) {
-        setMessage(
-          "Excel (.xlsx) import is in the desktop app. Save as CSV and import CSV here.",
+        window.alert(
+          "Excel (.xlsx) import is in the desktop app. Save as CSV and choose Import CSV.",
         );
         return;
       }
+      setTab("new");
       applyImport(text);
     } catch {
-      setMessage("Could not read that file.");
+      window.alert("Could not read that file.");
     }
   };
 
@@ -676,14 +863,17 @@ export default function LandPlotWebApp() {
         </div>
       ) : (
         <div className="flex-1 min-h-0 w-full max-w-[1200px] mx-auto px-3 pt-4 pb-24 flex gap-3 items-stretch overflow-hidden">
-          <aside className="hidden xl:flex self-start flex-col gap-3 shrink-0 w-[160px]">
+          <aside className="hidden xl:flex self-start flex-col gap-3 shrink-0 w-[160px] max-h-full overflow-y-auto">
             <WebAdSlot slot="vertical" />
           </aside>
 
-          <main className="flex-1 min-w-0 max-w-3xl mx-auto flex flex-col min-h-0 h-full">
+          <main className="flex-1 min-w-0 max-w-3xl mx-auto flex flex-col min-h-0 overflow-hidden">
             {tab === "new" && (
               <>
-              <section className="flex-1 min-h-0 overflow-y-auto space-y-4 pb-3">
+              <section
+                ref={newPlotScrollRef}
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pb-3 touch-pan-y"
+              >
                 <div>
                   <p className="text-[15px] font-bold leading-snug">
                     {describeCrs(crs)}
@@ -699,12 +889,6 @@ export default function LandPlotWebApp() {
                 </div>
 
                 <ImportMenu onChoice={handleImportChoice} />
-
-                {message ? (
-                  <div className="rounded-xl border border-[#e2b4b4] bg-[#fff5f5] px-3 py-2 text-[13px] text-[#8b2e2e]">
-                    {message}
-                  </div>
-                ) : null}
 
                 <label className="block text-[13px]">
                   Plot name
@@ -743,7 +927,7 @@ export default function LandPlotWebApp() {
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map((row) => (
+                      {rows.map((row, rowIndex) => (
                         <tr key={row.id} className="border-t border-[#E2DDD4]">
                           <td className="p-2">
                             <input
@@ -756,6 +940,11 @@ export default function LandPlotWebApp() {
                           </td>
                           <td className="p-2">
                             <input
+                              ref={
+                                rowIndex === rows.length - 1
+                                  ? lastRowXRef
+                                  : undefined
+                              }
                               type="number"
                               step="any"
                               value={row.x}
@@ -848,6 +1037,15 @@ export default function LandPlotWebApp() {
                     ))}
                     <button
                       type="button"
+                      onClick={openDetailFromReview}
+                      className="w-full h-11 rounded-xl border text-[13px] font-semibold inline-flex items-center justify-center gap-2"
+                      style={{ borderColor: ink, color: ink }}
+                    >
+                      <Icon icon="mdi:map-outline" className="w-5 h-5" />
+                      Open map
+                    </button>
+                    <button
+                      type="button"
                       onClick={savePlot}
                       className="w-full h-11 rounded-xl text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2"
                       style={{ background: ink }}
@@ -875,50 +1073,6 @@ export default function LandPlotWebApp() {
                     </div>
                   </div>
                 ) : null}
-
-                <div
-                  id="import-panel"
-                  className="rounded-2xl border border-[#E2DDD4] bg-white p-4 space-y-3"
-                >
-                  <h3 className="text-[13px] font-semibold">
-                    Import CSV / TXT / paste
-                  </h3>
-                  <textarea
-                    value={pasteText}
-                    onChange={(e) => setPasteText(e.target.value)}
-                    rows={4}
-                    placeholder={
-                      isGeographic(crs)
-                        ? "name,longitude,latitude\nP1,38.75,9.03"
-                        : "name,easting,northing\nP1,500000,1000000"
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2DDD4] bg-white text-[13px] font-mono"
-                  />
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => applyImport(pasteText)}
-                      className="h-10 px-4 rounded-xl text-white text-[12px]"
-                      style={{ background: ink }}
-                    >
-                      Apply paste
-                    </button>
-                    <label
-                      className="h-10 px-4 rounded-xl border text-[12px] inline-flex items-center cursor-pointer"
-                      style={{ borderColor: ink }}
-                    >
-                      Import CSV
-                      <input
-                        type="file"
-                        accept=".csv,.txt,.tsv,text/plain,text/csv"
-                        className="hidden"
-                        onChange={(e) =>
-                          onImportFile(e.target.files?.[0] ?? null)
-                        }
-                      />
-                    </label>
-                  </div>
-                </div>
               </section>
               <div
                 className="shrink-0 flex gap-2 pt-2 border-t border-[#E2DDD4]"
@@ -945,7 +1099,7 @@ export default function LandPlotWebApp() {
             )}
 
             {tab === "saved" && (
-              <section className="flex-1 min-h-0 overflow-y-auto space-y-3 pb-4">
+              <section className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3 pb-4 touch-pan-y">
                 <input
                   value={savedQuery}
                   onChange={(e) => setSavedQuery(e.target.value)}
@@ -953,7 +1107,7 @@ export default function LandPlotWebApp() {
                   className="w-full h-11 px-3 rounded-xl border border-[#E2DDD4] bg-white text-[14px]"
                 />
                 <p className="text-[12px] opacity-70">
-                  Open a plot to edit coordinates. Use copy to duplicate.
+                  Tap a plot for details, map, notes, and pictures.
                 </p>
                 <div className="flex gap-2 items-start">
                   <ImportMenu
@@ -996,7 +1150,7 @@ export default function LandPlotWebApp() {
                       >
                         <button
                           type="button"
-                          onClick={() => openPlot(plot)}
+                          onClick={() => openDetailFromSaved(plot)}
                           className="flex-1 text-left min-w-0"
                         >
                           <p className="font-semibold truncate">
@@ -1043,70 +1197,12 @@ export default function LandPlotWebApp() {
                   </ul>
                 )}
 
-                {selected ? (
-                  <div className="pt-2 space-y-3">
-                    <div className="rounded-xl border border-[#E2DDD4] bg-white p-4 space-y-2 text-[13px]">
-                      <p className="font-bold">{selected.name}</p>
-                      <p className="opacity-80">
-                        {describeCrs(
-                          CRS_PRESETS.find((c) => c.id === selected.crsId) ??
-                            DEFAULT_CRS,
-                        )}
-                      </p>
-                      <p>
-                        Area:{" "}
-                        {formatAreaPref(
-                          selected.areaSquareMeters,
-                          display.areaUnit,
-                        )}{" "}
-                        · Perimeter:{" "}
-                        {formatLengthPref(
-                          selected.perimeterMeters,
-                          display.lengthUnit,
-                        )}
-                      </p>
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => openPlot(selected)}
-                          className="h-10 px-4 rounded-xl text-white text-[12px]"
-                          style={{ background: ink }}
-                        >
-                          Edit coordinates
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => exportSaved(selected, "kml")}
-                          className="h-10 px-3 rounded-xl border text-[12px]"
-                          style={{ borderColor: ink }}
-                        >
-                          Save KML
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => exportSaved(selected, "csv")}
-                          className="h-10 px-3 rounded-xl border text-[12px]"
-                          style={{ borderColor: ink }}
-                        >
-                          Share CSV
-                        </button>
-                      </div>
-                    </div>
-                    <PlotGoogleMap
-                      points={selected.points}
-                      mode={selected.mode}
-                    />
-                  </div>
-                ) : null}
               </section>
             )}
 
             {tab === "settings" && (
               <section className="flex-1 min-h-0 overflow-y-auto space-y-3 pb-4">
-                <details
-                  open
-                  className="rounded-2xl border border-[#E2DDD4] bg-white overflow-hidden"
-                >
+                <details className="rounded-2xl border border-[#E2DDD4] bg-white overflow-hidden">
                   <summary className="px-4 py-3 font-semibold cursor-pointer list-none flex items-center justify-between">
                     <span>Coordinate system in use</span>
                     <Icon icon="mdi:chevron-down" className="w-5 h-5 opacity-60" />
@@ -1119,33 +1215,23 @@ export default function LandPlotWebApp() {
                       Search country or system
                       <input
                         value={crsSearch}
-                        onChange={(e) => setCrsSearch(e.target.value)}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          setCrsSearch(value);
+                          const q = value.trim().toLowerCase();
+                          const match = COUNTRIES.find(
+                            (c) =>
+                              c.name.toLowerCase() === q ||
+                              c.code.toLowerCase() === q ||
+                              c.name.toLowerCase().startsWith(q),
+                          );
+                          if (match && match.code !== display.countryCode) {
+                            updateDisplay({ countryCode: match.code });
+                          }
+                        }}
                         placeholder="Search country or system"
                         className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E2DDD4] bg-white text-[14px]"
                       />
-                    </label>
-                    <label className="block text-[13px]">
-                      Country
-                      <select
-                        value={display.countryCode}
-                        onChange={(e) =>
-                          updateDisplay({ countryCode: e.target.value })
-                        }
-                        className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E2DDD4] bg-white text-[14px]"
-                      >
-                        {COUNTRIES.filter((c) => {
-                          const q = crsSearch.trim().toLowerCase();
-                          if (!q) return true;
-                          return (
-                            c.name.toLowerCase().includes(q) ||
-                            c.code.toLowerCase().includes(q)
-                          );
-                        }).map((c) => (
-                          <option key={c.code} value={c.code}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
                     </label>
                     <ul className="space-y-2">
                       {filteredSystems.map((preset) => {
@@ -1198,10 +1284,7 @@ export default function LandPlotWebApp() {
                   </div>
                 </details>
 
-                <details
-                  open
-                  className="rounded-2xl border border-[#E2DDD4] bg-white overflow-hidden"
-                >
+                <details className="rounded-2xl border border-[#E2DDD4] bg-white overflow-hidden">
                   <summary className="px-4 py-3 font-semibold cursor-pointer list-none flex items-center justify-between">
                     <span>Display</span>
                     <Icon icon="mdi:chevron-down" className="w-5 h-5 opacity-60" />
@@ -1415,13 +1498,26 @@ export default function LandPlotWebApp() {
         </div>
       ) : null}
 
+      {pictureBusy ? (
+        <div className="fixed inset-0 z-[9999] bg-black/45 flex items-center justify-center p-3">
+          <div className="w-full max-w-sm rounded-2xl bg-white shadow-xl p-5 flex items-center gap-3">
+            <Icon
+              icon="mdi:loading"
+              className="w-7 h-7 animate-spin shrink-0"
+              style={{ color: ink }}
+            />
+            <p className="text-[14px]">{pictureBusy}</p>
+          </div>
+        </div>
+      ) : null}
+
       {zoneDetectOpen ? (
         <div className="fixed inset-0 z-[9999] bg-black/40 flex items-center justify-center p-3">
           <div className="w-full max-w-sm rounded-2xl bg-white shadow-xl p-4 space-y-3">
             <h3 className="font-bold text-[16px]">Find the UTM zone</h3>
             <p className="text-[13px] opacity-75">
-              Choose a point on the map (browser location) or use the country
-              center — same idea as Detect UTM zone on PC and phone.
+              Use GPS on this device, or tap a point on the map — same choices
+              as the PC and phone apps.
             </p>
             <div className="flex flex-col gap-2">
               <button
@@ -1433,14 +1529,21 @@ export default function LandPlotWebApp() {
                   }
                   navigator.geolocation.getCurrentPosition(
                     (pos) => {
-                      applyCrs(
-                        utmFromLngLat(pos.coords.longitude, pos.coords.latitude),
+                      const next = utmFromLngLat(
+                        pos.coords.longitude,
+                        pos.coords.latitude,
                       );
+                      const ok = window.confirm(
+                        `Use ${describeCrs(next)} for New plot?`,
+                      );
+                      if (!ok) return;
+                      applyCrs(next);
+                      setZoneDetectOpen(false);
                       setTab("new");
                     },
                     () => {
                       window.alert(
-                        "Could not read GPS. Allow location, or use country center.",
+                        "Could not read GPS. Allow location, or choose on map.",
                       );
                     },
                     { enableHighAccuracy: true, timeout: 15000 },
@@ -1454,15 +1557,13 @@ export default function LandPlotWebApp() {
               <button
                 type="button"
                 onClick={() => {
-                  const midLng = (activeCountry.west + activeCountry.east) / 2;
-                  const midLat = (activeCountry.south + activeCountry.north) / 2;
-                  applyCrs(utmFromLngLat(midLng, midLat));
-                  setTab("new");
+                  setZoneDetectOpen(false);
+                  setZonePickMapOpen(true);
                 }}
                 className="h-11 rounded-xl border text-[13px] font-semibold"
                 style={{ borderColor: ink, color: ink }}
               >
-                Use {activeCountry.name} center
+                Choose on map
               </button>
               <button
                 type="button"
@@ -1474,6 +1575,85 @@ export default function LandPlotWebApp() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {zonePickMapOpen ? (
+        <div className="fixed inset-0 z-[9999] flex flex-col bg-black">
+          <div
+            className="shrink-0 text-white px-3 py-3 flex items-center gap-2"
+            style={{ background: ink }}
+          >
+            <button
+              type="button"
+              onClick={() => setZonePickMapOpen(false)}
+              className="w-10 h-10 rounded-full flex items-center justify-center"
+              aria-label="Close"
+            >
+              <Icon icon="mdi:close" className="w-6 h-6" />
+            </button>
+            <div className="flex-1 min-w-0">
+              <p className="font-bold text-[15px]">Choose on map</p>
+              <p className="text-[11px] opacity-80 truncate">
+                Tap a point to set the UTM zone
+              </p>
+            </div>
+          </div>
+          <div className="flex-1 min-h-0">
+            <PlotGoogleMap
+              points={[]}
+              mode="wgs84"
+              fill
+              pickMode
+              initialStyle={
+                display.mapType === "normal" ? "roadmap" : display.mapType
+              }
+              onPickPoint={(pt) => {
+                const next = utmFromLngLat(pt.lng, pt.lat);
+                const ok = window.confirm(
+                  `Use ${describeCrs(next)} for New plot?`,
+                );
+                if (!ok) return;
+                applyCrs(next);
+                setZonePickMapOpen(false);
+                setTab("new");
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {detail ? (
+        <PlotDetailView
+          plot={detail}
+          title={detail.name || "Plot"}
+          onClose={() => setDetail(null)}
+          onChange={setDetail}
+          onSave={persistDetailPlot}
+          onEditCoordinates={openPlotForEdit}
+          onDelete={
+            detailFromSaved
+              ? (d) => {
+                  if (!window.confirm("Delete this plot?")) return;
+                  deletePlot(d.id);
+                  setDetail(null);
+                }
+              : undefined
+          }
+          onExportKml={(d) => {
+            downloadText(
+              `${safeFileBase(d.name)}.kml`,
+              pointsToKml(d.name, d.points, d.mode),
+              "application/vnd.google-earth.kml+xml",
+            );
+          }}
+          onExportCsv={(d) => {
+            downloadText(
+              `${safeFileBase(d.name)}.csv`,
+              pointsToCsv(d.points, d.mode),
+              "text/csv;charset=utf-8",
+            );
+          }}
+        />
       ) : null}
 
       {/* Draw save dialog — like PC/Android Save plot */}

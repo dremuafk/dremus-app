@@ -15,12 +15,14 @@ type Props = {
   height?: string;
   fill?: boolean;
   enableDraw?: boolean;
+  /** Tap map once to pick a lat/lng (UTM zone detect). */
+  pickMode?: boolean;
   /** Initial basemap; matches Settings “Default map”. */
   initialStyle?: MapStyle;
   /** Called with closed ring vertices; parent owns the Save dialog. */
   onDrawComplete?: (vertices: DrawnVertex[]) => void;
+  onPickPoint?: (point: DrawnVertex) => void;
 };
-
 const ink = "#1F4E5F";
 const brass = "#8C6A3D";
 
@@ -66,8 +68,10 @@ export default function PlotGoogleMap({
   height = "min(62vh, 560px)",
   fill = false,
   enableDraw = false,
+  pickMode = false,
   initialStyle = "hybrid",
   onDrawComplete,
+  onPickPoint,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -84,6 +88,10 @@ export default function PlotGoogleMap({
   const draftRef = useRef<DrawnVertex[]>([]);
   const onDrawCompleteRef = useRef(onDrawComplete);
   onDrawCompleteRef.current = onDrawComplete;
+  const onPickPointRef = useRef(onPickPoint);
+  onPickPointRef.current = onPickPoint;
+  const pickModeRef = useRef(pickMode);
+  pickModeRef.current = pickMode;
 
   const [style, setStyle] = useState<MapStyle>(initialStyle);
   const [error, setError] = useState("");
@@ -316,14 +324,19 @@ export default function PlotGoogleMap({
     };
   }, [points, mapReady, mode, drawing]);
 
-  // Map click for drawing (stable listener via refs).
+  // Map click for drawing or single-point pick (stable listener via refs).
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady || !enableDraw) return;
+    if (!map || !mapReady) return;
+    if (!enableDraw && !pickMode) return;
 
     const onClick = (e: { latlng: { lat: number; lng: number } }) => {
-      if (!drawingRef.current || closedRef.current) return;
       const next = { lat: e.latlng.lat, lng: e.latlng.lng };
+      if (pickModeRef.current) {
+        onPickPointRef.current?.(next);
+        return;
+      }
+      if (!drawingRef.current || closedRef.current) return;
       const prev = draftRef.current;
       const zoom = map.getZoom?.() ?? 15;
       const hit = Math.max(12, 55 * Math.pow(2, 15 - zoom));
@@ -343,13 +356,14 @@ export default function PlotGoogleMap({
     return () => {
       map.off("click", onClick);
     };
-  }, [mapReady, enableDraw]);
+  }, [mapReady, enableDraw, pickMode]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    map.getContainer().style.cursor = drawing ? "crosshair" : "";
-  }, [drawing]);
+    map.getContainer().style.cursor =
+      drawing || pickMode ? "crosshair" : "";
+  }, [drawing, pickMode]);
 
   const startDraw = () => {
     drawingRef.current = true;
@@ -465,14 +479,22 @@ export default function PlotGoogleMap({
         />
       )}
 
+      {pickMode ? (
+        <div className="pointer-events-none absolute top-3 left-3 right-3 z-[1000]">
+          <div className="rounded-xl bg-black/70 text-white text-[12px] px-3 py-2 shadow-lg">
+            Tap the map to choose a point for the UTM zone.
+          </div>
+        </div>
+      ) : null}
+
       {enableDraw ? (
-        <div className="pointer-events-none absolute top-3 left-3 z-[30] flex flex-wrap gap-2 max-w-[75%]">
+        <div className="pointer-events-none absolute top-3 left-3 z-[1000] flex flex-wrap gap-2 max-w-[min(92%,28rem)]">
           {!drawing ? (
             <button
               type="button"
               onClick={startDraw}
-              className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-md border border-black/10 text-[12px] font-semibold"
-              style={{ color: ink }}
+              className="pointer-events-auto h-11 px-5 rounded-full shadow-lg border-2 border-white text-[13px] font-bold text-white"
+              style={{ background: ink }}
             >
               Draw plot
             </button>
@@ -482,7 +504,7 @@ export default function PlotGoogleMap({
                 type="button"
                 onClick={undoDraw}
                 disabled={draftCount === 0}
-                className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-md border border-black/10 text-[12px] font-semibold disabled:opacity-40"
+                className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-lg border border-black/15 text-[12px] font-semibold disabled:opacity-40"
                 style={{ color: ink }}
               >
                 Undo
@@ -491,7 +513,7 @@ export default function PlotGoogleMap({
                 <button
                   type="button"
                   onClick={closeRing}
-                  className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-md border border-black/10 text-[12px] font-semibold"
+                  className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-lg border border-black/15 text-[12px] font-semibold"
                   style={{ color: ink }}
                 >
                   Close ring
@@ -501,7 +523,7 @@ export default function PlotGoogleMap({
                 type="button"
                 onClick={finishDraw}
                 disabled={!canSave}
-                className="pointer-events-auto h-10 px-4 rounded-full shadow-md text-[12px] font-semibold text-white disabled:opacity-40"
+                className="pointer-events-auto h-10 px-4 rounded-full shadow-lg border-2 border-white text-[12px] font-semibold text-white disabled:opacity-40"
                 style={{ background: ink }}
               >
                 Save plot
@@ -509,12 +531,12 @@ export default function PlotGoogleMap({
               <button
                 type="button"
                 onClick={cancelDraw}
-                className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-md border border-black/10 text-[12px] font-semibold"
+                className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-lg border border-black/15 text-[12px] font-semibold"
                 style={{ color: brass }}
               >
                 Cancel
               </button>
-              <span className="pointer-events-none self-center rounded-full bg-black/55 px-3 py-1 text-[10px] text-white tracking-[0.06em] uppercase">
+              <span className="pointer-events-none self-center rounded-full bg-black/70 px-3 py-1.5 text-[10px] text-white tracking-[0.06em] uppercase">
                 {closed
                   ? "Ring closed · Save plot"
                   : draftCount < 3
@@ -526,13 +548,13 @@ export default function PlotGoogleMap({
         </div>
       ) : null}
 
-      <div className="pointer-events-none absolute top-3 right-3 z-[30] flex flex-col items-end gap-2">
+      <div className="pointer-events-none absolute top-3 right-3 z-[1000] flex flex-col items-end gap-2">
         <div className="pointer-events-auto relative">
           <button
             type="button"
             aria-label="Map type"
             onClick={() => setLayersOpen((o) => !o)}
-            className="w-11 h-11 rounded-full bg-white shadow-md border border-black/10 flex items-center justify-center"
+            className="w-11 h-11 rounded-full bg-white shadow-lg border-2 border-white flex items-center justify-center"
             style={{ color: ink }}
           >
             <Icon icon="mdi:layers" className="w-6 h-6" />
