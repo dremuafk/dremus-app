@@ -39,8 +39,19 @@ function unitFor(slot: AdSlotKind): string {
   return ADSENSE_SLOT_BANNER;
 }
 
+function alreadyHasAd(ins: Element | null): boolean {
+  if (!ins) return false;
+  if (ins.getAttribute("data-adsbygoogle-status")) return true;
+  if (ins.getAttribute("data-ad-status")) return true;
+  if (ins.getAttribute("data-lp-ad-pushed") === "1") return true;
+  if (ins.querySelector("iframe")) return true;
+  return false;
+}
+
 /**
  * LandPlot Mapper web ads — live AdSense when sample mode is off.
+ * Pushes only once per <ins>, and only when the slot has a real width
+ * (avoids availableWidth=0 / duplicate push TagErrors).
  */
 export default function WebAdSlot({
   slot = "banner",
@@ -58,14 +69,76 @@ export default function WebAdSlot({
   const forceSample = sample || ADSENSE_SAMPLE || !unit;
 
   useEffect(() => {
-    if (forceSample || !client || !unit || pushed.current) return;
-    pushed.current = true;
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ((window as any).adsbygoogle = (window as any).adsbygoogle || []).push({});
-    } catch {
-      /* ignore */
-    }
+    if (forceSample || !client || !unit) return;
+    const host = hostRef.current;
+    if (!host) return;
+
+    const tryPush = () => {
+      if (pushed.current) return true;
+      const ins = host.querySelector("ins.adsbygoogle");
+      if (!ins) return false;
+      if (alreadyHasAd(ins)) {
+        pushed.current = true;
+        return true;
+      }
+      const rect = host.getBoundingClientRect();
+      // Hidden (e.g. xl-only side rails) or zero-width → wait; never push.
+      if (rect.width < 8 || rect.height < 8) return false;
+      if (typeof window.getComputedStyle === "function") {
+        const style = window.getComputedStyle(host);
+        if (style.display === "none" || style.visibility === "hidden") {
+          return false;
+        }
+      }
+
+      pushed.current = true;
+      ins.setAttribute("data-lp-ad-pushed", "1");
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ((window as any).adsbygoogle = (window as any).adsbygoogle || []).push(
+          {},
+        );
+      } catch {
+        /* AdSense throws TagError when already filled — ignore */
+        pushed.current = true;
+      }
+      return true;
+    };
+
+    if (tryPush()) return;
+
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            tryPush();
+          })
+        : null;
+    if (ro) ro.observe(host);
+
+    const io =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              if (entries.some((e) => e.isIntersecting && e.intersectionRatio > 0)) {
+                tryPush();
+              }
+            },
+            { threshold: 0.01 },
+          )
+        : null;
+    if (io) io.observe(host);
+
+    const timer = window.setInterval(() => {
+      if (tryPush()) window.clearInterval(timer);
+    }, 600);
+    const stop = window.setTimeout(() => window.clearInterval(timer), 20000);
+
+    return () => {
+      ro?.disconnect();
+      io?.disconnect();
+      window.clearInterval(timer);
+      window.clearTimeout(stop);
+    };
   }, [forceSample, client, unit]);
 
   useEffect(() => {
@@ -120,7 +193,8 @@ export default function WebAdSlot({
         className={`mx-auto overflow-hidden transition-[min-height,margin,padding,opacity] duration-300 ${className}`}
         style={{
           maxWidth: slot === "banner" ? "100%" : width,
-          width: "100%",
+          width: slot === "vertical" ? width : "100%",
+          minWidth: slot === "vertical" ? width : undefined,
           minHeight: show ? height : 0,
           height: collapseUntilReady && !filled ? 0 : undefined,
           opacity: show ? 1 : 0,
@@ -137,15 +211,14 @@ export default function WebAdSlot({
           }}
           data-ad-client={client}
           data-ad-slot={unit}
-          data-ad-format="auto"
-          data-full-width-responsive="true"
+          data-ad-format={slot === "vertical" ? "vertical" : "auto"}
+          data-full-width-responsive={slot === "vertical" ? "false" : "true"}
         />
       </div>
     );
   }
 
   if (collapseUntilReady) {
-    // Sample / empty: stay collapsed so content starts at the top.
     return null;
   }
 

@@ -370,17 +370,6 @@ export default function LandPlotWebApp() {
     pendingDrawRef.current = pendingDraw;
   }, [pendingDraw]);
 
-  useEffect(() => {
-    const client = process.env.NEXT_PUBLIC_ADSENSE_CLIENT?.trim();
-    if (!client) return;
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ((window as any).adsbygoogle = (window as any).adsbygoogle || []).push({});
-    } catch {
-      /* ignore */
-    }
-  }, [tab]);
-
   const applyCrs = (next: CoordinateSettings) => {
     setCrs(next);
     persistCrs(next);
