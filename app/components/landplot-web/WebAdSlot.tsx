@@ -166,12 +166,14 @@ function HouseAd({
       href={copy.href}
       target="_blank"
       rel="noopener noreferrer sponsored"
-      className={`mx-auto relative overflow-hidden rounded-md border border-[#d5cbb8] shadow-sm block no-underline ${className}`}
+      className={`mx-auto relative overflow-hidden overscroll-none rounded-md border border-[#d5cbb8] shadow-sm block no-underline ${className}`}
       style={{
         width: isVertical ? width : "100%",
         maxWidth: isBanner ? 728 : width,
         height: isBanner ? 90 : height,
         minHeight: isBanner ? 90 : height,
+        maxHeight: isBanner ? 90 : height,
+        touchAction: "manipulation",
         background: isVertical
           ? "linear-gradient(180deg, #1F4E5F 0%, #2f6a7a 45%, #8C6A3D 100%)"
           : isBanner
@@ -335,12 +337,14 @@ function AdsterraBanner({
   return (
     <div
       ref={hostRef}
-      className={`mx-auto overflow-hidden rounded-md bg-[#f3eee6] ${className}`}
+      className={`mx-auto overflow-hidden overscroll-none rounded-md bg-[#f3eee6] ${className}`}
       style={{
         width: slot === "vertical" ? width : "100%",
         maxWidth: slot === "banner" ? 728 : width,
         minHeight: height,
         height: slot === "banner" ? 90 : height,
+        maxHeight: height,
+        touchAction: "none",
       }}
       data-lp-ad-slot={slot}
       data-lp-ad-adsterra="1"
@@ -530,14 +534,16 @@ export default function WebAdSlot({
   return (
     <div
       ref={hostRef}
-      className={`mx-auto overflow-hidden relative ${className}`}
+      className={`mx-auto overflow-hidden overscroll-none relative ${className}`}
       style={{
         maxWidth: isBanner ? "100%" : width,
         width: isVertical ? width : "100%",
         minWidth: isVertical ? width : isBanner ? 320 : undefined,
         minHeight: isBanner ? 90 : height,
-        height: isVertical ? height : undefined,
+        height: isVertical ? height : isBanner ? 90 : height,
+        maxHeight: isBanner ? 90 : height,
         background: "#f3eee6",
+        touchAction: "none",
       }}
       data-lp-ad-slot={slot}
       data-lp-ad-unit={unit}
