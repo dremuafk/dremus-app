@@ -87,15 +87,18 @@ function chunkPictures(pics: string[]): string[][] {
   return pages;
 }
 
-function captureScale() {
-  const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-  return Math.min(3, Math.max(2, Math.round(dpr * 2)));
+function yieldToPaint() {
+  return new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      window.setTimeout(resolve, 40);
+    });
+  });
 }
 
 /** Leaflet uses translate3d; html2canvas often misplaces tiles unless converted. */
 function fixLeafletTransforms(root: ParentNode) {
   const nodes = root.querySelectorAll<HTMLElement>(
-    ".leaflet-tile-container, .leaflet-tile, .leaflet-marker-icon, .leaflet-marker-shadow, .leaflet-overlay-pane svg, .leaflet-zoom-animated",
+    ".leaflet-map-pane, .leaflet-tile-container, .leaflet-tile, .leaflet-marker-icon, .leaflet-marker-shadow, .leaflet-overlay-pane svg, .leaflet-zoom-animated",
   );
   nodes.forEach((el) => {
     const transform = el.style.transform || "";
@@ -119,76 +122,116 @@ function fixLeafletTransforms(root: ParentNode) {
   });
 }
 
-async function waitForReportMaps(root: HTMLElement, maxMs = 8000) {
-  const hosts = Array.from(
-    root.querySelectorAll<HTMLElement>(".landplot-report-map-host"),
+/**
+ * Snapshot a Leaflet container by drawing the tiles/SVG that are already on
+ * screen — matches what the user sees, avoids html2canvas transform bugs.
+ */
+async function snapshotLeafletContainer(
+  mapEl: HTMLElement,
+  scale = 2,
+): Promise<HTMLCanvasElement> {
+  const rect = mapEl.getBoundingClientRect();
+  const w = Math.max(1, Math.round(rect.width));
+  const h = Math.max(1, Math.round(rect.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(w * scale);
+  canvas.height = Math.round(h * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.scale(scale, scale);
+  ctx.fillStyle = "#e8eef1";
+  ctx.fillRect(0, 0, w, h);
+
+  const drawNode = async (node: Element) => {
+    const r = node.getBoundingClientRect();
+    const x = r.left - rect.left;
+    const y = r.top - rect.top;
+    if (r.width < 1 || r.height < 1) return;
+    if (node instanceof HTMLCanvasElement) {
+      try {
+        ctx.drawImage(node, x, y, r.width, r.height);
+      } catch {
+        /* tainted */
+      }
+      return;
+    }
+    if (node instanceof HTMLImageElement) {
+      if (!node.complete || node.naturalWidth < 1) return;
+      try {
+        ctx.drawImage(node, x, y, r.width, r.height);
+      } catch {
+        /* cors */
+      }
+      return;
+    }
+    if (node instanceof SVGElement) {
+      try {
+        const xml = new XMLSerializer().serializeToString(node);
+        const blob = new Blob([xml], {
+          type: "image/svg+xml;charset=utf-8",
+        });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error("svg"));
+          img.src = url;
+        });
+        ctx.drawImage(img, x, y, r.width, r.height);
+        URL.revokeObjectURL(url);
+      } catch {
+        /* ignore */
+      }
+    }
+  };
+
+  // Tiles first, then vector overlays, then markers.
+  const tiles = Array.from(mapEl.querySelectorAll(".leaflet-tile-pane img"));
+  for (const n of tiles) await drawNode(n);
+  const canvases = Array.from(
+    mapEl.querySelectorAll(".leaflet-overlay-pane canvas"),
   );
-  if (!hosts.length) {
-    await new Promise((r) => window.setTimeout(r, 400));
-    return;
-  }
-  const start = Date.now();
-  while (Date.now() - start < maxMs) {
-    const ready = hosts.every((h) => h.dataset.lpMapReady === "1");
-    const tiles = root.querySelectorAll(".leaflet-tile-loaded");
-    if (ready && tiles.length > 0) break;
-    await new Promise((r) => window.setTimeout(r, 200));
-  }
-  // One more paint after invalidate cycles.
-  await new Promise((r) => window.setTimeout(r, 500));
+  for (const n of canvases) await drawNode(n);
+  const svgs = Array.from(mapEl.querySelectorAll(".leaflet-overlay-pane svg"));
+  for (const n of svgs) await drawNode(n);
+  const markers = Array.from(
+    mapEl.querySelectorAll(
+      ".leaflet-marker-pane img, .leaflet-marker-icon, .leaflet-marker-shadow",
+    ),
+  );
+  for (const n of markers) await drawNode(n);
+
+  return canvas;
 }
 
-/**
- * Replace live Leaflet maps with crisp static PNG snapshots so the page
- * capture never fights CSS transforms.
- */
-async function freezeLeafletMaps(
+/** Swap live Leaflet maps for static images that match the screen. */
+async function replaceMapsWithSnapshots(
   root: HTMLElement,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  html2canvas: (el: HTMLElement, opts?: any) => Promise<HTMLCanvasElement>,
 ): Promise<() => void> {
   const maps = Array.from(
     root.querySelectorAll<HTMLElement>(".leaflet-container"),
   );
   const undo: Array<() => void> = [];
-  const scale = captureScale();
 
   for (const mapEl of maps) {
     const w = mapEl.offsetWidth;
     const h = mapEl.offsetHeight;
     if (w < 8 || h < 8) continue;
-
-    const snap = await html2canvas(mapEl, {
-      scale,
-      useCORS: true,
-      allowTaint: false,
-      backgroundColor: "#e8eef1",
-      logging: false,
-      imageTimeout: 20000,
-      foreignObjectRendering: false,
-      onclone: (_doc: Document, cloned: HTMLElement) => {
-        fixLeafletTransforms(cloned);
-      },
-    });
-
+    const snap = await snapshotLeafletContainer(mapEl, 2);
     const img = document.createElement("img");
     img.alt = "";
-    img.decoding = "sync";
     img.src = snap.toDataURL("image/png");
     img.width = w;
     img.height = h;
-    img.style.cssText = `display:block;width:${w}px;height:${h}px;object-fit:fill;image-rendering:auto;`;
+    img.style.cssText = `display:block;width:${w}px;height:${h}px;object-fit:fill;`;
     try {
       await img.decode();
     } catch {
       /* continue */
     }
-
     const holder = document.createElement("div");
-    holder.className = "landplot-map-freeze";
-    holder.style.cssText = `width:${w}px;height:${h}px;overflow:hidden;position:relative;background:#e8eef1;`;
+    holder.style.cssText = `width:${w}px;height:${h}px;overflow:hidden;background:#e8eef1;`;
     holder.appendChild(img);
-
     const parent = mapEl.parentElement;
     if (!parent) continue;
     parent.replaceChild(holder, mapEl);
@@ -204,6 +247,50 @@ async function freezeLeafletMaps(
   return () => {
     for (let i = undo.length - 1; i >= 0; i--) undo[i]();
   };
+}
+
+/** Slice a tall canvas across A4 pages at full readable width. */
+function addCanvasAsPdfPages(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  pdf: any,
+  canvas: HTMLCanvasElement,
+  margin: number,
+  pageW: number,
+  pageH: number,
+  firstPage: boolean,
+) {
+  const usableW = pageW - margin * 2;
+  const usableH = pageH - margin * 2;
+  const pageHeightPx = (usableH / usableW) * canvas.width;
+  let srcY = 0;
+  let isFirst = firstPage;
+
+  while (srcY < canvas.height - 1) {
+    const sliceH = Math.min(pageHeightPx, canvas.height - srcY);
+    const slice = document.createElement("canvas");
+    slice.width = canvas.width;
+    slice.height = Math.max(1, Math.ceil(sliceH));
+    const ctx = slice.getContext("2d");
+    if (!ctx) break;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, slice.width, slice.height);
+    ctx.drawImage(
+      canvas,
+      0,
+      srcY,
+      canvas.width,
+      sliceH,
+      0,
+      0,
+      canvas.width,
+      sliceH,
+    );
+    const hMm = (slice.height / canvas.width) * usableW;
+    if (!isFirst) pdf.addPage();
+    pdf.addImage(slice, "PNG", margin, margin, usableW, hMm, undefined, "FAST");
+    srcY += sliceH;
+    isFirst = false;
+  }
 }
 
 function ReportFooter({ logoSrc }: { logoSrc: string }) {
@@ -340,104 +427,84 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     html2canvas: (node: HTMLElement, opts?: any) => Promise<HTMLCanvasElement>,
   ) => {
-    // Expand clipped tables so the full coordinate list is in the capture.
-    const clipped = Array.from(
-      el.querySelectorAll<HTMLElement>(".landplot-report-coords-scroll"),
-    );
-    const restoreClip: Array<() => void> = [];
-    clipped.forEach((node) => {
-      const prev = node.style.maxHeight;
-      const prevOverflow = node.style.overflow;
-      node.style.maxHeight = "none";
-      node.style.overflow = "visible";
-      restoreClip.push(() => {
-        node.style.maxHeight = prev;
-        node.style.overflow = prevOverflow;
-      });
-    });
-
-    try {
-      return await html2canvas(el, {
-        scale: captureScale(),
-        useCORS: true,
-        allowTaint: false,
-        backgroundColor: "#ffffff",
-        logging: false,
-        imageTimeout: 20000,
-        foreignObjectRendering: false,
-        onclone: (_doc: Document, cloned: HTMLElement) => {
-          fixLeafletTransforms(cloned);
-          cloned.querySelectorAll<HTMLElement>(".landplot-report-page").forEach((page) => {
+    return html2canvas(el, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: "#ffffff",
+      logging: false,
+      imageTimeout: 15000,
+      foreignObjectRendering: false,
+      scrollX: 0,
+      scrollY: 0,
+      onclone: (_doc: Document, cloned: HTMLElement) => {
+        fixLeafletTransforms(cloned);
+        cloned.style.boxShadow = "none";
+        cloned.style.borderRadius = "0";
+        cloned.querySelectorAll<HTMLElement>(".landplot-report-page").forEach(
+          (page) => {
             page.style.boxShadow = "none";
             page.style.borderRadius = "0";
-          });
-        },
-      });
-    } finally {
-      restoreClip.forEach((fn) => fn());
-    }
+          },
+        );
+      },
+    });
   };
 
   const savePdf = async () => {
-    if (pdfBusy || status) return;
+    if (pdfBusy || phase !== "report") return;
     setPdfBusy(true);
-    let unfreeze: (() => void) | null = null;
+    setStatus("");
+    // Paint the spinner before heavy canvas work blocks the main thread.
+    await yieldToPaint();
+
+    let restoreMaps: (() => void) | null = null;
     try {
       const html2canvas = (await import("html2canvas")).default;
       const { jsPDF } = await import("jspdf");
       const cover = coverRef.current;
       if (!cover) throw new Error("Report cover is not ready.");
 
-      onToast?.("Preparing a sharp PDF…", "info");
-      await waitForReportMaps(cover);
-      // Freeze Leaflet maps to static PNGs (avoids blur / tile misplacement).
-      unfreeze = await freezeLeafletMaps(cover, html2canvas);
+      cover.scrollIntoView({ block: "nearest" });
+      await yieldToPaint();
+
+      // Snapshot maps exactly as shown on screen, then capture the page.
+      restoreMaps = await replaceMapsWithSnapshots(cover);
+      await yieldToPaint();
 
       const coverCanvas = await captureElement(cover, html2canvas);
       const pdf = new jsPDF({
         orientation: "portrait",
         unit: "mm",
         format: "a4",
-        compress: false,
+        compress: true,
       });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 6;
-      // Page already includes ReportFooter in the capture — do not stamp a second one.
-      const usableW = pageW - margin * 2;
-      const usableH = pageH - margin * 2;
+      const margin = 8;
 
-      const addCanvasPage = (
-        canvas: HTMLCanvasElement,
-        first: boolean,
-      ) => {
-        // PNG keeps text/maps sharp; avoid a second footer stamp.
-        const img = canvas.toDataURL("image/png");
-        const ratio = Math.min(
-          usableW / canvas.width,
-          usableH / canvas.height,
-        );
-        const w = canvas.width * ratio;
-        const h = canvas.height * ratio;
-        const x = margin + (usableW - w) / 2;
-        const y = margin;
-        if (!first) pdf.addPage();
-        pdf.addImage(img, "PNG", x, y, w, h, undefined, "NONE");
-      };
-
-      addCanvasPage(coverCanvas, true);
+      addCanvasAsPdfPages(pdf, coverCanvas, margin, pageW, pageH, true);
 
       for (let i = 0; i < photoPages.length; i++) {
         const el = photoPageRefs.current[i];
         if (!el) continue;
+        el.scrollIntoView({ block: "nearest" });
+        await yieldToPaint();
         const canvas = await captureElement(el, html2canvas);
-        addCanvasPage(canvas, false);
+        addCanvasAsPdfPages(pdf, canvas, margin, pageW, pageH, false);
       }
+
+      // Restore maps before Save As so the UI looks right again.
+      try {
+        restoreMaps?.();
+      } catch {
+        /* ignore */
+      }
+      restoreMaps = null;
 
       const fileName = `${safeFileBase(title)}-report.pdf`;
       const blob = pdf.output("blob");
 
-      // Prefer native Save As dialog when available.
       const w = window as Window & {
         showSaveFilePicker?: (opts: unknown) => Promise<FileSystemFileHandle>;
       };
@@ -474,7 +541,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
       );
     } finally {
       try {
-        unfreeze?.();
+        restoreMaps?.();
       } catch {
         /* ignore */
       }
@@ -485,31 +552,6 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
   const printReport = () => {
     window.print();
     onToast?.("Print dialog opened.", "info");
-  };
-
-  const shareReport = async () => {
-    const text = [
-      title,
-      plot.referenceNumber ? `Reference ${plot.referenceNumber}` : "",
-      describeCrs(plot.crs),
-      area != null
-        ? `Area ${area.toFixed(2)} m² (${(area / 10000).toFixed(4)} ha)`
-        : "",
-      peri != null ? `Perimeter ${peri.toFixed(2)} m` : "",
-      plot.notes ? `Notes: ${plot.notes}` : "",
-    ]
-      .filter(Boolean)
-      .join("\n");
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: `${title} report`, text });
-        return;
-      }
-      await navigator.clipboard.writeText(text);
-      onToast?.("Report summary copied.", "success");
-    } catch {
-      onToast?.("Sharing is not available here.", "warn");
-    }
   };
 
   const coordsTable = (
@@ -639,16 +681,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
           <>
             <button
               type="button"
-              disabled={!!status || pdfBusy}
-              onClick={() => void shareReport()}
-              className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-40"
-              title="Share"
-            >
-              <Icon icon="mdi:share-variant-outline" className="w-6 h-6" />
-            </button>
-            <button
-              type="button"
-              disabled={!!status || pdfBusy}
+              disabled={pdfBusy}
               onClick={() => void savePdf()}
               className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-40"
               title="Save PDF"
@@ -657,7 +690,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
             </button>
             <button
               type="button"
-              disabled={!!status || pdfBusy}
+              disabled={pdfBusy}
               onClick={printReport}
               className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-40"
               title="Print"
@@ -667,6 +700,24 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
           </>
         ) : null}
       </header>
+
+      {pdfBusy ? (
+        <div className="absolute inset-0 z-[30] bg-black/45 flex items-center justify-center p-4 print:hidden">
+          <div className="w-full max-w-sm rounded-2xl bg-white shadow-xl p-5 flex items-center gap-3">
+            <Icon
+              icon="mdi:loading"
+              className="w-8 h-8 animate-spin shrink-0"
+              style={{ color: ink }}
+            />
+            <div className="min-w-0">
+              <p className="font-bold text-[15px]">Generating PDF…</p>
+              <p className="text-[12px] opacity-70 mt-0.5">
+                Capturing the report as shown on screen. Please wait.
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {phase === "map" ? (
         <div className="flex-1 min-h-0 flex flex-col">
@@ -826,27 +877,17 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
             <div className="flex flex-wrap gap-2 print:hidden pt-2">
               <button
                 type="button"
-                disabled={!!status || pdfBusy}
-                onClick={() => void shareReport()}
-                className="h-11 px-4 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-40"
-                style={{ borderColor: ink, color: ink }}
-              >
-                <Icon icon="mdi:share-variant-outline" className="w-5 h-5" />
-                Share
-              </button>
-              <button
-                type="button"
-                disabled={!!status || pdfBusy}
+                disabled={pdfBusy}
                 onClick={() => void savePdf()}
                 className="h-11 px-4 rounded-xl text-white text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-40"
                 style={{ background: ink }}
               >
                 <Icon icon="mdi:file-pdf-box" className="w-5 h-5" />
-                {pdfBusy ? "Building PDF…" : "Save PDF"}
+                {pdfBusy ? "Generating PDF…" : "Save PDF"}
               </button>
               <button
                 type="button"
-                disabled={!!status || pdfBusy}
+                disabled={pdfBusy}
                 onClick={printReport}
                 className="h-11 px-4 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-40"
                 style={{ borderColor: ink, color: ink }}
