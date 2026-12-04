@@ -1269,72 +1269,79 @@ export default function LandPlotWebApp() {
         </header>
       ) : null}
 
-      {tab === "home" ? (
-        <div className="flex-1 min-h-0 flex flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
-          <div className="flex-1 min-h-0 flex gap-2 px-2 pt-2">
-            <aside className="hidden xl:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
-              <WebAdSlot slot="vertical" />
-            </aside>
-            <div className="flex-1 min-h-0 min-w-0 relative">
-              {prefsReady ? (
-                <PlotGoogleMap
-                  key={`home-map-${mapSeed}-${homeIntroTarget.lat.toFixed(5)}-${homeIntroTarget.lng.toFixed(5)}-${homeIntroTarget.zoom}`}
-                  points={homeMapPoints}
-                  mode="wgs84"
-                  fill
-                  enableDraw
-                  initialCenter={{
-                    lat: WORLD_MAP_VIEW.lat,
-                    lng: WORLD_MAP_VIEW.lng,
-                  }}
-                  initialZoom={WORLD_MAP_VIEW.zoom}
-                  introTarget={{
-                    lat: homeIntroTarget.lat,
-                    lng: homeIntroTarget.lng,
-                    zoom: homeIntroTarget.zoom,
-                  }}
-                  fitAfterIntro
-                  initialStyle={
-                    display.mapType === "normal" ? "roadmap" : display.mapType
-                  }
-                  onViewChange={(view) => {
-                    const next = {
-                      ...view,
-                      countryCode: display.countryCode,
-                    };
-                    setHomeMapView(next);
-                    persistMapView(next);
-                  }}
-                  onDrawComplete={onDrawComplete}
-                />
-              ) : (
-                <div
-                  className="h-full min-h-[50vh] rounded-xl flex items-center justify-center text-[13px] opacity-70"
-                  style={{ background: paper, color: ink }}
-                >
-                  Loading map…
-                </div>
-              )}
-              {message && tab === "home" ? (
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[40] rounded-full bg-white/95 px-4 py-2 text-[12px] shadow-md border border-[#E2DDD4] max-w-[90%] text-center">
-                  {message}
-                </div>
-              ) : null}
-            </div>
-            <aside className="hidden xl:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
-              <WebAdSlot slot="vertical" />
-            </aside>
+      {/* Keep home map mounted across tabs so the world→plot intro runs only once
+          per page load, and the camera stays where the user left it. */}
+      <div
+        className={`flex-1 min-h-0 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] ${
+          tab === "home" ? "flex" : "hidden"
+        }`}
+        aria-hidden={tab !== "home"}
+      >
+        <div className="flex-1 min-h-0 flex gap-2 px-2 pt-2">
+          <aside className="hidden xl:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
+            <WebAdSlot slot="vertical" />
+          </aside>
+          <div className="flex-1 min-h-0 min-w-0 relative">
+            {prefsReady ? (
+              <PlotGoogleMap
+                key={`home-map-${mapSeed}`}
+                points={homeMapPoints}
+                mode="wgs84"
+                fill
+                enableDraw
+                visible={tab === "home"}
+                initialCenter={{
+                  lat: WORLD_MAP_VIEW.lat,
+                  lng: WORLD_MAP_VIEW.lng,
+                }}
+                initialZoom={WORLD_MAP_VIEW.zoom}
+                introTarget={{
+                  lat: homeIntroTarget.lat,
+                  lng: homeIntroTarget.lng,
+                  zoom: homeIntroTarget.zoom,
+                }}
+                fitAfterIntro
+                initialStyle={
+                  display.mapType === "normal" ? "roadmap" : display.mapType
+                }
+                onViewChange={(view) => {
+                  const next = {
+                    ...view,
+                    countryCode: display.countryCode,
+                  };
+                  setHomeMapView(next);
+                  persistMapView(next);
+                }}
+                onDrawComplete={onDrawComplete}
+              />
+            ) : (
+              <div
+                className="h-full min-h-[50vh] rounded-xl flex items-center justify-center text-[13px] opacity-70"
+                style={{ background: paper, color: ink }}
+              >
+                Loading map…
+              </div>
+            )}
+            {message && tab === "home" ? (
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[40] rounded-full bg-white/95 px-4 py-2 text-[12px] shadow-md border border-[#E2DDD4] max-w-[90%] text-center">
+                {message}
+              </div>
+            ) : null}
           </div>
-          {/* Banner for phones/tablets — side rails only show at xl+. */}
-          <div className="xl:hidden shrink-0 px-2 pb-1 pt-1 flex justify-center min-h-0">
-            <WebAdSlot
-              slot="banner"
-              collapseUntilReady
-              className="w-full max-w-[728px]"
-            />
-          </div>
+          <aside className="hidden xl:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
+            <WebAdSlot slot="vertical" />
+          </aside>
         </div>
-      ) : (
+        <div className="xl:hidden shrink-0 px-2 pb-1 pt-1 flex justify-center min-h-0">
+          <WebAdSlot
+            slot="banner"
+            collapseUntilReady
+            className="w-full max-w-[728px]"
+          />
+        </div>
+      </div>
+
+      {tab !== "home" ? (
         <div className="flex-1 min-h-0 w-full max-w-[1200px] mx-auto px-3 pt-4 pb-24 flex flex-col gap-2 overflow-hidden">
           <div className="xl:hidden shrink-0 flex justify-center">
             <WebAdSlot

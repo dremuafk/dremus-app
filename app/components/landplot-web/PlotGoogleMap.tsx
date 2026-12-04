@@ -29,6 +29,8 @@ type Props = {
   introTarget?: { lat: number; lng: number; zoom: number };
   /** After intro, fit the camera to the plot polygon when possible. */
   fitAfterIntro?: boolean;
+  /** When false, map stays mounted but hidden; used to invalidate size on show. */
+  visible?: boolean;
   /** Persist pan/zoom (debounced by parent). */
   onViewChange?: (view: {
     lat: number;
@@ -92,6 +94,7 @@ export default function PlotGoogleMap({
   initialZoom = 15,
   introTarget,
   fitAfterIntro = false,
+  visible = true,
   onViewChange,
   fillColor = "rgba(31, 78, 95, 0.4)",
   strokeColor = ink,
@@ -125,6 +128,8 @@ export default function PlotGoogleMap({
   const introBusyRef = useRef(false);
   const userTookMapRef = useRef(false);
   const glideTokenRef = useRef(0);
+  /** Intro runs once per mounted map instance (not when returning to Home). */
+  const introPlayedRef = useRef(false);
   const [introDone, setIntroDone] = useState(!introTarget);
 
   const [style, setStyle] = useState<MapStyle>(initialStyle);
@@ -311,10 +316,12 @@ export default function PlotGoogleMap({
   }, [mode]);
 
   // World → plot/country intro (phone/PC home: start global, ease into target).
+  // Only once per map mount — tab switches must not replay this.
   useEffect(() => {
     const map = mapRef.current;
     const target = introTargetRef.current;
     if (!map || !mapReady || !target) return;
+    if (introPlayedRef.current) return;
     if (
       !Number.isFinite(target.lat) ||
       !Number.isFinite(target.lng) ||
@@ -324,6 +331,7 @@ export default function PlotGoogleMap({
       return;
     }
 
+    introPlayedRef.current = true;
     let cancelled = false;
     const token = ++glideTokenRef.current;
     userTookMapRef.current = false;
@@ -427,18 +435,22 @@ export default function PlotGoogleMap({
 
     return () => {
       cancelled = true;
-      // Do not clear introBusy here — a remounted intro owns the flag via token.
+      // Do not clear introBusy / introPlayed here — remount (new key) resets refs.
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapReady, introTarget?.lat, introTarget?.lng, introTarget?.zoom]);
+  }, [mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady) return;
+    if (!map || !mapReady || !visible) return;
     requestAnimationFrame(() => map.invalidateSize());
     const t = window.setTimeout(() => map.invalidateSize(), 200);
-    return () => window.clearTimeout(t);
-  }, [expanded, fill, mapReady]);
+    const t2 = window.setTimeout(() => map.invalidateSize(), 500);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(t2);
+    };
+  }, [expanded, fill, mapReady, visible]);
 
   useEffect(() => {
     const map = mapRef.current;
