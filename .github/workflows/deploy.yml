@@ -32,11 +32,11 @@ jobs:
           NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: ${{ secrets.GOOGLE_SITE_VERIFICATION }}
           # Picture OCR (same Gemini reader as PC/phone). Add repo secret NEXT_PUBLIC_GEMINI_API_KEY.
           NEXT_PUBLIC_GEMINI_API_KEY: ${{ secrets.NEXT_PUBLIC_GEMINI_API_KEY }}
-          # Adsterra banner keys (optional). Add repo secrets when units are approved.
+          # Adsterra banner keys (optional overrides; defaults ship in lib/adsterra.ts).
           NEXT_PUBLIC_ADSTERRA_KEY_BANNER: ${{ secrets.NEXT_PUBLIC_ADSTERRA_KEY_BANNER }}
           NEXT_PUBLIC_ADSTERRA_KEY_RECTANGLE: ${{ secrets.NEXT_PUBLIC_ADSTERRA_KEY_RECTANGLE }}
           NEXT_PUBLIC_ADSTERRA_KEY_VERTICAL: ${{ secrets.NEXT_PUBLIC_ADSTERRA_KEY_VERTICAL }}
-          NEXT_PUBLIC_ADSTERRA_INVOKE_HOST: ${{ secrets.NEXT_PUBLIC_ADSTERRA_INVOKE_HOST }}
+          NEXT_PUBLIC_ADSTERRA_SCRIPT_PATTERN: ${{ secrets.NEXT_PUBLIC_ADSTERRA_SCRIPT_PATTERN }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: out

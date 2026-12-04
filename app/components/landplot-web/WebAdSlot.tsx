@@ -9,8 +9,8 @@ import {
   ADSENSE_SLOT_VERTICAL,
 } from "@/lib/adsense";
 import {
-  ADSTERRA_INVOKE_HOST,
   adsterraKeyFor,
+  adsterraScriptUrl,
   adsterraSizeFor,
   hasAdsterra,
 } from "@/lib/adsterra";
@@ -318,8 +318,9 @@ function AdsterraBanner({
 
     const script = document.createElement("script");
     script.type = "text/javascript";
-    script.src = `https://${ADSTERRA_INVOKE_HOST}/${key}/invoke.js`;
+    script.src = adsterraScriptUrl(key);
     script.async = true;
+    script.setAttribute("data-cfasync", "false");
 
     host.appendChild(conf);
     host.appendChild(script);
