@@ -1,12 +1,8 @@
-import dynamic from "next/dynamic";
 import Navbar from "./Navbar";
 import MobNavbar from "./MobNavbar";
 import Footer from "./Footer";
 import ScrollToTop from "./ScrollToTop";
-
-const SmoothScroll = dynamic(() => import("./SmoothScroll"), {
-  ssr: false,
-});
+import DeferredSmoothScroll from "./DeferredSmoothScroll";
 
 export default function InnerPageShell({
   children,
@@ -21,7 +17,7 @@ export default function InnerPageShell({
 
   return (
     <>
-      <SmoothScroll />
+      <DeferredSmoothScroll />
       <div id="top" />
       <Navbar />
       <MobNavbar />
