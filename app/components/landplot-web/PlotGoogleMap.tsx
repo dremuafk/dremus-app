@@ -261,16 +261,12 @@ export default function PlotGoogleMap({
         };
         map.on("moveend", emitView);
         map.on("zoomend", emitView);
-        const markUserMoved = () => {
+        // Only real user pans cancel the world→plot intro (not programmatic zoom).
+        map.on("dragstart", () => {
           if (glideTokenRef.current !== 0) {
             userTookMapRef.current = true;
             glideTokenRef.current += 1;
           }
-        };
-        map.on("dragstart", markUserMoved);
-        map.on("zoomstart", () => {
-          if (introBusyRef.current) return;
-          markUserMoved();
         });
 
         setMapReady(true);
@@ -298,7 +294,6 @@ export default function PlotGoogleMap({
         mapRef.current.off("moveend");
         mapRef.current.off("zoomend");
         mapRef.current.off("dragstart");
-        mapRef.current.off("zoomstart");
         mapRef.current.remove();
         mapRef.current = null;
         tilesRef.current = null;
@@ -311,64 +306,109 @@ export default function PlotGoogleMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
-  // World → plot/country intro (same ease as phone/PC home).
+  // World → plot/country intro (phone/PC home: start global, ease into target).
   useEffect(() => {
     const map = mapRef.current;
     const target = introTargetRef.current;
     if (!map || !mapReady || !target) return;
+    if (
+      !Number.isFinite(target.lat) ||
+      !Number.isFinite(target.lng) ||
+      Math.abs(target.lat) > 90 ||
+      Math.abs(target.lng) > 180
+    ) {
+      return;
+    }
 
     let cancelled = false;
     const token = ++glideTokenRef.current;
     userTookMapRef.current = false;
     introBusyRef.current = true;
+    skipViewPersistRef.current = 8;
 
     const easeInOut = (t: number) =>
       t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+    const stillActive = () =>
+      !cancelled &&
+      token === glideTokenRef.current &&
+      !userTookMapRef.current;
 
     (async () => {
       const startLat = initialCenter?.lat ?? 8;
       const startLng = initialCenter?.lng ?? 20;
       const startZoom =
         Number.isFinite(initialZoom) && initialZoom > 0 ? initialZoom : 2;
+      const endZoom =
+        Number.isFinite(target.zoom) && target.zoom > 0 ? target.zoom : 16;
+
       try {
         map.setView([startLat, startLng], startZoom, { animate: false });
+        map.invalidateSize();
       } catch {
-        /* map may be mid-teardown */
-      }
-      await new Promise((r) => window.setTimeout(r, 900));
-      if (
-        cancelled ||
-        token !== glideTokenRef.current ||
-        userTookMapRef.current
-      ) {
         introBusyRef.current = false;
         return;
       }
-      const endZoom =
-        Number.isFinite(target.zoom) && target.zoom > 0 ? target.zoom : 13;
-      const steps = 28;
-      for (let step = 1; step <= steps; step++) {
-        if (
-          cancelled ||
-          token !== glideTokenRef.current ||
-          userTookMapRef.current
-        ) {
-          break;
+
+      await new Promise((r) => window.setTimeout(r, 700));
+      if (!stillActive()) {
+        introBusyRef.current = false;
+        return;
+      }
+
+      // Prefer Leaflet flyTo when available; fall back to stepped setView.
+      const canFly =
+        typeof map.flyTo === "function" &&
+        !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+
+      if (canFly) {
+        try {
+          map.flyTo([target.lat, target.lng], endZoom, {
+            animate: true,
+            duration: 2.6,
+            easeLinearity: 0.2,
+          });
+          await new Promise((r) => window.setTimeout(r, 2800));
+        } catch {
+          /* fall through to steps */
         }
+      }
+
+      if (!stillActive()) {
+        introBusyRef.current = false;
+        return;
+      }
+
+      // Ensure we land exactly on the plot/country even if flyTo was interrupted.
+      const steps = canFly ? 1 : 28;
+      for (let step = 1; step <= steps; step++) {
+        if (!stillActive()) break;
         const t = step / steps;
         const eased = easeInOut(t);
         const lat = startLat + (target.lat - startLat) * eased;
         const lng = startLng + (target.lng - startLng) * eased;
         const zoom = startZoom + (endZoom - startZoom) * eased;
         try {
-          map.setView([lat, lng], zoom, { animate: false });
+          map.setView(
+            [canFly ? target.lat : lat, canFly ? target.lng : lng],
+            canFly ? endZoom : zoom,
+            { animate: false },
+          );
         } catch {
           break;
         }
-        await new Promise((r) => window.setTimeout(r, 110));
+        if (!canFly) await new Promise((r) => window.setTimeout(r, 100));
       }
+
+      try {
+        map.setView([target.lat, target.lng], endZoom, { animate: false });
+        map.invalidateSize();
+      } catch {
+        /* ignore */
+      }
+
       introBusyRef.current = false;
-      if (!cancelled && token === glideTokenRef.current && !userTookMapRef.current) {
+      if (stillActive()) {
         onViewChangeRef.current?.({
           lat: target.lat,
           lng: target.lng,
@@ -379,10 +419,10 @@ export default function PlotGoogleMap({
 
     return () => {
       cancelled = true;
-      introBusyRef.current = false;
+      // Do not clear introBusy here — a remounted intro owns the flag via token.
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapReady]);
+  }, [mapReady, introTarget?.lat, introTarget?.lng, introTarget?.zoom]);
 
   useEffect(() => {
     const map = mapRef.current;

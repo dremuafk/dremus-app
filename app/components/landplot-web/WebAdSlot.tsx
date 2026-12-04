@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ADSENSE_CLIENT,
   ADSENSE_SAMPLE,
@@ -26,11 +26,22 @@ type Props = {
 
 const SIZES: Record<
   AdSlotKind,
-  { width: number; height: number; short: string }
+  { width: number; height: number; short: string; format: string }
 > = {
-  banner: { width: 728, height: 90, short: "banner" },
-  rectangle: { width: 300, height: 250, short: "300×250 rectangle" },
-  vertical: { width: 160, height: 600, short: "160×600 vertical" },
+  /** Sticky / mobile leaderboard — standard 320×50, grows to 728×90 on wide. */
+  banner: { width: 728, height: 90, short: "banner", format: "horizontal" },
+  rectangle: {
+    width: 300,
+    height: 250,
+    short: "300×250 rectangle",
+    format: "rectangle",
+  },
+  vertical: {
+    width: 160,
+    height: 600,
+    short: "160×600 vertical",
+    format: "vertical",
+  },
 };
 
 function unitFor(slot: AdSlotKind): string {
@@ -39,19 +50,19 @@ function unitFor(slot: AdSlotKind): string {
   return ADSENSE_SLOT_BANNER;
 }
 
-function alreadyHasAd(ins: Element | null): boolean {
+function alreadyFilled(ins: Element | null): boolean {
   if (!ins) return false;
-  if (ins.getAttribute("data-adsbygoogle-status")) return true;
-  if (ins.getAttribute("data-ad-status")) return true;
-  if (ins.getAttribute("data-lp-ad-pushed") === "1") return true;
-  if (ins.querySelector("iframe")) return true;
+  if (ins.getAttribute("data-ad-status") === "filled") return true;
+  if (ins.querySelector("iframe")) {
+    const status = ins.getAttribute("data-ad-status");
+    return status !== "unfilled";
+  }
   return false;
 }
 
 /**
  * LandPlot Mapper web ads — live AdSense when sample mode is off.
- * Pushes only once per <ins>, and only when the slot has a real width
- * (avoids availableWidth=0 / duplicate push TagErrors).
+ * Retries push when slots stay unfilled so inventory can appear later.
  */
 export default function WebAdSlot({
   slot = "banner",
@@ -60,12 +71,14 @@ export default function WebAdSlot({
   className = "",
   collapseUntilReady = false,
 }: Props) {
+  const reactId = useId();
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const pushed = useRef(false);
+  const pushGeneration = useRef(0);
   const [filled, setFilled] = useState(!collapseUntilReady);
+  const [insKey, setInsKey] = useState(0);
   const client = ADSENSE_CLIENT;
   const unit = unitFor(slot);
-  const { width, height, short } = SIZES[slot];
+  const { width, height, short, format } = SIZES[slot];
   const forceSample = sample || ADSENSE_SAMPLE || !unit;
 
   useEffect(() => {
@@ -73,16 +86,12 @@ export default function WebAdSlot({
     const host = hostRef.current;
     if (!host) return;
 
-    const tryPush = () => {
-      if (pushed.current) return true;
-      const ins = host.querySelector("ins.adsbygoogle");
-      if (!ins) return false;
-      if (alreadyHasAd(ins)) {
-        pushed.current = true;
-        return true;
-      }
+    let cancelled = false;
+    const generation = ++pushGeneration.current;
+    let pushedThisIns = false;
+
+    const visibleEnough = () => {
       const rect = host.getBoundingClientRect();
-      // Hidden (e.g. xl-only side rails) or zero-width → wait; never push.
       if (rect.width < 8 || rect.height < 8) return false;
       if (typeof window.getComputedStyle === "function") {
         const style = window.getComputedStyle(host);
@@ -90,8 +99,29 @@ export default function WebAdSlot({
           return false;
         }
       }
+      return true;
+    };
 
-      pushed.current = true;
+    const currentIns = () => host.querySelector("ins.adsbygoogle");
+
+    const tryPush = (): boolean => {
+      if (cancelled || generation !== pushGeneration.current) return false;
+      const ins = currentIns();
+      if (!ins) return false;
+      if (alreadyFilled(ins)) {
+        pushedThisIns = true;
+        setFilled(true);
+        return true;
+      }
+      if (ins.getAttribute("data-ad-status") === "unfilled") {
+        return false;
+      }
+      if (!visibleEnough()) return false;
+      if (pushedThisIns || ins.getAttribute("data-lp-ad-pushed") === "1") {
+        return true;
+      }
+
+      pushedThisIns = true;
       ins.setAttribute("data-lp-ad-pushed", "1");
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -99,13 +129,23 @@ export default function WebAdSlot({
           {},
         );
       } catch {
-        /* AdSense throws TagError when already filled — ignore */
-        pushed.current = true;
+        pushedThisIns = true;
       }
       return true;
     };
 
-    if (tryPush()) return;
+    const remountForRetry = () => {
+      if (cancelled || generation !== pushGeneration.current) return;
+      const ins = currentIns();
+      if (alreadyFilled(ins)) {
+        setFilled(true);
+        return;
+      }
+      pushedThisIns = false;
+      setInsKey((k) => k + 1);
+    };
+
+    tryPush();
 
     const ro =
       typeof ResizeObserver !== "undefined"
@@ -119,7 +159,9 @@ export default function WebAdSlot({
       typeof IntersectionObserver !== "undefined"
         ? new IntersectionObserver(
             (entries) => {
-              if (entries.some((e) => e.isIntersecting && e.intersectionRatio > 0)) {
+              if (
+                entries.some((e) => e.isIntersecting && e.intersectionRatio > 0)
+              ) {
                 tryPush();
               }
             },
@@ -128,18 +170,36 @@ export default function WebAdSlot({
         : null;
     if (io) io.observe(host);
 
-    const timer = window.setInterval(() => {
-      if (tryPush()) window.clearInterval(timer);
-    }, 600);
-    const stop = window.setTimeout(() => window.clearInterval(timer), 20000);
+    const pushTimer = window.setInterval(() => {
+      tryPush();
+    }, 800);
+
+    // AdSense often returns unfilled on first request for new/low-traffic pages.
+    // Remount the <ins> and request again on a longer cadence.
+    const retryTimer = window.setInterval(() => {
+      const ins = currentIns();
+      if (alreadyFilled(ins)) {
+        setFilled(true);
+        return;
+      }
+      if (!visibleEnough()) return;
+      remountForRetry();
+    }, 12000);
+
+    const stopPush = window.setTimeout(
+      () => window.clearInterval(pushTimer),
+      45000,
+    );
 
     return () => {
+      cancelled = true;
       ro?.disconnect();
       io?.disconnect();
-      window.clearInterval(timer);
-      window.clearTimeout(stop);
+      window.clearInterval(pushTimer);
+      window.clearInterval(retryTimer);
+      window.clearTimeout(stopPush);
     };
-  }, [forceSample, client, unit]);
+  }, [forceSample, client, unit, insKey, slot]);
 
   useEffect(() => {
     if (!collapseUntilReady || forceSample) return;
@@ -147,16 +207,14 @@ export default function WebAdSlot({
     if (!host) return;
 
     const check = () => {
-      const iframe = host.querySelector("iframe");
       const ins = host.querySelector("ins.adsbygoogle");
-      const status = ins?.getAttribute("data-ad-status");
-      if (iframe || status === "filled") {
+      if (alreadyFilled(ins)) {
         setFilled(true);
         return true;
       }
-      if (status === "unfilled") {
+      if (ins?.getAttribute("data-ad-status") === "unfilled") {
         setFilled(false);
-        return true;
+        return false;
       }
       return false;
     };
@@ -174,45 +232,52 @@ export default function WebAdSlot({
     });
 
     const timer = window.setInterval(() => {
-      if (check()) window.clearInterval(timer);
+      check();
     }, 500);
-    const stop = window.setTimeout(() => window.clearInterval(timer), 15000);
+    const stop = window.setTimeout(() => window.clearInterval(timer), 60000);
 
     return () => {
       observer.disconnect();
       window.clearInterval(timer);
       window.clearTimeout(stop);
     };
-  }, [collapseUntilReady, forceSample, unit]);
+  }, [collapseUntilReady, forceSample, unit, insKey]);
 
   if (!forceSample && client && unit) {
     const show = !collapseUntilReady || filled;
+    const isVertical = slot === "vertical";
+    const isBanner = slot === "banner";
     return (
       <div
         ref={hostRef}
         className={`mx-auto overflow-hidden transition-[min-height,margin,padding,opacity] duration-300 ${className}`}
         style={{
-          maxWidth: slot === "banner" ? "100%" : width,
-          width: slot === "vertical" ? width : "100%",
-          minWidth: slot === "vertical" ? width : undefined,
-          minHeight: show ? height : 0,
-          height: collapseUntilReady && !filled ? 0 : undefined,
+          maxWidth: isBanner ? "100%" : width,
+          width: isVertical ? width : "100%",
+          minWidth: isVertical ? width : isBanner ? 320 : undefined,
+          minHeight: show ? (isBanner ? 50 : height) : 0,
+          height: collapseUntilReady && !filled ? 0 : isVertical ? height : undefined,
           opacity: show ? 1 : 0,
           marginBottom: collapseUntilReady && !filled ? 0 : undefined,
         }}
         aria-hidden={!show}
+        data-lp-ad-slot={slot}
+        data-lp-ad-unit={unit}
       >
         <ins
+          key={`${reactId}-${insKey}`}
           className="adsbygoogle"
           style={{
-            display: "block",
-            width: "100%",
-            minHeight: collapseUntilReady && !filled ? 0 : height,
+            display: "inline-block",
+            width: isVertical ? width : "100%",
+            height: isBanner ? 90 : height,
+            minWidth: isBanner ? 320 : isVertical ? width : 250,
+            minHeight: isBanner ? 50 : height,
           }}
           data-ad-client={client}
           data-ad-slot={unit}
-          data-ad-format={slot === "vertical" ? "vertical" : "auto"}
-          data-full-width-responsive={slot === "vertical" ? "false" : "true"}
+          data-ad-format={format}
+          data-full-width-responsive={isVertical ? "false" : "true"}
         />
       </div>
     );

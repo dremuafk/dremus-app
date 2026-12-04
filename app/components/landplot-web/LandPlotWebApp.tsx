@@ -122,20 +122,26 @@ function persistMapView(view: MapView) {
   localStorage.setItem(MAP_VIEW_KEY, JSON.stringify(view));
 }
 
-function newestPlotCentroid(
-  plots: SavedPlot[],
-  crsFor: (p: SavedPlot) => CoordinateSettings,
-): MapView | null {
+function newestSavedPlot(plots: SavedPlot[]): SavedPlot | null {
   let newest: SavedPlot | null = null;
   for (const plot of plots) {
     if (!plot.points.length) continue;
     if (!newest || plot.createdAt > newest.createdAt) newest = plot;
   }
+  return newest;
+}
+
+function newestPlotCentroid(
+  plots: SavedPlot[],
+  crsFor: (p: SavedPlot) => CoordinateSettings,
+): MapView | null {
+  const newest = newestSavedPlot(plots);
   if (!newest) return null;
   const geo = pointsForMap(newest.points, crsFor(newest));
   if (!geo.length) return null;
   const lat = geo.reduce((s, p) => s + p.y, 0) / geo.length;
   const lng = geo.reduce((s, p) => s + p.x, 0) / geo.length;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   return { lat, lng, zoom: 16 };
 }
 
@@ -279,16 +285,27 @@ export default function LandPlotWebApp() {
   const activeCountry =
     COUNTRIES.find((c) => c.code === display.countryCode) ?? COUNTRIES[0];
   const geometry = useMemo(() => assessFromCrs(rows, crs), [rows, crs]);
+  const crsForPlotMemo = useCallback(
+    (plot: SavedPlot): CoordinateSettings =>
+      plot.crs ??
+      CRS_PRESETS.find((c) => c.id === plot.crsId) ??
+      crs,
+    [crs],
+  );
+
   /** Always newest plot, else saved country — used for home intro glide. */
   const homeIntroTarget = useMemo(
-    () =>
-      resolveHomeMapView(plots, activeCountry, (plot) =>
-        plot.crs ??
-        CRS_PRESETS.find((c) => c.id === plot.crsId) ??
-        crs,
-      ),
-    [plots, activeCountry, crs],
+    () => resolveHomeMapView(plots, activeCountry, crsForPlotMemo),
+    [plots, activeCountry, crsForPlotMemo],
   );
+
+  /** Home map draws the newest saved plot (draft rows stay for New plot). */
+  const homeMapPoints = useMemo(() => {
+    const newest = newestSavedPlot(plots);
+    if (!newest) return mapRows;
+    const geo = pointsForMap(newest.points, crsForPlotMemo(newest));
+    return geo.length ? geo : mapRows;
+  }, [plots, crsForPlotMemo, mapRows]);
   /** Search alone drives country + system list (no separate country dropdown). */
   const filteredSystems = useMemo(() => {
     const q = crsSearch.trim().toLowerCase();
@@ -349,14 +366,6 @@ export default function LandPlotWebApp() {
     pendingDrawRef.current = pendingDraw;
   }, [pendingDraw]);
 
-  const applyCrs = (next: CoordinateSettings) => {
-    setCrs(next);
-    persistCrs(next);
-    setCrsPickerOpen(false);
-    setZoneDetectOpen(false);
-    setMessage(`Using ${describeCrs(next)} for New plot.`);
-  };
-
   const updateDisplay = (patch: Partial<DisplayPrefs>) => {
     setDisplay((prev) => {
       const next = { ...prev, ...patch };
@@ -364,16 +373,36 @@ export default function LandPlotWebApp() {
       if (patch.countryCode && patch.countryCode !== prev.countryCode) {
         const country =
           COUNTRIES.find((c) => c.code === next.countryCode) ?? COUNTRIES[0];
-        const view = {
-          ...countryMapView(country),
-          countryCode: country.code,
-        };
-        setHomeMapView(view);
-        persistMapView(view);
+        // Only jump the map to the country when there is no saved plot to focus.
+        if (!newestSavedPlot(plots)) {
+          const view = {
+            ...countryMapView(country),
+            countryCode: country.code,
+          };
+          setHomeMapView(view);
+          persistMapView(view);
+        }
         setMapSeed((s) => s + 1);
       }
       return next;
     });
+  };
+
+  const applyCrs = (next: CoordinateSettings) => {
+    setCrs(next);
+    persistCrs(next);
+    setCrsPickerOpen(false);
+    setZoneDetectOpen(false);
+    // Keep country in sync when the user picks a system from another country list.
+    for (const country of COUNTRIES) {
+      if (systemsForCountry(country).some((p) => p.id === next.id)) {
+        if (country.code !== display.countryCode) {
+          updateDisplay({ countryCode: country.code });
+        }
+        break;
+      }
+    }
+    setMessage(`Using ${describeCrs(next)} for New plot.`);
   };
 
   const updateRow = (id: string, patch: Partial<PlotPoint>) => {
@@ -1187,61 +1216,79 @@ export default function LandPlotWebApp() {
       ) : null}
 
       {tab === "home" ? (
-        <div className="flex-1 min-h-0 flex gap-2 px-2 pt-2 pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
-          <aside className="hidden xl:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
-            <WebAdSlot slot="vertical" />
-          </aside>
-          <div className="flex-1 min-h-0 min-w-0 relative">
-            {prefsReady ? (
-              <PlotGoogleMap
-                key={`home-map-${mapSeed}-${homeIntroTarget.countryCode ?? "xx"}`}
-                points={mapRows}
-                mode="wgs84"
-                fill
-                enableDraw
-                initialCenter={{
-                  lat: WORLD_MAP_VIEW.lat,
-                  lng: WORLD_MAP_VIEW.lng,
-                }}
-                initialZoom={WORLD_MAP_VIEW.zoom}
-                introTarget={{
-                  lat: homeIntroTarget.lat,
-                  lng: homeIntroTarget.lng,
-                  zoom: homeIntroTarget.zoom,
-                }}
-                initialStyle={
-                  display.mapType === "normal" ? "roadmap" : display.mapType
-                }
-                onViewChange={(view) => {
-                  const next = {
-                    ...view,
-                    countryCode: display.countryCode,
-                  };
-                  setHomeMapView(next);
-                  persistMapView(next);
-                }}
-                onDrawComplete={onDrawComplete}
-              />
-            ) : (
-              <div
-                className="h-full min-h-[50vh] rounded-xl flex items-center justify-center text-[13px] opacity-70"
-                style={{ background: paper, color: ink }}
-              >
-                Loading map…
-              </div>
-            )}
-            {message && tab === "home" ? (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[40] rounded-full bg-white/95 px-4 py-2 text-[12px] shadow-md border border-[#E2DDD4] max-w-[90%] text-center">
-                {message}
-              </div>
-            ) : null}
+        <div className="flex-1 min-h-0 flex flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
+          <div className="flex-1 min-h-0 flex gap-2 px-2 pt-2">
+            <aside className="hidden xl:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
+              <WebAdSlot slot="vertical" />
+            </aside>
+            <div className="flex-1 min-h-0 min-w-0 relative">
+              {prefsReady ? (
+                <PlotGoogleMap
+                  key={`home-map-${mapSeed}-${homeIntroTarget.lat.toFixed(5)}-${homeIntroTarget.lng.toFixed(5)}-${homeIntroTarget.zoom}`}
+                  points={homeMapPoints}
+                  mode="wgs84"
+                  fill
+                  enableDraw
+                  initialCenter={{
+                    lat: WORLD_MAP_VIEW.lat,
+                    lng: WORLD_MAP_VIEW.lng,
+                  }}
+                  initialZoom={WORLD_MAP_VIEW.zoom}
+                  introTarget={{
+                    lat: homeIntroTarget.lat,
+                    lng: homeIntroTarget.lng,
+                    zoom: homeIntroTarget.zoom,
+                  }}
+                  initialStyle={
+                    display.mapType === "normal" ? "roadmap" : display.mapType
+                  }
+                  onViewChange={(view) => {
+                    const next = {
+                      ...view,
+                      countryCode: display.countryCode,
+                    };
+                    setHomeMapView(next);
+                    persistMapView(next);
+                  }}
+                  onDrawComplete={onDrawComplete}
+                />
+              ) : (
+                <div
+                  className="h-full min-h-[50vh] rounded-xl flex items-center justify-center text-[13px] opacity-70"
+                  style={{ background: paper, color: ink }}
+                >
+                  Loading map…
+                </div>
+              )}
+              {message && tab === "home" ? (
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[40] rounded-full bg-white/95 px-4 py-2 text-[12px] shadow-md border border-[#E2DDD4] max-w-[90%] text-center">
+                  {message}
+                </div>
+              ) : null}
+            </div>
+            <aside className="hidden xl:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
+              <WebAdSlot slot="vertical" />
+            </aside>
           </div>
-          <aside className="hidden xl:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
-            <WebAdSlot slot="vertical" />
-          </aside>
+          {/* Banner for phones/tablets — side rails only show at xl+. */}
+          <div className="xl:hidden shrink-0 px-2 pb-1 pt-1 flex justify-center min-h-0">
+            <WebAdSlot
+              slot="banner"
+              collapseUntilReady
+              className="w-full max-w-[728px]"
+            />
+          </div>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 w-full max-w-[1200px] mx-auto px-3 pt-4 pb-24 flex gap-3 items-stretch overflow-hidden">
+        <div className="flex-1 min-h-0 w-full max-w-[1200px] mx-auto px-3 pt-4 pb-24 flex flex-col gap-2 overflow-hidden">
+          <div className="xl:hidden shrink-0 flex justify-center">
+            <WebAdSlot
+              slot="banner"
+              collapseUntilReady
+              className="w-full max-w-[728px]"
+            />
+          </div>
+          <div className="flex-1 min-h-0 flex gap-3 items-stretch overflow-hidden">
           <aside className="hidden xl:flex self-start flex-col gap-3 shrink-0 w-[160px] max-h-full overflow-y-auto">
             <WebAdSlot slot="vertical" />
           </aside>
@@ -1531,6 +1578,9 @@ export default function LandPlotWebApp() {
                     <div className="rounded-xl border border-[#E2DDD4] bg-[#f7f5f2] px-3 py-2 text-[14px] font-bold">
                       {describeCrs(crs)}
                     </div>
+                    <p className="text-[12px] opacity-80">
+                      Country: <strong>{activeCountry.name}</strong>
+                    </p>
                     <label className="block text-[13px]">
                       Search country or system
                       <input
@@ -1610,6 +1660,26 @@ export default function LandPlotWebApp() {
                     <Icon icon="mdi:chevron-down" className="w-5 h-5 opacity-60" />
                   </summary>
                   <div className="px-4 pb-4 space-y-3 border-t border-[#E2DDD4] pt-3">
+                    <label className="block text-[13px]">
+                      Country
+                      <select
+                        value={display.countryCode}
+                        onChange={(e) =>
+                          updateDisplay({ countryCode: e.target.value })
+                        }
+                        className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E2DDD4] bg-white text-[14px]"
+                      >
+                        {COUNTRIES.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <p className="text-[12px] opacity-70">
+                      Saved on this computer. Used for the coordinate list and
+                      as the home map destination when no plot is saved.
+                    </p>
                     <label className="block text-[13px]">
                       Default map
                       <select
@@ -1741,6 +1811,7 @@ Addis Ababa`}
           <aside className="hidden xl:flex sticky top-20 flex-col gap-3 shrink-0 w-[160px]">
             <WebAdSlot slot="vertical" />
           </aside>
+          </div>
         </div>
       )}
 
