@@ -8,6 +8,12 @@ import {
   ADSENSE_SLOT_RECTANGLE,
   ADSENSE_SLOT_VERTICAL,
 } from "@/lib/adsense";
+import {
+  ADSTERRA_INVOKE_HOST,
+  adsterraKeyFor,
+  adsterraSizeFor,
+  hasAdsterra,
+} from "@/lib/adsterra";
 import { appDetailPath, apps } from "@/lib/apps";
 import { asset } from "@/lib/paths";
 
@@ -274,9 +280,85 @@ function HouseAd({
   );
 }
 
+function AdsterraBanner({
+  slot,
+  className,
+}: {
+  slot: AdSlotKind;
+  className: string;
+}) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const key = adsterraKeyFor(slot);
+  const { width, height } = adsterraSizeFor(slot);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host || !key) return;
+    host.innerHTML = "";
+
+    // Adsterra’s invoke.js reads window.atOptions at load time.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).atOptions = {
+      key,
+      format: "iframe",
+      height,
+      width,
+      params: {},
+    };
+
+    const conf = document.createElement("script");
+    conf.type = "text/javascript";
+    conf.text = `atOptions = ${JSON.stringify({
+      key,
+      format: "iframe",
+      height,
+      width,
+      params: {},
+    })};`;
+
+    const script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src = `https://${ADSTERRA_INVOKE_HOST}/${key}/invoke.js`;
+    script.async = true;
+
+    host.appendChild(conf);
+    host.appendChild(script);
+
+    return () => {
+      host.innerHTML = "";
+    };
+  }, [key, width, height, slot]);
+
+  if (!key) return null;
+
+  return (
+    <div
+      ref={hostRef}
+      className={`mx-auto overflow-hidden rounded-md bg-[#f3eee6] ${className}`}
+      style={{
+        width: slot === "vertical" ? width : "100%",
+        maxWidth: slot === "banner" ? 728 : width,
+        minHeight: height,
+        height: slot === "banner" ? 90 : height,
+      }}
+      data-lp-ad-slot={slot}
+      data-lp-ad-adsterra="1"
+      aria-label="Advertisement"
+    />
+  );
+}
+
+function nextFallback(
+  from: "adsense" | "adsterra",
+  slot: AdSlotKind,
+): "adsterra" | "house" {
+  if (from === "adsense" && hasAdsterra(slot)) return "adsterra";
+  return "house";
+}
+
 /**
- * Safe ads: show house ads immediately (your apps).
- * If AdSense fills (once the site is Ready), switch to Google.
+ * Waterfall: AdSense (when Ready) → Adsterra banners → house ads (your apps).
+ * House shows first so slots are never empty while networks load / review.
  */
 export default function WebAdSlot({
   slot = "banner",
@@ -293,18 +375,21 @@ export default function WebAdSlot({
   const { width, height } = SIZES[slot];
   const canAdSense = Boolean(client && unit) && !sample && !ADSENSE_SAMPLE;
   // House first so the slot is never empty while AdSense is “Getting ready”.
-  const [mode, setMode] = useState<"house" | "adsense">("house");
+  const [mode, setMode] = useState<"house" | "adsense" | "adsterra">("house");
   const [probing, setProbing] = useState(false);
 
-  // After mount, briefly probe AdSense; keep Google only if it actually fills.
+  // After mount: try AdSense, else Adsterra; keep only if it fills / is configured.
   useEffect(() => {
-    if (!canAdSense) return;
-    const start = window.setTimeout(() => {
-      setProbing(true);
-      setMode("adsense");
-    }, 600);
-    return () => window.clearTimeout(start);
-  }, [canAdSense, slot]);
+    if (sample || ADSENSE_SAMPLE) return;
+    if (canAdSense) {
+      const start = window.setTimeout(() => {
+        setProbing(true);
+        setMode("adsense");
+      }, 600);
+      return () => window.clearTimeout(start);
+    }
+    if (hasAdsterra(slot)) setMode("adsterra");
+  }, [canAdSense, sample, slot]);
 
   useEffect(() => {
     if (!canAdSense || mode !== "adsense") return;
@@ -339,7 +424,7 @@ export default function WebAdSlot({
         return true;
       }
       if (ins.getAttribute("data-ad-status") === "unfilled") {
-        setMode("house");
+        setMode(nextFallback("adsense", slot));
         setProbing(false);
         return false;
       }
@@ -394,7 +479,7 @@ export default function WebAdSlot({
         return;
       }
       if (ins?.getAttribute("data-ad-status") === "unfilled") {
-        setMode("house");
+        setMode(nextFallback("adsense", slot));
         setProbing(false);
         return;
       }
@@ -408,7 +493,7 @@ export default function WebAdSlot({
         setProbing(false);
         return;
       }
-      setMode("house");
+      setMode(nextFallback("adsense", slot));
       setProbing(false);
     }, ADSENSE_WAIT_MS);
 
@@ -429,6 +514,10 @@ export default function WebAdSlot({
     }, 1600);
     return () => window.clearTimeout(t);
   }, [probing, mode, slot]);
+
+  if (mode === "adsterra" && hasAdsterra(slot)) {
+    return <AdsterraBanner slot={slot} className={className} />;
+  }
 
   if (!canAdSense || mode === "house") {
     if (collapseUntilReady && !canAdSense) return null;
