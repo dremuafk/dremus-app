@@ -165,6 +165,14 @@ table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border:1px solid #E2DDD4;padding:6px 8px;text-align:left}
 th{background:#1F4E5F12}
 img,canvas{max-width:100%}
+.landplot-report-map-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:200px 200px 280px;gap:10px;width:100%}
+.landplot-report-map-100{grid-column:1;grid-row:1/3}
+.landplot-report-map-500{grid-column:2;grid-row:1}
+.landplot-report-map-1k{grid-column:2;grid-row:2}
+.landplot-report-map-15k{grid-column:1/3;grid-row:3}
+.landplot-report-map-cell,.landplot-report-map-cell>div{height:100%;min-height:0}
+.landplot-report-pictures{break-before:page;page-break-before:always}
+@media print{.print\\:hidden{display:none!important}}
 </style></head><body>${html}</body></html>`;
     const blob = new Blob([doc], { type: "text/html;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -307,7 +315,7 @@ img,canvas{max-width:100%}
           ) : null}
           <div
             id="landplot-report-sheet"
-            className="p-4 space-y-4 max-w-3xl mx-auto pb-10 flex-1"
+            className="p-4 space-y-4 max-w-4xl mx-auto pb-10 flex-1 landplot-report-print"
           >
             <h1 className="text-[22px] font-bold">{title}</h1>
             {plot.referenceNumber ? (
@@ -325,38 +333,17 @@ img,canvas{max-width:100%}
             </p>
             {plot.notes ? (
               <p className="text-[13px]">Notes: {plot.notes}</p>
-            ) : null}
-
-            <div className="grid gap-3 sm:grid-cols-2 print:grid-cols-2">
-              {VIEW_RADII.map((view) => (
-                <ReportMapPanel
-                  key={view.label}
-                  points={mapPoints}
-                  center={center}
-                  radiusMeters={view.meters}
-                  label={view.label}
-                  fillColor={fill}
-                  strokeColor={stroke}
-                />
-              ))}
-            </div>
-
+            ) : (
+              <p className="text-[13px]">Notes:</p>
+            )}
             {plot.pictures && plot.pictures.length ? (
-              <div>
-                <h2 className="font-bold text-[14px] mb-2">Pictures</h2>
-                <div className="grid grid-cols-2 gap-2">
-                  {plot.pictures.slice(0, 8).map((src, i) => (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      key={`${i}-${src.slice(0, 20)}`}
-                      src={src}
-                      alt={`Picture ${i + 1}`}
-                      className="w-full aspect-video object-cover rounded-xl border border-[#E2DDD4]"
-                    />
-                  ))}
-                </div>
-              </div>
-            ) : null}
+              <p className="text-[13px]">
+                Pictures: {plot.pictures.length}. They follow on the next
+                page(s).
+              </p>
+            ) : (
+              <p className="text-[13px]">Pictures: none attached</p>
+            )}
 
             <h2 className="font-bold text-[14px]">Original coordinates</h2>
             <div className="overflow-x-auto rounded-xl border border-[#E2DDD4] bg-white">
@@ -432,6 +419,77 @@ img,canvas{max-width:100%}
                 </table>
               </div>
             )}
+
+            {/*
+              2×3 map table:
+              [100m rowspan 2] [500m]
+              [               ] [1km ]
+              [1.5km colspan 2      ]
+            */}
+            <div className="landplot-report-map-grid">
+              <div className="landplot-report-map-cell landplot-report-map-100">
+                <ReportMapPanel
+                  points={mapPoints}
+                  center={center}
+                  radiusMeters={VIEW_RADII[0].meters}
+                  label={VIEW_RADII[0].label}
+                  fillColor={fill}
+                  strokeColor={stroke}
+                  mapHeight="100%"
+                  className="h-full"
+                />
+              </div>
+              <div className="landplot-report-map-cell landplot-report-map-500">
+                <ReportMapPanel
+                  points={mapPoints}
+                  center={center}
+                  radiusMeters={VIEW_RADII[1].meters}
+                  label={VIEW_RADII[1].label}
+                  fillColor={fill}
+                  strokeColor={stroke}
+                  mapHeight="200px"
+                />
+              </div>
+              <div className="landplot-report-map-cell landplot-report-map-1k">
+                <ReportMapPanel
+                  points={mapPoints}
+                  center={center}
+                  radiusMeters={VIEW_RADII[2].meters}
+                  label={VIEW_RADII[2].label}
+                  fillColor={fill}
+                  strokeColor={stroke}
+                  mapHeight="200px"
+                />
+              </div>
+              <div className="landplot-report-map-cell landplot-report-map-15k">
+                <ReportMapPanel
+                  points={mapPoints}
+                  center={center}
+                  radiusMeters={VIEW_RADII[3].meters}
+                  label={VIEW_RADII[3].label}
+                  fillColor={fill}
+                  strokeColor={stroke}
+                  mapHeight="260px"
+                />
+              </div>
+            </div>
+
+            {plot.pictures && plot.pictures.length ? (
+              <div className="landplot-report-pictures">
+                <h2 className="font-bold text-[14px] mb-2">Pictures</h2>
+                <div className="grid grid-cols-2 gap-2">
+                  {plot.pictures.slice(0, 8).map((src, i) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      key={`${i}-${src.slice(0, 20)}`}
+                      src={src}
+                      alt={`Picture ${i + 1}`}
+                      className="w-full aspect-video object-cover rounded-xl border border-[#E2DDD4]"
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
             <div className="flex flex-wrap gap-2 print:hidden pt-2">
               <button

@@ -13,6 +13,8 @@ type Props = {
   fillColor?: string;
   strokeColor?: string;
   className?: string;
+  /** CSS height for the map canvas (taller cells for rowspan). */
+  mapHeight?: string;
 };
 
 function zoomForRadius(lat: number, radiusMeters: number, sizePx: number) {
@@ -33,6 +35,7 @@ export default function ReportMapPanel({
   fillColor = "rgba(31, 78, 95, 0.4)",
   strokeColor = "#1F4E5F",
   className = "",
+  mapHeight = "220px",
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
 
@@ -44,7 +47,11 @@ export default function ReportMapPanel({
     (async () => {
       const L = (await import("leaflet")).default;
       if (cancelled || !hostRef.current) return;
-      const size = Math.min(hostRef.current.clientWidth || 360, 420);
+      const size = Math.min(
+        hostRef.current.clientWidth || 360,
+        hostRef.current.clientHeight || 220,
+        520,
+      );
       const zoom = zoomForRadius(center.lat, radiusMeters, size);
       map = L.map(hostRef.current, {
         center: [center.lat, center.lng],
@@ -109,12 +116,20 @@ export default function ReportMapPanel({
     };
   }, [points, center.lat, center.lng, radiusMeters, fillColor, strokeColor]);
 
+  const fillParent = mapHeight === "100%" || mapHeight === "100";
+
   return (
-    <div className={`rounded-xl overflow-hidden border border-[#E2DDD4] bg-white ${className}`}>
-      <p className="px-3 py-1.5 text-[12px] font-semibold" style={{ color: "#1F4E5F" }}>
+    <div
+      className={`rounded-xl overflow-hidden border border-[#E2DDD4] bg-white flex flex-col min-h-0 h-full ${className}`}
+    >
+      <p className="px-3 py-1.5 text-[12px] font-semibold shrink-0" style={{ color: "#1F4E5F" }}>
         {label}
       </p>
-      <div ref={hostRef} className="w-full h-[220px] bg-[#e8eef1]" />
+      <div
+        ref={hostRef}
+        className="w-full flex-1 min-h-0 bg-[#e8eef1]"
+        style={fillParent ? undefined : { height: mapHeight, minHeight: mapHeight }}
+      />
     </div>
   );
 }

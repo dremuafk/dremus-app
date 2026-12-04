@@ -118,27 +118,6 @@ function persistDisplay(display: DisplayPrefs) {
   localStorage.setItem(DISPLAY_KEY, JSON.stringify(display));
 }
 
-function loadMapView(): MapView | null {
-  try {
-    const raw = localStorage.getItem(MAP_VIEW_KEY);
-    if (!raw) return null;
-    const v = JSON.parse(raw) as MapView;
-    if (
-      typeof v.lat === "number" &&
-      typeof v.lng === "number" &&
-      typeof v.zoom === "number" &&
-      Number.isFinite(v.lat) &&
-      Number.isFinite(v.lng) &&
-      Number.isFinite(v.zoom)
-    ) {
-      return v;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 function persistMapView(view: MapView) {
   localStorage.setItem(MAP_VIEW_KEY, JSON.stringify(view));
 }
@@ -160,24 +139,19 @@ function newestPlotCentroid(
   return { lat, lng, zoom: 16 };
 }
 
+/** Home destination: newest plot, else saved country (never a stale pan). */
 function resolveHomeMapView(
   plots: SavedPlot[],
   country: CountryRegion,
   crsFor: (p: SavedPlot) => CoordinateSettings,
-  saved: MapView | null,
 ): MapView {
-  // Prefer last camera if it matches the selected country (or no country stamp yet).
-  if (
-    saved &&
-    (!saved.countryCode || saved.countryCode === country.code)
-  ) {
-    return { ...saved, countryCode: country.code };
-  }
   const fromPlot = newestPlotCentroid(plots, crsFor);
   if (fromPlot) return { ...fromPlot, countryCode: country.code };
   const c = countryMapView(country);
   return { ...c, countryCode: country.code };
 }
+
+const WORLD_MAP_VIEW: MapView = { lat: 8, lng: 20, zoom: 2 };
 
 function formatAreaPref(m2: number | null, unit: DisplayPrefs["areaUnit"]): string {
   if (m2 == null || !Number.isFinite(m2)) return "—";
@@ -305,6 +279,16 @@ export default function LandPlotWebApp() {
   const activeCountry =
     COUNTRIES.find((c) => c.code === display.countryCode) ?? COUNTRIES[0];
   const geometry = useMemo(() => assessFromCrs(rows, crs), [rows, crs]);
+  /** Always newest plot, else saved country — used for home intro glide. */
+  const homeIntroTarget = useMemo(
+    () =>
+      resolveHomeMapView(plots, activeCountry, (plot) =>
+        plot.crs ??
+        CRS_PRESETS.find((c) => c.id === plot.crsId) ??
+        crs,
+      ),
+    [plots, activeCountry, crs],
+  );
   /** Search alone drives country + system list (no separate country dropdown). */
   const filteredSystems = useMemo(() => {
     const q = crsSearch.trim().toLowerCase();
@@ -355,12 +339,7 @@ export default function LandPlotWebApp() {
       plot.crs ??
       CRS_PRESETS.find((c) => c.id === plot.crsId) ??
       loadedCrs;
-    const view = resolveHomeMapView(
-      loadedPlots,
-      country,
-      crsFor,
-      loadMapView(),
-    );
+    const view = resolveHomeMapView(loadedPlots, country, crsFor);
     setHomeMapView(view);
     persistMapView(view);
     setPrefsReady(true);
@@ -1215,16 +1194,21 @@ export default function LandPlotWebApp() {
           <div className="flex-1 min-h-0 min-w-0 relative">
             {prefsReady ? (
               <PlotGoogleMap
-                key={`home-map-${mapSeed}-${homeMapView.countryCode ?? "xx"}`}
+                key={`home-map-${mapSeed}-${homeIntroTarget.countryCode ?? "xx"}`}
                 points={mapRows}
                 mode="wgs84"
                 fill
                 enableDraw
                 initialCenter={{
-                  lat: homeMapView.lat,
-                  lng: homeMapView.lng,
+                  lat: WORLD_MAP_VIEW.lat,
+                  lng: WORLD_MAP_VIEW.lng,
                 }}
-                initialZoom={homeMapView.zoom}
+                initialZoom={WORLD_MAP_VIEW.zoom}
+                introTarget={{
+                  lat: homeIntroTarget.lat,
+                  lng: homeIntroTarget.lng,
+                  zoom: homeIntroTarget.zoom,
+                }}
                 initialStyle={
                   display.mapType === "normal" ? "roadmap" : display.mapType
                 }

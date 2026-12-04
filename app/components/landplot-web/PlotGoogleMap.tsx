@@ -19,9 +19,14 @@ type Props = {
   pickMode?: boolean;
   /** Initial basemap; matches Settings “Default map”. */
   initialStyle?: MapStyle;
-  /** Home/start camera (last plot, saved view, or country). */
+  /** First paint camera (home starts at world zoom before intro). */
   initialCenter?: { lat: number; lng: number };
   initialZoom?: number;
+  /**
+   * When set, map starts at initialCenter/zoom then eases into this target
+   * (phone/PC home: world → newest plot or country).
+   */
+  introTarget?: { lat: number; lng: number; zoom: number };
   /** Persist pan/zoom (debounced by parent). */
   onViewChange?: (view: {
     lat: number;
@@ -83,6 +88,7 @@ export default function PlotGoogleMap({
   initialStyle = "hybrid",
   initialCenter,
   initialZoom = 15,
+  introTarget,
   onViewChange,
   fillColor = "rgba(31, 78, 95, 0.4)",
   strokeColor = ink,
@@ -111,6 +117,11 @@ export default function PlotGoogleMap({
   const onViewChangeRef = useRef(onViewChange);
   onViewChangeRef.current = onViewChange;
   const skipViewPersistRef = useRef(0);
+  const introTargetRef = useRef(introTarget);
+  introTargetRef.current = introTarget;
+  const introBusyRef = useRef(false);
+  const userTookMapRef = useRef(false);
+  const glideTokenRef = useRef(0);
 
   const [style, setStyle] = useState<MapStyle>(initialStyle);
   const [error, setError] = useState("");
@@ -232,6 +243,7 @@ export default function PlotGoogleMap({
 
         let persistTimer: number | null = null;
         const emitView = () => {
+          if (introBusyRef.current) return;
           const center = map.getCenter();
           const zoom = map.getZoom();
           if (skipViewPersistRef.current > 0) {
@@ -249,6 +261,17 @@ export default function PlotGoogleMap({
         };
         map.on("moveend", emitView);
         map.on("zoomend", emitView);
+        const markUserMoved = () => {
+          if (glideTokenRef.current !== 0) {
+            userTookMapRef.current = true;
+            glideTokenRef.current += 1;
+          }
+        };
+        map.on("dragstart", markUserMoved);
+        map.on("zoomstart", () => {
+          if (introBusyRef.current) return;
+          markUserMoved();
+        });
 
         setMapReady(true);
         setError("");
@@ -268,10 +291,14 @@ export default function PlotGoogleMap({
 
     return () => {
       cancelled = true;
+      glideTokenRef.current += 1;
+      introBusyRef.current = false;
       if (resize) window.removeEventListener("resize", resize);
       if (mapRef.current) {
         mapRef.current.off("moveend");
         mapRef.current.off("zoomend");
+        mapRef.current.off("dragstart");
+        mapRef.current.off("zoomstart");
         mapRef.current.remove();
         mapRef.current = null;
         tilesRef.current = null;
@@ -283,6 +310,79 @@ export default function PlotGoogleMap({
     // initialCenter/zoom only seed first paint; remount via parent key to relocate.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
+
+  // World → plot/country intro (same ease as phone/PC home).
+  useEffect(() => {
+    const map = mapRef.current;
+    const target = introTargetRef.current;
+    if (!map || !mapReady || !target) return;
+
+    let cancelled = false;
+    const token = ++glideTokenRef.current;
+    userTookMapRef.current = false;
+    introBusyRef.current = true;
+
+    const easeInOut = (t: number) =>
+      t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+    (async () => {
+      const startLat = initialCenter?.lat ?? 8;
+      const startLng = initialCenter?.lng ?? 20;
+      const startZoom =
+        Number.isFinite(initialZoom) && initialZoom > 0 ? initialZoom : 2;
+      try {
+        map.setView([startLat, startLng], startZoom, { animate: false });
+      } catch {
+        /* map may be mid-teardown */
+      }
+      await new Promise((r) => window.setTimeout(r, 900));
+      if (
+        cancelled ||
+        token !== glideTokenRef.current ||
+        userTookMapRef.current
+      ) {
+        introBusyRef.current = false;
+        return;
+      }
+      const endZoom =
+        Number.isFinite(target.zoom) && target.zoom > 0 ? target.zoom : 13;
+      const steps = 28;
+      for (let step = 1; step <= steps; step++) {
+        if (
+          cancelled ||
+          token !== glideTokenRef.current ||
+          userTookMapRef.current
+        ) {
+          break;
+        }
+        const t = step / steps;
+        const eased = easeInOut(t);
+        const lat = startLat + (target.lat - startLat) * eased;
+        const lng = startLng + (target.lng - startLng) * eased;
+        const zoom = startZoom + (endZoom - startZoom) * eased;
+        try {
+          map.setView([lat, lng], zoom, { animate: false });
+        } catch {
+          break;
+        }
+        await new Promise((r) => window.setTimeout(r, 110));
+      }
+      introBusyRef.current = false;
+      if (!cancelled && token === glideTokenRef.current && !userTookMapRef.current) {
+        onViewChangeRef.current?.({
+          lat: target.lat,
+          lng: target.lng,
+          zoom: endZoom,
+        });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      introBusyRef.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -361,8 +461,11 @@ export default function PlotGoogleMap({
       }
       group.addTo(map);
       overlayRef.current = group;
-      if (latLngs.length === 1) map.setView(latLngs[0], 17);
-      else map.fitBounds(L.latLngBounds(latLngs).pad(0.18));
+      // Home intro owns the camera; do not jump to draft points.
+      if (!introTargetRef.current && !introBusyRef.current) {
+        if (latLngs.length === 1) map.setView(latLngs[0], 17);
+        else map.fitBounds(L.latLngBounds(latLngs).pad(0.18));
+      }
       map.invalidateSize();
     })();
 

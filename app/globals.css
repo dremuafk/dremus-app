@@ -15,6 +15,74 @@
   border-right-color: #1f4e5f !important;
 }
 
+/* Report map layout: 2 cols × 3 rows with merges */
+.landplot-report-map-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 200px 200px 280px;
+  gap: 10px;
+  width: 100%;
+}
+.landplot-report-map-100 {
+  grid-column: 1;
+  grid-row: 1 / 3;
+}
+.landplot-report-map-500 {
+  grid-column: 2;
+  grid-row: 1;
+}
+.landplot-report-map-1k {
+  grid-column: 2;
+  grid-row: 2;
+}
+.landplot-report-map-15k {
+  grid-column: 1 / 3;
+  grid-row: 3;
+}
+.landplot-report-map-cell {
+  min-height: 0;
+  height: 100%;
+}
+.landplot-report-map-cell > div {
+  height: 100%;
+}
+@media (max-width: 640px) {
+  .landplot-report-map-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: 420px 200px 200px 260px;
+  }
+  .landplot-report-map-100 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .landplot-report-map-500 {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .landplot-report-map-1k {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .landplot-report-map-15k {
+    grid-column: 1;
+    grid-row: 4;
+  }
+}
+
+@media print {
+  .landplot-report-pictures {
+    break-before: page;
+    page-break-before: always;
+  }
+  .landplot-report-map-grid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .print\:hidden {
+    display: none !important;
+  }
+}
+
 :root {
   --color-navy: #0f1a2a;
   --color-navy-mid: #1a2d45;
