@@ -15,6 +15,9 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_BASE_PATH: basePath,
   },
+  experimental: {
+    optimizePackageImports: ["@iconify/react", "framer-motion"],
+  },
 };
 
 export default nextConfig;

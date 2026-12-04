@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import LandPlotWebApp from "@/app/components/landplot-web/LandPlotWebApp";
+import LandPlotWebLoader from "./LandPlotWebLoader";
 
 export const metadata: Metadata = {
   title: "LandPlot Mapper Online",
@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-/** AdSense script loads once in root layout; page-level auto-ads are not enabled here (manual slots only). */
+/** Heavy map/PDF code loads only on this route via client dynamic import. */
 export default function LandPlotWebPage() {
-  return <LandPlotWebApp />;
+  return <LandPlotWebLoader />;
 }

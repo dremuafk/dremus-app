@@ -2,14 +2,14 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
-import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { auth, isAdminUser } from "@/lib/firebase";
+import type { User } from "firebase/auth";
 
 type AuthContextValue = {
   user: User | null;
@@ -25,27 +25,82 @@ const AuthContext = createContext<AuthContextValue>({
   logout: async () => {},
 });
 
+function computeIsAdmin(user: User | null): boolean {
+  return (
+    !!user?.emailVerified &&
+    (user.email || "").trim().toLowerCase() === "murtessaafework@gmail.com"
+  );
+}
+
+/**
+ * Defers Firebase until after first paint so public pages are not blocked
+ * by the auth SDK on every visit. Admin nav appears once auth is ready.
+ */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    return onAuthStateChanged(auth, (next) => {
-      setUser(next);
-      setReady(true);
-    });
+    let cancelled = false;
+    let unsub: (() => void) | undefined;
+    let idleId: number | undefined;
+    let timeoutId: number | undefined;
+
+    const start = async () => {
+      try {
+        const [{ onAuthStateChanged }, { auth }] = await Promise.all([
+          import("firebase/auth"),
+          import("@/lib/firebase"),
+        ]);
+        if (cancelled) return;
+        unsub = onAuthStateChanged(auth, (next) => {
+          if (cancelled) return;
+          setUser(next);
+          setReady(true);
+        });
+      } catch {
+        if (!cancelled) setReady(true);
+      }
+    };
+
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      idleId = window.requestIdleCallback(() => void start(), {
+        timeout: 2200,
+      });
+    } else {
+      timeoutId = setTimeout(() => void start(), 900) as unknown as number;
+    }
+
+    return () => {
+      cancelled = true;
+      unsub?.();
+      if (
+        idleId != null &&
+        typeof window !== "undefined" &&
+        "cancelIdleCallback" in window
+      ) {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timeoutId != null) clearTimeout(timeoutId);
+    };
+  }, []);
+
+  const logout = useCallback(async () => {
+    const [{ signOut }, { auth }] = await Promise.all([
+      import("firebase/auth"),
+      import("@/lib/firebase"),
+    ]);
+    await signOut(auth);
   }, []);
 
   const value = useMemo(
     () => ({
       user,
       ready,
-      isAdmin: isAdminUser(user),
-      logout: async () => {
-        await signOut(auth);
-      },
+      isAdmin: computeIsAdmin(user),
+      logout,
     }),
-    [user, ready],
+    [user, ready, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

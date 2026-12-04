@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import Script from "next/script";
 import { Montserrat } from "next/font/google";
 import {
   GOOGLE_SITE_VERIFICATION,
@@ -10,8 +9,8 @@ import {
   SITE_URL,
 } from "@/lib/site";
 import { CONTACT_EMAIL, CONTACT_TELEGRAM } from "@/lib/apps";
-import { ADSENSE_CLIENT } from "@/lib/adsense";
 import { AuthProvider } from "./components/AuthProvider";
+import DeferredAdSense from "./components/DeferredAdSense";
 import "./globals.css";
 
 const montserrat = Montserrat({
@@ -19,6 +18,7 @@ const montserrat = Montserrat({
   subsets: ["latin"],
   display: "swap",
   weight: ["400", "500", "900"],
+  preload: true,
 });
 
 export const metadata: Metadata = {
@@ -129,12 +129,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className={`${montserrat.variable} antialiased`}>
-        <Script
-          async
-          src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`}
-          crossOrigin="anonymous"
-          strategy="afterInteractive"
-        />
+        <DeferredAdSense />
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
