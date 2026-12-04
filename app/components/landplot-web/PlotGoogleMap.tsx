@@ -161,6 +161,8 @@ export default function PlotGoogleMap({
   const skipStyleReloadRef = useRef(true);
   const [error, setError] = useState("");
   const [mapReady, setMapReady] = useState(false);
+  /** Basemap painted at least once — overlays wait so first tiles aren't blocked. */
+  const [tilesPainted, setTilesPainted] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [drawing, setDrawing] = useState(false);
@@ -272,13 +274,21 @@ export default function PlotGoogleMap({
           subdomains: ["0", "1", "2", "3"],
           maxZoom: 20,
           updateWhenIdle: false,
-          keepBuffer: 2,
+          updateWhenZooming: false,
+          keepBuffer: 1,
           attribution: "&copy; Google",
         });
         tiles.addTo(map);
         mapRef.current = map;
         tilesRef.current = tiles;
         skipStyleReloadRef.current = true;
+        // First paint as soon as any tile arrives (don't wait for full viewport).
+        tiles.once("load", () => {
+          if (!cancelled) setTilesPainted(true);
+        });
+        window.setTimeout(() => {
+          if (!cancelled) setTilesPainted(true);
+        }, 450);
 
         let persistTimer: number | null = null;
         const emitView = () => {
@@ -340,6 +350,7 @@ export default function PlotGoogleMap({
         draftLayerRef.current = null;
       }
       setMapReady(false);
+      setTilesPainted(false);
     };
     // initialCenter/zoom only seed first paint; remount via parent key to relocate.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -495,7 +506,8 @@ export default function PlotGoogleMap({
         subdomains: ["0", "1", "2", "3"],
         maxZoom: 20,
         updateWhenIdle: false,
-        keepBuffer: 2,
+        updateWhenZooming: false,
+        keepBuffer: 1,
         attribution: "&copy; Google",
       });
       tiles.addTo(map);
@@ -504,10 +516,10 @@ export default function PlotGoogleMap({
     })();
   }, [style, mapReady, mode]);
 
-  // Saved plot overlay(s) when not drawing.
+  // Saved plot overlay(s) after first tiles — keep the basemap free to paint first.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady || mode !== "wgs84" || drawing) return;
+    if (!map || !mapReady || !tilesPainted || mode !== "wgs84" || drawing) return;
 
     let cancelled = false;
     (async () => {
@@ -624,6 +636,7 @@ export default function PlotGoogleMap({
     points,
     plotOverlays,
     mapReady,
+    tilesPainted,
     mode,
     drawing,
     fillColor,

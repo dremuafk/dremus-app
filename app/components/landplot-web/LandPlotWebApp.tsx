@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import { Icon } from "@iconify/react";
 import {
   assessFromCrs,
@@ -29,24 +30,10 @@ import {
   type CountryRegion,
 } from "@/lib/landplot-web/crs";
 import { preloadLeaflet } from "@/lib/landplot-web/leaflet-loader";
-import {
-  downloadBytes,
-  downloadText,
-  importedRecordsToMarkerText,
-  parseAnyPlotBytes,
-  parseCoordinateText,
-  plotToCsv,
-  plotToKml,
-  plotToKmz,
-  plotToXlsx,
-  plotsPackageZip,
-  plotsToCsv,
-  plotsToKml,
-  plotsToKmz,
-  plotsToXlsx,
-  type ExportFileKind,
-  type ExportPlot,
-  type ImportedRecord,
+import type {
+  ExportFileKind,
+  ExportPlot,
+  ImportedRecord,
 } from "@/lib/landplot-web/io";
 import { readPictureText } from "@/lib/landplot-web/picture-text";
 import {
@@ -55,14 +42,13 @@ import {
   persistPicturesSafe,
 } from "@/lib/landplot-web/picture-store";
 import { pointsForMap } from "@/lib/landplot-web/transform";
-import ImportMenu, { type ImportMenuChoice } from "./ImportMenu";
-import PlotDetailView, { type DetailPlot } from "./PlotDetailView";
+import type { ImportMenuChoice } from "./ImportMenu";
+import type { DetailPlot } from "./PlotDetailView";
 import PlotGoogleMap, {
   type DrawnVertex,
   type MapPlotOverlay,
 } from "./PlotGoogleMap";
-import PlotReportView, { type ReportInput } from "./PlotReportView";
-import PlotReviewView from "./PlotReviewView";
+import type { ReportInput } from "./PlotReportView";
 import PlotColorPicker, { DEFAULT_PLOT_STYLE } from "./PlotColorPicker";
 import AppToast, {
   type ToastAction,
@@ -70,6 +56,16 @@ import AppToast, {
   type ToastTone,
 } from "./AppToast";
 import WebAdSlot from "./WebAdSlot";
+
+/** Heavy panels — keep them out of the home-map first paint chunk. */
+const ImportMenu = dynamic(() => import("./ImportMenu"), { ssr: false });
+const PlotDetailView = dynamic(() => import("./PlotDetailView"), { ssr: false });
+const PlotReportView = dynamic(() => import("./PlotReportView"), { ssr: false });
+const PlotReviewView = dynamic(() => import("./PlotReviewView"), { ssr: false });
+
+async function loadIo() {
+  return import("@/lib/landplot-web/io");
+}
 
 type Tab = "home" | "new" | "saved" | "settings";
 type CoordMode = "wgs84" | "meters";
@@ -288,12 +284,16 @@ function safeFileBase(name: string) {
 
 export default function LandPlotWebApp() {
   const [tab, setTab] = useState<Tab>("home");
-  const [crs, setCrs] = useState<CoordinateSettings>(DEFAULT_CRS);
+  const [crs, setCrs] = useState<CoordinateSettings>(() =>
+    typeof window !== "undefined" ? loadCrs() : DEFAULT_CRS,
+  );
   const [name, setName] = useState("");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [rows, setRows] = useState<PlotPoint[]>([emptyRow(0)]);
-  const [plots, setPlots] = useState<SavedPlot[]>([]);
+  const [plots, setPlots] = useState<SavedPlot[]>(() =>
+    typeof window !== "undefined" ? loadPlots() : [],
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
   const toastIdRef = useRef(0);
@@ -319,17 +319,24 @@ export default function LandPlotWebApp() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [savedQuery, setSavedQuery] = useState("");
   const [crsSearch, setCrsSearch] = useState("");
-  const [display, setDisplay] = useState<DisplayPrefs>(DEFAULT_DISPLAY);
+  const [display, setDisplay] = useState<DisplayPrefs>(() =>
+    typeof window !== "undefined" ? loadDisplay() : DEFAULT_DISPLAY,
+  );
   const [zoneDetectOpen, setZoneDetectOpen] = useState(false);
   const [zonePickMapOpen, setZonePickMapOpen] = useState(false);
   const [pictureBusy, setPictureBusy] = useState<string | null>(null);
   const [draftPictures, setDraftPictures] = useState<string[]>([]);
   const [detail, setDetail] = useState<DetailPlot | null>(null);
   const [detailFromSaved, setDetailFromSaved] = useState(false);
-  const [prefsReady, setPrefsReady] = useState(false);
-  const [homeMapView, setHomeMapView] = useState<MapView>(() =>
-    countryMapView(COUNTRIES.find((c) => c.code === "ET") ?? COUNTRIES[0]),
-  );
+  const [homeMapView, setHomeMapView] = useState<MapView>(() => {
+    if (typeof window === "undefined") {
+      return countryMapView(COUNTRIES.find((c) => c.code === "ET") ?? COUNTRIES[0]);
+    }
+    const loaded = loadDisplay();
+    const country =
+      COUNTRIES.find((c) => c.code === loaded.countryCode) ?? COUNTRIES[0];
+    return { ...countryMapView(country), countryCode: country.code };
+  });
   const [mapSeed, setMapSeed] = useState(0);
   const [reportPlot, setReportPlot] = useState<ReportInput | null>(null);
   const [exportFolderLabel, setExportFolderLabel] = useState<string | null>(
@@ -337,7 +344,9 @@ export default function LandPlotWebApp() {
   );
   const [exportFolderBusy, setExportFolderBusy] = useState(false);
   const [exportFolderSupported, setExportFolderSupported] = useState(true);
-  const [lastFocusId, setLastFocusId] = useState<string | null>(null);
+  const [lastFocusId, setLastFocusId] = useState<string | null>(() =>
+    typeof window !== "undefined" ? loadLastFocusId() : null,
+  );
   const pendingDrawRef = useRef<DrawnVertex[] | null>(null);
   const newPlotScrollRef = useRef<HTMLElement | null>(null);
   const lastRowXRef = useRef<HTMLInputElement | null>(null);
@@ -618,41 +627,29 @@ export default function LandPlotWebApp() {
     return list;
   }, [crsSearch, activeCountry]);
 
-  // Prefetch Leaflet as soon as the app mounts so Home isn't waiting on a cold import.
+  // Prefetch Leaflet (also started earlier from LandPlotWebLoader).
   useEffect(() => {
     preloadLeaflet();
   }, []);
 
-  // Load prefs before paint so Home doesn't sit on "Loading map…".
+  // Hydrate picture blobs after first paint so the map isn't blocked.
   useLayoutEffect(() => {
-    const loadedPlots = loadPlots();
-    const loadedDisplay = loadDisplay();
-    const loadedCrs = loadCrs();
-    setPlots(loadedPlots);
-    setCrs(loadedCrs);
-    setDisplay(loadedDisplay);
     const country =
-      COUNTRIES.find((c) => c.code === loadedDisplay.countryCode) ??
-      COUNTRIES[0];
-    const focusId = loadLastFocusId();
-    setLastFocusId(focusId);
-    // Always open Home at the Settings country — never auto-zoom into a plot.
+      COUNTRIES.find((c) => c.code === display.countryCode) ?? COUNTRIES[0];
     const view = {
       ...countryMapView(country),
       countryCode: country.code,
     };
-    setHomeMapView(view);
     persistMapView(view);
-    setPrefsReady(true);
-    void hydratePlotPictures(loadedPlots).then((hydrated) => {
+    void hydratePlotPictures(plots).then((hydrated) => {
       setPlots(hydrated);
-      // One-time migration: rewrite localStorage without embedded picture blobs.
       try {
         savePlots(hydrated);
       } catch {
         /* ignore */
       }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- boot once
   }, []);
 
   useEffect(() => {
@@ -1101,7 +1098,8 @@ export default function LandPlotWebApp() {
     }
   };
 
-  const applyImport = (text: string) => {
+  const applyImport = async (text: string) => {
+    const { parseCoordinateText } = await loadIo();
     const parsed = parseCoordinateText(text);
     if (parsed.records.length) {
       if (parsed.records.length === 1) {
@@ -1166,6 +1164,14 @@ export default function LandPlotWebApp() {
   };
 
   const exportDraft = async (kind: ExportFileKind) => {
+    const {
+      downloadBytes,
+      downloadText,
+      plotToCsv,
+      plotToKml,
+      plotToKmz,
+      plotToXlsx,
+    } = await loadIo();
     const base = safeFileBase(name);
     const payload = toExportPlot({
       name: name.trim() || "Untitled plot",
@@ -1216,6 +1222,14 @@ export default function LandPlotWebApp() {
   };
 
   const exportSaved = async (plot: SavedPlot, kind: ExportFileKind) => {
+    const {
+      downloadBytes,
+      downloadText,
+      plotToCsv,
+      plotToKml,
+      plotToKmz,
+      plotToXlsx,
+    } = await loadIo();
     const base = safeFileBase(plot.name);
     const payload = toExportPlot(plot, crsForPlot(plot));
     try {
@@ -1277,6 +1291,15 @@ export default function LandPlotWebApp() {
         toastAfterExport(status, `Exported “${plot.name || "plot"}”.`);
         return;
       }
+      const {
+        downloadBytes,
+        downloadText,
+        plotsPackageZip,
+        plotsToCsv,
+        plotsToKml,
+        plotsToKmz,
+        plotsToXlsx,
+      } = await loadIo();
       const payloads = plots.map((p) => toExportPlot(p, crsForPlot(p)));
       let status: "saved" | "cancelled" | "downloaded" | undefined;
       if (kind === "package") {
@@ -1321,6 +1344,7 @@ export default function LandPlotWebApp() {
     setPictureBusy("Reading the picture…");
     try {
       const text = await readPictureText(file, (p) => setPictureBusy(p.status));
+      const { parseCoordinateText } = await loadIo();
       const parsed = parseCoordinateText(text);
       if (parsed.errors.length && !parsed.points.length) {
         showToast(
@@ -1345,7 +1369,7 @@ export default function LandPlotWebApp() {
     }
   };
 
-  const applyParsedImport = (
+  const applyParsedImport = async (
     parsed: {
       points: PlotPoint[];
       errors: string[];
@@ -1363,7 +1387,8 @@ export default function LandPlotWebApp() {
       return;
     }
     if (parsed.records.length > 1) {
-      applyImport(importedRecordsToMarkerText(parsed.records));
+      const { importedRecordsToMarkerText } = await loadIo();
+      await applyImport(importedRecordsToMarkerText(parsed.records));
       return;
     }
     if (parsed.records.length === 1) {
@@ -1422,9 +1447,10 @@ export default function LandPlotWebApp() {
                   ? `${file.name}.zip`
                   : file.name;
 
+      const { parseAnyPlotBytes } = await loadIo();
       const parsed = parseAnyPlotBytes(bytes, forcedName);
       if (choice === "excel" && parsed.kind === "csv") {
-        applyParsedImport(parsed, "CSV");
+        await applyParsedImport(parsed, "CSV");
         return;
       }
       const label =
@@ -1437,7 +1463,7 @@ export default function LandPlotWebApp() {
               : parsed.kind === "package" || parsed.kind === "json"
                 ? "package"
                 : "file";
-      applyParsedImport(parsed, label);
+      await applyParsedImport(parsed, label);
     } catch {
       showToast("Could not read that file.", "error");
     }
@@ -1589,49 +1615,40 @@ export default function LandPlotWebApp() {
             <WebAdSlot slot="rectangle" />
           </aside>
           <div className="flex-1 min-h-0 min-w-0 relative">
-            {prefsReady ? (
-              <PlotGoogleMap
-                key={`home-map-${mapSeed}-${activeCountry.code}`}
-                points={homeMapPoints}
-                mode="wgs84"
-                fill
-                enableDraw
-                visible={tab === "home"}
-                plotOverlays={homePlotOverlays}
-                onPlotTap={(id) => {
-                  setMapPopupId(id);
-                  setMapMenuOpen(false);
-                  setMapColorOpen(false);
-                  rememberFocus(id, plots.find((p) => p.id === id));
-                }}
-                initialCenter={{
-                  lat: homeMapView.lat,
-                  lng: homeMapView.lng,
-                }}
-                initialZoom={homeMapView.zoom}
-                autoFitPoints={false}
-                initialStyle={
-                  display.mapType === "normal" ? "roadmap" : display.mapType
-                }
-                onViewChange={(view) => {
-                  const next = {
-                    ...view,
-                    countryCode: display.countryCode,
-                  };
-                  setHomeMapView(next);
-                  persistMapView(next);
-                }}
-                onDrawComplete={onDrawComplete}
-                onToast={showToast}
-              />
-            ) : (
-              <div
-                className="h-full min-h-[50vh] rounded-xl flex items-center justify-center text-[13px] opacity-70"
-                style={{ background: paper, color: ink }}
-              >
-                Loading map…
-              </div>
-            )}
+            <PlotGoogleMap
+              key={`home-map-${mapSeed}-${activeCountry.code}`}
+              points={homeMapPoints}
+              mode="wgs84"
+              fill
+              enableDraw
+              visible={tab === "home"}
+              plotOverlays={homePlotOverlays}
+              onPlotTap={(id) => {
+                setMapPopupId(id);
+                setMapMenuOpen(false);
+                setMapColorOpen(false);
+                rememberFocus(id, plots.find((p) => p.id === id));
+              }}
+              initialCenter={{
+                lat: homeMapView.lat,
+                lng: homeMapView.lng,
+              }}
+              initialZoom={homeMapView.zoom}
+              autoFitPoints={false}
+              initialStyle={
+                display.mapType === "normal" ? "roadmap" : display.mapType
+              }
+              onViewChange={(view) => {
+                const next = {
+                  ...view,
+                  countryCode: display.countryCode,
+                };
+                setHomeMapView(next);
+                persistMapView(next);
+              }}
+              onDrawComplete={onDrawComplete}
+              onToast={showToast}
+            />
             {mapPopupPlot && tab === "home" ? (
               <div className="absolute left-3 right-3 bottom-3 z-[50] max-w-md mx-auto rounded-2xl bg-white/98 shadow-xl border border-[#E2DDD4] p-3">
                 <div className="flex items-start gap-2">
@@ -2851,6 +2868,14 @@ Addis Ababa`}
           }
           onExport={(d, kind) => {
             void (async () => {
+              const {
+                downloadBytes,
+                downloadText,
+                plotToCsv,
+                plotToKml,
+                plotToKmz,
+                plotToXlsx,
+              } = await loadIo();
               const payload = toExportPlot({
                 name: d.name,
                 referenceNumber: d.referenceNumber,
