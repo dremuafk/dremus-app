@@ -301,6 +301,9 @@ export default function LandPlotWebApp() {
   const [dragPlotId, setDragPlotId] = useState<string | null>(null);
   const [dragOverPlotId, setDragOverPlotId] = useState<string | null>(null);
   const dragFromHandleRef = useRef(false);
+  const [dragRowId, setDragRowId] = useState<string | null>(null);
+  const [dragOverRowId, setDragOverRowId] = useState<string | null>(null);
+  const dragRowFromHandleRef = useRef(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [savedQuery, setSavedQuery] = useState("");
   const [crsSearch, setCrsSearch] = useState("");
@@ -579,6 +582,25 @@ export default function LandPlotWebApp() {
       prev.map((r) => (r.id === id ? { ...r, ...patch } : r)),
     );
   };
+
+  /** Drag-reorder coordinate rows and renumber default P1, P2… labels. */
+  const reorderRows = useCallback((fromId: string, toId: string) => {
+    if (!fromId || !toId || fromId === toId) return;
+    setRows((prev) => {
+      const from = prev.findIndex((r) => r.id === fromId);
+      const to = prev.findIndex((r) => r.id === toId);
+      if (from < 0 || to < 0 || from === to) return prev;
+      const next = [...prev];
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
+      return next.map((r, i) => {
+        const trimmed = r.name.trim();
+        const keepCustom =
+          trimmed.length > 0 && !/^P\d+$/i.test(trimmed);
+        return keepCustom ? r : { ...r, name: `P${i + 1}` };
+      });
+    });
+  }, []);
 
   const addRow = () => {
     setRows((prev) => [...prev, emptyRow(prev.length)]);
@@ -1664,9 +1686,13 @@ export default function LandPlotWebApp() {
                 </label>
 
                 <div className="rounded-xl border border-[#E2DDD4] bg-white overflow-x-auto">
+                  <p className="px-3 pt-2 text-[11px] opacity-65">
+                    Drag the handle to rearrange points (P1, P2…).
+                  </p>
                   <table className="w-full text-[13px]">
                     <thead style={{ background: `${ink}12` }}>
                       <tr>
+                        <th className="p-2 w-10" aria-label="Reorder" />
                         <th className="p-2 text-left">Point</th>
                         <th className="p-2 text-left">{xLabel}</th>
                         <th className="p-2 text-left">{yLabel}</th>
@@ -1674,8 +1700,81 @@ export default function LandPlotWebApp() {
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map((row, rowIndex) => (
-                        <tr key={row.id} className="border-t border-[#E2DDD4]">
+                      {rows.map((row, rowIndex) => {
+                        const dragging = dragRowId === row.id;
+                        const over =
+                          dragOverRowId === row.id && dragRowId !== row.id;
+                        return (
+                        <tr
+                          key={row.id}
+                          draggable
+                          onDragStart={(e) => {
+                            if (!dragRowFromHandleRef.current) {
+                              e.preventDefault();
+                              return;
+                            }
+                            setDragRowId(row.id);
+                            e.dataTransfer.effectAllowed = "move";
+                            e.dataTransfer.setData("text/plain", row.id);
+                          }}
+                          onDragOver={(e) => {
+                            if (!dragRowId) return;
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = "move";
+                            if (dragOverRowId !== row.id) {
+                              setDragOverRowId(row.id);
+                            }
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverRowId === row.id) {
+                              setDragOverRowId(null);
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const fromId =
+                              e.dataTransfer.getData("text/plain") ||
+                              dragRowId;
+                            if (fromId) reorderRows(fromId, row.id);
+                            setDragRowId(null);
+                            setDragOverRowId(null);
+                            dragRowFromHandleRef.current = false;
+                          }}
+                          onDragEnd={() => {
+                            setDragRowId(null);
+                            setDragOverRowId(null);
+                            dragRowFromHandleRef.current = false;
+                          }}
+                          className={`border-t border-[#E2DDD4] ${
+                            dragging
+                              ? "opacity-50 bg-[#8C6A3D]/10"
+                              : over
+                                ? "bg-[#1F4E5F]/10"
+                                : ""
+                          }`}
+                        >
+                          <td className="p-1.5 w-10">
+                            <button
+                              type="button"
+                              title="Drag to rearrange"
+                              aria-label="Drag to rearrange"
+                              className="w-9 h-9 rounded-full flex items-center justify-center cursor-grab active:cursor-grabbing opacity-70 hover:opacity-100"
+                              onClick={(e) => e.preventDefault()}
+                              onPointerDown={() => {
+                                dragRowFromHandleRef.current = true;
+                              }}
+                              onPointerUp={() => {
+                                if (!dragRowId) {
+                                  dragRowFromHandleRef.current = false;
+                                }
+                              }}
+                            >
+                              <Icon
+                                icon="mdi:drag-vertical"
+                                className="w-5 h-5"
+                              />
+                            </button>
+                          </td>
                           <td className="p-2">
                             <input
                               value={row.name}
@@ -1726,7 +1825,8 @@ export default function LandPlotWebApp() {
                             </button>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                   <div className="p-3 border-t border-[#E2DDD4]">
