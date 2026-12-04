@@ -1506,23 +1506,19 @@ export default function LandPlotWebApp() {
             <WebAdSlot slot="rectangle" />
           </aside>
         </div>
-        <div className="shrink-0 px-2 pb-1 pt-1 flex justify-center min-h-[90px] bg-white/80 border-t border-[#E2DDD4]">
-          <WebAdSlot slot="banner" className="w-full max-w-[728px]" />
-        </div>
       </div>
 
       {tab !== "home" ? (
-        <div className="flex-1 min-h-0 w-full max-w-[1200px] mx-auto px-3 pt-4 pb-24 flex flex-col gap-2 overflow-hidden">
-          <div className="shrink-0 flex justify-center min-h-[90px]">
-            <WebAdSlot slot="banner" className="w-full max-w-[728px]" />
-          </div>
-          <div className="flex-1 min-h-0 flex gap-3 items-stretch overflow-hidden">
-          <aside className="hidden lg:flex self-start flex-col gap-3 shrink-0 w-[160px] max-h-full overflow-y-auto">
+        <div
+          className="flex-1 min-h-0 flex flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))]"
+        >
+          <div className="flex-1 min-h-0 flex gap-2 px-2 pt-2 overflow-hidden">
+          <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
             <WebAdSlot slot="vertical" />
             <WebAdSlot slot="rectangle" />
           </aside>
 
-          <main className="flex-1 min-w-0 max-w-3xl mx-auto flex flex-col min-h-0 overflow-hidden">
+          <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
             {tab === "new" && (
               <>
               <section
@@ -2037,7 +2033,7 @@ Addis Ababa`}
             )}
           </main>
 
-          <aside className="hidden lg:flex sticky top-20 flex-col gap-3 shrink-0 w-[160px]">
+          <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
             <WebAdSlot slot="vertical" />
             <WebAdSlot slot="rectangle" />
           </aside>
