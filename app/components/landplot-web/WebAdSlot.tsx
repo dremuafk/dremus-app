@@ -44,6 +44,27 @@ const SIZES: Record<
   },
 };
 
+const SAMPLE_COPY: Record<
+  AdSlotKind,
+  { brand: string; line: string; cta: string }
+> = {
+  banner: {
+    brand: "FieldTools",
+    line: "Survey-ready gear for every plot",
+    cta: "Shop demo",
+  },
+  rectangle: {
+    brand: "PlotShield",
+    line: "Protect boundaries with clearer maps",
+    cta: "Learn more",
+  },
+  vertical: {
+    brand: "AcreNote",
+    line: "Notes that travel with your parcels",
+    cta: "Try free",
+  },
+};
+
 function unitFor(slot: AdSlotKind): string {
   if (slot === "rectangle") return ADSENSE_SLOT_RECTANGLE;
   if (slot === "vertical") return ADSENSE_SLOT_VERTICAL;
@@ -60,9 +81,137 @@ function alreadyFilled(ins: Element | null): boolean {
   return false;
 }
 
+function SampleCreative({
+  slot,
+  label,
+  className,
+}: {
+  slot: AdSlotKind;
+  label?: string;
+  className: string;
+}) {
+  const { width, height, short } = SIZES[slot];
+  const copy = SAMPLE_COPY[slot];
+  const title = label || short;
+  const isVertical = slot === "vertical";
+  const isBanner = slot === "banner";
+
+  return (
+    <div
+      className={`mx-auto relative overflow-hidden rounded-md border border-[#d5cbb8] shadow-sm ${className}`}
+      style={{
+        width: isVertical ? width : "100%",
+        maxWidth: isBanner ? 728 : width,
+        height: isBanner ? 90 : height,
+        minHeight: isBanner ? 90 : height,
+        background: isVertical
+          ? "linear-gradient(180deg, #1F4E5F 0%, #2f6a7a 45%, #8C6A3D 100%)"
+          : isBanner
+            ? "linear-gradient(90deg, #1F4E5F 0%, #2f6a7a 55%, #c4a574 100%)"
+            : "linear-gradient(145deg, #1F4E5F 0%, #355f6d 50%, #8C6A3D 100%)",
+      }}
+      aria-label={`Sample advertisement · ${title}`}
+      role="complementary"
+      data-lp-ad-slot={slot}
+      data-lp-ad-sample="1"
+    >
+      <div
+        className="absolute inset-0 opacity-[0.12] pointer-events-none"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle at 20% 20%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 80% 70%, #fff 0 1px, transparent 1.5px)",
+          backgroundSize: "18px 18px",
+        }}
+      />
+      <div className="absolute top-1.5 left-1.5 z-[1]">
+        <span className="rounded bg-black/45 px-1.5 py-0.5 text-[8px] font-bold tracking-[0.14em] text-white uppercase">
+          Sample ad · test
+        </span>
+      </div>
+
+      {isBanner ? (
+        <div className="relative h-full flex items-center gap-3 px-4 sm:px-5 text-white">
+          <div
+            className="shrink-0 w-12 h-12 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center text-[11px] font-black tracking-wide"
+            aria-hidden
+          >
+            FT
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-bold uppercase tracking-[0.12em] opacity-80">
+              {copy.brand}
+            </p>
+            <p className="text-[14px] sm:text-[16px] font-semibold leading-tight truncate">
+              {copy.line}
+            </p>
+          </div>
+          <span className="shrink-0 rounded-md bg-white text-[#1F4E5F] text-[11px] font-bold px-3 py-1.5">
+            {copy.cta}
+          </span>
+        </div>
+      ) : isVertical ? (
+        <div className="relative h-full flex flex-col items-center justify-between px-3 py-8 text-white text-center">
+          <div className="space-y-3">
+            <div
+              className="mx-auto w-14 h-14 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center text-[13px] font-black"
+              aria-hidden
+            >
+              AN
+            </div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] opacity-85">
+              {copy.brand}
+            </p>
+            <p
+              className="text-[15px] font-semibold leading-snug px-1"
+              style={{
+                writingMode: "horizontal-tb",
+              }}
+            >
+              {copy.line}
+            </p>
+          </div>
+          <div className="space-y-3 w-full">
+            <div className="h-24 rounded-lg bg-white/10 border border-white/20" />
+            <span className="inline-flex w-full justify-center rounded-md bg-white text-[#1F4E5F] text-[11px] font-bold px-2 py-2">
+              {copy.cta}
+            </span>
+            <p className="text-[9px] uppercase tracking-[0.12em] opacity-70">
+              {title}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="relative h-full flex flex-col p-3.5 text-white">
+          <div className="flex-1 flex flex-col justify-center gap-2 pt-4">
+            <div
+              className="w-12 h-12 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center text-[12px] font-black"
+              aria-hidden
+            >
+              PS
+            </div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] opacity-85">
+              {copy.brand}
+            </p>
+            <p className="text-[17px] font-semibold leading-snug">{copy.line}</p>
+            <p className="text-[11px] opacity-75">Placeholder creative · layout test</p>
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-2">
+            <span className="text-[9px] uppercase tracking-[0.12em] opacity-70">
+              {title}
+            </span>
+            <span className="rounded-md bg-white text-[#1F4E5F] text-[11px] font-bold px-3 py-1.5">
+              {copy.cta}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
- * LandPlot Mapper web ads — live AdSense when sample mode is off.
- * Retries push when slots stay unfilled so inventory can appear later.
+ * LandPlot Mapper web ads — sample creatives for layout testing, or live AdSense.
+ * Retries push when real slots stay unfilled so inventory can appear later.
  */
 export default function WebAdSlot({
   slot = "banner",
@@ -78,7 +227,7 @@ export default function WebAdSlot({
   const [insKey, setInsKey] = useState(0);
   const client = ADSENSE_CLIENT;
   const unit = unitFor(slot);
-  const { width, height, short, format } = SIZES[slot];
+  const { width, height } = SIZES[slot];
   const forceSample = sample || ADSENSE_SAMPLE || !unit;
 
   useEffect(() => {
@@ -174,8 +323,6 @@ export default function WebAdSlot({
       tryPush();
     }, 800);
 
-    // AdSense often returns unfilled on first request for new/low-traffic pages.
-    // Remount the <ins> and request again on a longer cadence.
     const retryTimer = window.setInterval(() => {
       const ins = currentIns();
       if (alreadyFilled(ins)) {
@@ -243,7 +390,12 @@ export default function WebAdSlot({
     };
   }, [collapseUntilReady, forceSample, unit, insKey]);
 
-  if (!forceSample && client && unit) {
+  if (forceSample) {
+    if (collapseUntilReady) return null;
+    return <SampleCreative slot={slot} label={label} className={className} />;
+  }
+
+  if (client && unit) {
     const show = !collapseUntilReady || filled;
     const isVertical = slot === "vertical";
     const isBanner = slot === "banner";
@@ -265,7 +417,6 @@ export default function WebAdSlot({
         data-lp-ad-slot={slot}
         data-lp-ad-unit={unit}
       >
-        {/* Reserved space while AdSense decides / retries (new sites often unfilled). */}
         {show && !filled ? (
           <div
             className="absolute inset-0 flex items-center justify-center pointer-events-none text-[10px] uppercase tracking-[0.16em] font-bold opacity-40"
@@ -293,48 +444,6 @@ export default function WebAdSlot({
     );
   }
 
-  if (collapseUntilReady) {
-    return null;
-  }
-
-  const title = label || short;
-  const isVertical = slot === "vertical";
-
-  return (
-    <div
-      className={`mx-auto relative overflow-hidden rounded-md border border-dashed border-[#c4b8a4] ${className}`}
-      style={{
-        width: isVertical ? width : "100%",
-        maxWidth: width,
-        height,
-        background:
-          "repeating-linear-gradient(-45deg, #f3eee6, #f3eee6 10px, #ebe4d8 10px, #ebe4d8 20px)",
-      }}
-      aria-label={`Sample advertisement · ${title}`}
-      role="complementary"
-    >
-      <div
-        className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-2 text-center"
-        style={{ color: "#1F4E5F" }}
-      >
-        <span className="rounded bg-[#8C6A3D] px-2 py-0.5 text-[9px] font-bold tracking-[0.16em] text-white uppercase">
-          Sample ad
-        </span>
-        <span
-          className="font-black uppercase leading-tight text-[11px]"
-          style={
-            isVertical
-              ? {
-                  writingMode: "vertical-rl",
-                  transform: "rotate(180deg)",
-                  letterSpacing: "0.08em",
-                }
-              : { letterSpacing: "0.1em" }
-          }
-        >
-          {title}
-        </span>
-      </div>
-    </div>
-  );
+  if (collapseUntilReady) return null;
+  return <SampleCreative slot={slot} label={label} className={className} />;
 }

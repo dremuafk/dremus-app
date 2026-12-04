@@ -12,6 +12,11 @@ export const ADSENSE_SLOT_RECTANGLE =
 export const ADSENSE_SLOT_VERTICAL =
   process.env.NEXT_PUBLIC_ADSENSE_SLOT_VERTICAL?.trim() || "1093302692";
 
-/** Set NEXT_PUBLIC_ADSENSE_SAMPLE=1 to force dashed preview creatives. */
+/**
+ * Sample / test creatives (no real AdSense fill).
+ * Flip to false (or set NEXT_PUBLIC_ADSENSE_SAMPLE=0) when ready for live ads.
+ * NEXT_PUBLIC_ADSENSE_SAMPLE=1 forces sample; =0 forces real slots.
+ */
+const sampleEnv = process.env.NEXT_PUBLIC_ADSENSE_SAMPLE?.trim();
 export const ADSENSE_SAMPLE =
-  process.env.NEXT_PUBLIC_ADSENSE_SAMPLE?.trim() === "1";
+  sampleEnv === "0" ? false : sampleEnv === "1" ? true : true;
