@@ -12,7 +12,10 @@ import {
   openExportFolder,
   saveBlobToDownloadFolder,
 } from "@/lib/landplot-web/download-folder";
-import { fetchStaticMapDataUrl } from "@/lib/landplot-web/static-map";
+import {
+  fetchStaticMapDataUrl,
+  probeImageSize,
+} from "@/lib/landplot-web/static-map";
 import { asset } from "@/lib/paths";
 import type { ToastAction, ToastTone } from "./AppToast";
 import PlotGoogleMap from "./PlotGoogleMap";
@@ -107,23 +110,31 @@ function yieldToPaint() {
   });
 }
 
-/** Build labeled hybrid map images for the PDF (same source as on-screen panels). */
+/** Build labeled satellite maps sized to match PDF cells (avoids stretch). */
 async function buildReportMapImages(
   mapPoints: PlotPoint[],
   center: { lat: number; lng: number },
   strokeColor: string,
   fillColor: string,
-): Promise<{ label: string; dataUrl: string }[]> {
+): Promise<
+  { label: string; dataUrl: string; widthPx?: number; heightPx?: number }[]
+> {
   const pts = mapPoints
     .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
     .map((p) => ({ lat: p.y, lng: p.x }));
+  // Match PDF grid cell aspects: tall-left, wide-right×2, very-wide bottom.
   const sizes = [
-    { w: 480, h: 640 },
-    { w: 640, h: 320 },
-    { w: 640, h: 320 },
-    { w: 640, h: 360 },
+    { w: 520, h: 480 },
+    { w: 640, h: 290 },
+    { w: 640, h: 290 },
+    { w: 640, h: 170 },
   ];
-  const out: { label: string; dataUrl: string }[] = [];
+  const out: {
+    label: string;
+    dataUrl: string;
+    widthPx?: number;
+    heightPx?: number;
+  }[] = [];
   for (let i = 0; i < VIEW_RADII.length; i++) {
     const view = VIEW_RADII[i];
     const size = sizes[i];
@@ -136,7 +147,14 @@ async function buildReportMapImages(
       strokeColor,
       fillColor,
     });
-    if (dataUrl) out.push({ label: view.label, dataUrl });
+    if (!dataUrl) continue;
+    const probed = await probeImageSize(dataUrl);
+    out.push({
+      label: view.label,
+      dataUrl,
+      widthPx: probed?.w ?? size.w,
+      heightPx: probed?.h ?? size.h,
+    });
   }
   return out;
 }
@@ -332,7 +350,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
                   void openExportFolder().then((result) => {
                     if (result === "unavailable") {
                       onToast?.(
-                        "Could not open that folder in this browser.",
+                        "Could not open the save folder. Check Settings → Save location.",
                         "warn",
                       );
                     }

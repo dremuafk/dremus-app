@@ -207,13 +207,20 @@ export async function getExportFolderLabel(): Promise<string | null> {
 }
 
 export type SaveToFolderResult =
-  | { status: "saved"; folderName: string }
+  | { status: "saved"; folderName: string; fileName?: string }
   | { status: "cancelled" }
   | { status: "unsupported" };
 
+let lastSavedFileName: string | null = null;
+
+type FileHandle = FileSystemFileHandle;
+
+let lastSavedFileHandle: FileHandle | null = null;
+
 /**
- * Re-open the remembered export folder in the system folder picker
- * (web apps cannot launch Explorer directly).
+ * Open the save folder as close to Explorer as the web platform allows.
+ * Tries native reveal APIs first, then opens a file dialog already inside
+ * that folder so the user can see the saved PDF.
  */
 export async function openExportFolder(): Promise<
   "opened" | "cancelled" | "unavailable"
@@ -223,14 +230,76 @@ export async function openExportFolder(): Promise<
   if (!dir) return "unavailable";
   const ok = await ensureWritePermission(dir);
   if (!ok) return "unavailable";
+
+  // Experimental Chromium: reveal file/folder in the OS file manager.
+  const reveal = async (handle: FileHandle | DirHandle | null) => {
+    if (!handle) return false;
+    const anyHandle = handle as FileHandle & {
+      showInDirectory?: () => Promise<void>;
+    };
+    if (typeof anyHandle.showInDirectory === "function") {
+      try {
+        await anyHandle.showInDirectory();
+        return true;
+      } catch {
+        /* not supported / blocked */
+      }
+    }
+    return false;
+  };
+
+  if (await reveal(lastSavedFileHandle)) return "opened";
+  if (await reveal(dir)) return "opened";
+
+  // Resolve the last saved file handle if we only remembered the name.
+  if (!lastSavedFileHandle && lastSavedFileName) {
+    try {
+      lastSavedFileHandle = await dir.getFileHandle(lastSavedFileName);
+      if (await reveal(lastSavedFileHandle)) return "opened";
+    } catch {
+      /* file may have been moved */
+    }
+  }
+
   try {
     const w = window as unknown as {
+      showOpenFilePicker?: (opts?: {
+        id?: string;
+        startIn?: DirHandle | string;
+        multiple?: boolean;
+        types?: Array<{
+          description?: string;
+          accept: Record<string, string[]>;
+        }>;
+      }) => Promise<FileHandle[]>;
       showDirectoryPicker: (opts?: {
         id?: string;
         mode?: "read" | "readwrite";
         startIn?: DirHandle | string;
       }) => Promise<DirHandle>;
     };
+
+    // Opens the OS file dialog already inside the save folder (shows the PDF).
+    if (typeof w.showOpenFilePicker === "function") {
+      await w.showOpenFilePicker({
+        id: "landplot-open-saved",
+        startIn: dir,
+        multiple: false,
+        types: [
+          {
+            description: "Saved reports",
+            accept: {
+              "application/pdf": [".pdf"],
+              "text/csv": [".csv"],
+              "application/vnd.google-earth.kml+xml": [".kml"],
+              "application/vnd.google-earth.kmz": [".kmz"],
+            },
+          },
+        ],
+      });
+      return "opened";
+    }
+
     await w.showDirectoryPicker({
       id: "landplot-report-pdfs",
       mode: "readwrite",
@@ -275,7 +344,13 @@ export async function saveBlobToDownloadFolder(
     const writable = await fileHandle.createWritable();
     await writable.write(blob);
     await writable.close();
-    return { status: "saved", folderName: dir.name || "chosen folder" };
+    lastSavedFileName = fileName;
+    lastSavedFileHandle = fileHandle;
+    return {
+      status: "saved",
+      folderName: dir.name || "chosen folder",
+      fileName,
+    };
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
       return { status: "cancelled" };
@@ -293,6 +368,12 @@ export async function saveBlobToDownloadFolder(
     const writable = await fileHandle.createWritable();
     await writable.write(blob);
     await writable.close();
-    return { status: "saved", folderName: next.name || "chosen folder" };
+    lastSavedFileName = fileName;
+    lastSavedFileHandle = fileHandle;
+    return {
+      status: "saved",
+      folderName: next.name || "chosen folder",
+      fileName,
+    };
   }
 }

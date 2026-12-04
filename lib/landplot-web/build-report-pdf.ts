@@ -19,6 +19,9 @@ export type ReportPdfSide = {
 export type ReportPdfMap = {
   label: string;
   dataUrl: string;
+  /** Intrinsic pixels — used to avoid stretching in the PDF. */
+  widthPx?: number;
+  heightPx?: number;
 };
 
 export type ReportPdfInput = {
@@ -322,24 +325,36 @@ export async function buildReportPdfBlob(
       pdf.setTextColor(...ink);
       pdf.text(m.label, x + 1, top + 3);
       const imgTop = top + 4.5;
-      const imgH = h - 5.5;
-      drawRoundedBox(x, imgTop, w, imgH);
-      if (m.dataUrl?.startsWith("data:")) {
-        try {
-          const fmtImg = m.dataUrl.includes("image/png") ? "PNG" : "JPEG";
-          pdf.addImage(
-            m.dataUrl,
-            fmtImg,
-            x + 0.6,
-            imgTop + 0.6,
-            w - 1.2,
-            imgH - 1.2,
-            undefined,
-            "FAST",
-          );
-        } catch {
-          /* keep empty frame */
-        }
+      const boxW = w;
+      const boxH = h - 5.5;
+      drawRoundedBox(x, imgTop, boxW, boxH);
+      if (!m.dataUrl?.startsWith("data:")) return;
+
+      const pad = 0.8;
+      const innerW = boxW - pad * 2;
+      const innerH = boxH - pad * 2;
+      const natW = m.widthPx && m.widthPx > 0 ? m.widthPx : innerW;
+      const natH = m.heightPx && m.heightPx > 0 ? m.heightPx : innerH;
+      const scale = Math.min(innerW / natW, innerH / natH);
+      const drawW = natW * scale;
+      const drawH = natH * scale;
+      const drawX = x + pad + (innerW - drawW) / 2;
+      const drawY = imgTop + pad + (innerH - drawH) / 2;
+
+      try {
+        const fmtImg = m.dataUrl.includes("image/png") ? "PNG" : "JPEG";
+        pdf.addImage(
+          m.dataUrl,
+          fmtImg,
+          drawX,
+          drawY,
+          drawW,
+          drawH,
+          undefined,
+          "FAST",
+        );
+      } catch {
+        /* keep empty frame */
       }
     };
 

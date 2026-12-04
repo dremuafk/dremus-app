@@ -125,7 +125,7 @@ export default function ReportMapPanel({
           <img
             src={src}
             alt={label}
-            className="absolute inset-0 w-full h-full object-cover"
+            className="absolute inset-0 w-full h-full object-contain bg-[#0b1a14]"
             onLoad={() => {
               if (hostRef.current) hostRef.current.dataset.lpMapReady = "1";
             }}
