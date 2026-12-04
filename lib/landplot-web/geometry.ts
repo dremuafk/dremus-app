@@ -143,7 +143,8 @@ export function sideLengths(
     const a = metric[i];
     const b = metric[j];
     out.push({
-      label: `${points[i].name || `P${i + 1}`} → ${
+      // Plain ASCII — Helvetica in jsPDF mangles arrows (→ / -> → !').
+      label: `${points[i].name || `P${i + 1}`} to ${
         points[j].name || `P${j + 1}`
       }`,
       meters: hypot(b.x - a.x, b.y - a.y),

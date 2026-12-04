@@ -15,11 +15,11 @@
   border-right-color: #1f4e5f !important;
 }
 
-/* Report map layout: 2 cols × 3 rows with merges */
+/* Report map layout: 2 cols × 4 rows (1.5 km spans rows 3–4) */
 .landplot-report-map-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  grid-template-rows: 200px 200px 280px;
+  grid-template-rows: 200px 200px 220px 220px;
   gap: 10px;
   width: 100%;
 }
@@ -37,7 +37,7 @@
 }
 .landplot-report-map-15k {
   grid-column: 1 / 3;
-  grid-row: 3;
+  grid-row: 3 / 5;
 }
 .landplot-report-map-cell {
   min-height: 0;
@@ -49,7 +49,7 @@
 @media (max-width: 640px) {
   .landplot-report-map-grid {
     grid-template-columns: 1fr;
-    grid-template-rows: 420px 200px 200px 260px;
+    grid-template-rows: 420px 200px 200px 420px;
   }
   .landplot-report-map-100 {
     grid-column: 1;

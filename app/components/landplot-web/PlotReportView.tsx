@@ -8,20 +8,14 @@ import type { PlotPoint } from "@/lib/landplot-web/geometry";
 import { assessFromCrs, sideLengths } from "@/lib/landplot-web/geometry";
 import { pointsForMap, toWgs84Vertices } from "@/lib/landplot-web/transform";
 import { buildReportPdfBlob } from "@/lib/landplot-web/build-report-pdf";
-import {
-  listExportFolderFiles,
-  openExportFolder,
-  openExportFolderFile,
-  saveBlobToDownloadFolder,
-  type ExportFolderListing,
-} from "@/lib/landplot-web/download-folder";
+import { saveBlobToDownloadFolder } from "@/lib/landplot-web/download-folder";
 import {
   clearReportMapCache,
   getCachedReportMap,
   prepareReportMaps,
 } from "@/lib/landplot-web/static-map";
 import { asset } from "@/lib/paths";
-import type { ToastAction, ToastTone } from "./AppToast";
+import type { ToastTone } from "./AppToast";
 import PlotGoogleMap from "./PlotGoogleMap";
 import ReportMapPanel from "./ReportMapPanel";
 
@@ -29,7 +23,8 @@ const MAP_EXPORT_SIZES = [
   { w: 520, h: 480 },
   { w: 640, h: 300 },
   { w: 640, h: 300 },
-  { w: 800, h: 280 },
+  /** 2 cols × 2 rows of the report grid — taller 1.5 km view */
+  { w: 900, h: 520 },
 ] as const;
 
 const ink = "#1F4E5F";
@@ -49,15 +44,14 @@ export type ReportInput = {
   strokeColor?: string;
 };
 
-type ToastOpts = {
-  durationMs?: number | null;
-  actions?: ToastAction[];
-};
-
 type Props = {
   plot: ReportInput;
   onClose: () => void;
-  onToast?: (text: string, tone?: ToastTone, opts?: ToastOpts) => void;
+  onToast?: (
+    text: string,
+    tone?: ToastTone,
+    opts?: { durationMs?: number | null },
+  ) => void;
 };
 
 const VIEW_RADII = [
@@ -196,8 +190,6 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
     "The map is loading. The report starts when the picture is clear.",
   );
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [folderListing, setFolderListing] =
-    useState<ExportFolderListing | null>(null);
   const coverRef = useRef<HTMLDivElement | null>(null);
   const photoPageRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -271,15 +263,11 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (folderListing) {
-        setFolderListing(null);
-        return;
-      }
       onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, folderListing]);
+  }, [onClose]);
 
   // Warm all four satellite maps in parallel as soon as the report page opens.
   useEffect(() => {
@@ -320,18 +308,6 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
     return () => window.clearTimeout(t);
   }, [phase]);
 
-  const showFolderBrowser = async () => {
-    const listing = await listExportFolderFiles();
-    if (!listing) {
-      onToast?.(
-        "Could not open the save folder. Check Settings → Save location.",
-        "warn",
-      );
-      return;
-    }
-    setFolderListing(listing);
-  };
-
   const savePdf = async () => {
     if (pdfBusy || phase !== "report") return;
     setPdfBusy(true);
@@ -371,33 +347,10 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
       const fileName = `${safeFileBase(title)}-report.pdf`;
       const folderResult = await saveBlobToDownloadFolder(blob, fileName);
       if (folderResult.status === "saved") {
+        // Browsers cannot open File Explorer like Chrome's download shelf.
         onToast?.(
-          `PDF saved successfully to “${folderResult.folderName}”.`,
+          `PDF saved to “${folderResult.folderName}”.`,
           "success",
-          {
-            durationMs: null,
-            actions: [
-              {
-                label: "Dismiss",
-                kind: "ghost",
-                onClick: () => undefined,
-              },
-              {
-                label: "Open folder",
-                kind: "primary",
-                onClick: () => {
-                  void openExportFolder().then((result) => {
-                    if (result === "opened") return;
-                    if (result === "browse" || result === "cancelled") {
-                      void showFolderBrowser();
-                      return;
-                    }
-                    void showFolderBrowser();
-                  });
-                },
-              },
-            ],
-          },
         );
         setStatus("");
         return;
@@ -678,7 +631,8 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
                     label={VIEW_RADII[1].label}
                     fillColor={fill}
                     strokeColor={stroke}
-                    mapHeight="200px"
+                    mapHeight="100%"
+                    className="h-full"
                     exportWidth={MAP_EXPORT_SIZES[1].w}
                     exportHeight={MAP_EXPORT_SIZES[1].h}
                   />
@@ -691,7 +645,8 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
                     label={VIEW_RADII[2].label}
                     fillColor={fill}
                     strokeColor={stroke}
-                    mapHeight="200px"
+                    mapHeight="100%"
+                    className="h-full"
                     exportWidth={MAP_EXPORT_SIZES[2].w}
                     exportHeight={MAP_EXPORT_SIZES[2].h}
                   />
@@ -704,7 +659,8 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
                     label={VIEW_RADII[3].label}
                     fillColor={fill}
                     strokeColor={stroke}
-                    mapHeight="260px"
+                    mapHeight="100%"
+                    className="h-full"
                     exportWidth={MAP_EXPORT_SIZES[3].w}
                     exportHeight={MAP_EXPORT_SIZES[3].h}
                   />
@@ -785,89 +741,6 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
           </div>
         </div>
       )}
-
-      {folderListing ? (
-        <div className="fixed inset-0 z-[11000] bg-black/45 flex items-end sm:items-center justify-center p-3 print:hidden">
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl overflow-hidden max-h-[80vh] flex flex-col">
-            <div className="px-4 py-3 border-b border-[#E2DDD4] flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="font-bold text-[15px]">Save folder</p>
-                <p className="text-[12px] opacity-70 truncate">
-                  {folderListing.folderName}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="text-[13px] opacity-70 shrink-0"
-                onClick={() => setFolderListing(null)}
-              >
-                Close
-              </button>
-            </div>
-            <p className="px-4 pt-3 text-[12px] opacity-70">
-              Browsers cannot open File Explorer directly. Open a saved file
-              from this list instead.
-            </p>
-            <ul className="overflow-y-auto p-2 flex-1">
-              {folderListing.files.length === 0 ? (
-                <li className="px-3 py-4 text-[13px] opacity-70">
-                  No files in this folder yet.
-                </li>
-              ) : (
-                folderListing.files.map((file) => {
-                  const isLatest =
-                    file.name === folderListing.lastSavedFileName;
-                  return (
-                    <li key={file.name}>
-                      <button
-                        type="button"
-                        disabled={file.kind !== "file"}
-                        onClick={() => {
-                          void openExportFolderFile(file.name).then((r) => {
-                            if (r === "unavailable") {
-                              onToast?.(
-                                "Could not open that file.",
-                                "error",
-                              );
-                              return;
-                            }
-                            setFolderListing(null);
-                            onToast?.(
-                              `Opened “${file.name}”.`,
-                              "success",
-                            );
-                          });
-                        }}
-                        className="w-full text-left rounded-xl px-3 py-3 flex items-center justify-between gap-2 hover:bg-black/5 disabled:opacity-50"
-                      >
-                        <span className="min-w-0">
-                          <span className="block font-semibold text-[13px] truncate">
-                            {file.name}
-                          </span>
-                          <span className="block text-[11px] opacity-60">
-                            {file.kind === "directory"
-                              ? "Folder"
-                              : isLatest
-                                ? "Just saved"
-                                : "File"}
-                          </span>
-                        </span>
-                        {file.kind === "file" ? (
-                          <Icon
-                            icon="mdi:open-in-new"
-                            className="w-5 h-5 shrink-0"
-                            style={{ color: ink }}
-                          />
-                        ) : null}
-                      </button>
-                    </li>
-                  );
-                })
-              )}
-            </ul>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

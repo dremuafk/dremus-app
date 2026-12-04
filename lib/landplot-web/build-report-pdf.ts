@@ -301,14 +301,15 @@ export async function buildReportPdfBlob(
 
   y = colTop + blockH + 5;
 
-  // —— Map grid (match CSS: 100 left span 2, 500/1k right, 1.5k full) ——
+  // —— Map grid (match CSS: 100 left span 2, 500/1k right, 1.5k full × 2 rows) ——
   const maps = input.maps.slice(0, 4);
   if (maps.length) {
     const footerReserve = 14;
     const avail = pageH - footerReserve - y;
-    const row1 = Math.min(42, avail * 0.28);
+    const row1 = Math.min(36, avail * 0.22);
     const row2 = row1;
-    const row3 = Math.min(48, avail * 0.34);
+    // Taller 1.5 km band (2c × rows 3–4)
+    const row3 = Math.min(72, Math.max(52, avail * 0.48));
     const mapGap = 2.5;
     const halfW = (usableW - mapGap) / 2;
 
