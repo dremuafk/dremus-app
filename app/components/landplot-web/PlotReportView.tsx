@@ -7,6 +7,7 @@ import { describeCrs, isGeographic } from "@/lib/landplot-web/crs";
 import type { PlotPoint } from "@/lib/landplot-web/geometry";
 import { assessFromCrs, sideLengths } from "@/lib/landplot-web/geometry";
 import { pointsForMap, toWgs84Vertices } from "@/lib/landplot-web/transform";
+import { buildReportPdfBlob } from "@/lib/landplot-web/build-report-pdf";
 import { saveBlobToDownloadFolder } from "@/lib/landplot-web/download-folder";
 import { asset } from "@/lib/paths";
 import PlotGoogleMap from "./PlotGoogleMap";
@@ -93,33 +94,6 @@ function yieldToPaint() {
     requestAnimationFrame(() => {
       window.setTimeout(resolve, 40);
     });
-  });
-}
-
-/** Leaflet uses translate3d; html2canvas often misplaces tiles unless converted. */
-function fixLeafletTransforms(root: ParentNode) {
-  const nodes = root.querySelectorAll<HTMLElement>(
-    ".leaflet-map-pane, .leaflet-tile-container, .leaflet-tile, .leaflet-marker-icon, .leaflet-marker-shadow, .leaflet-overlay-pane svg, .leaflet-zoom-animated",
-  );
-  nodes.forEach((el) => {
-    const transform = el.style.transform || "";
-    if (!transform || transform === "none") return;
-    const m3 = transform.match(
-      /translate3d\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/i,
-    );
-    const m2 = transform.match(
-      /translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/i,
-    );
-    const match = m3 || m2;
-    if (!match) return;
-    const dx = parseFloat(match[1]);
-    const dy = parseFloat(match[2]);
-    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
-    const left = parseFloat(el.style.left || "0") || 0;
-    const top = parseFloat(el.style.top || "0") || 0;
-    el.style.transform = "none";
-    el.style.left = `${left + dx}px`;
-    el.style.top = `${top + dy}px`;
   });
 }
 
@@ -229,105 +203,27 @@ async function snapshotLeafletContainer(
   return canvas;
 }
 
-/** Swap live Leaflet maps for static images that match the screen. */
-async function replaceMapsWithSnapshots(
+/** Capture each on-screen report map (with labels) for the structured PDF. */
+async function captureReportMapImages(
   root: HTMLElement,
-): Promise<() => void> {
-  const maps = Array.from(
-    root.querySelectorAll<HTMLElement>(".leaflet-container"),
+): Promise<{ label: string; dataUrl: string }[]> {
+  const panels = Array.from(
+    root.querySelectorAll<HTMLElement>(".landplot-report-map-cell > div"),
   );
-  const undo: Array<() => void> = [];
-
-  for (const mapEl of maps) {
-    const w = mapEl.offsetWidth;
-    const h = mapEl.offsetHeight;
-    if (w < 8 || h < 8) continue;
+  const out: { label: string; dataUrl: string }[] = [];
+  for (const panel of panels) {
+    const label =
+      panel.querySelector("p")?.textContent?.trim() || "Map view";
+    const mapEl = panel.querySelector<HTMLElement>(".leaflet-container");
+    if (!mapEl) continue;
     const snap = await snapshotLeafletContainer(mapEl, 2);
-    const dataUrl = snap ? safeCanvasDataUrl(snap) : null;
-    if (!dataUrl) continue;
-
-    const img = document.createElement("img");
-    img.alt = "";
-    img.src = dataUrl;
-    img.width = w;
-    img.height = h;
-    img.style.cssText = `display:block;width:${w}px;height:${h}px;object-fit:fill;`;
-    try {
-      await img.decode();
-    } catch {
-      /* continue */
-    }
-    const holder = document.createElement("div");
-    holder.style.cssText = `width:${w}px;height:${h}px;overflow:hidden;background:#e8eef1;`;
-    holder.appendChild(img);
-    const parent = mapEl.parentElement;
-    if (!parent) continue;
-    parent.replaceChild(holder, mapEl);
-    undo.push(() => {
-      try {
-        parent.replaceChild(mapEl, holder);
-      } catch {
-        /* ignore */
-      }
-    });
+    const dataUrl = snap
+      ? safeCanvasDataUrl(snap, "image/jpeg", 0.92) ||
+        safeCanvasDataUrl(snap, "image/png")
+      : null;
+    if (dataUrl) out.push({ label, dataUrl });
   }
-
-  return () => {
-    for (let i = undo.length - 1; i >= 0; i--) undo[i]();
-  };
-}
-
-/** Slice a tall canvas across A4 pages at full readable width. */
-function addCanvasAsPdfPages(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  pdf: any,
-  canvas: HTMLCanvasElement,
-  margin: number,
-  pageW: number,
-  pageH: number,
-  firstPage: boolean,
-) {
-  const usableW = pageW - margin * 2;
-  const usableH = pageH - margin * 2;
-  const pageHeightPx = (usableH / usableW) * canvas.width;
-  let srcY = 0;
-  let isFirst = firstPage;
-
-  while (srcY < canvas.height - 1) {
-    const sliceH = Math.min(pageHeightPx, canvas.height - srcY);
-    const slice = document.createElement("canvas");
-    slice.width = canvas.width;
-    slice.height = Math.max(1, Math.ceil(sliceH));
-    const ctx = slice.getContext("2d");
-    if (!ctx) break;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, slice.width, slice.height);
-    ctx.drawImage(
-      canvas,
-      0,
-      srcY,
-      canvas.width,
-      sliceH,
-      0,
-      0,
-      canvas.width,
-      sliceH,
-    );
-    const hMm = (slice.height / canvas.width) * usableW;
-    const dataUrl =
-      safeCanvasDataUrl(slice, "image/jpeg", 0.92) ||
-      safeCanvasDataUrl(slice, "image/png");
-    if (!dataUrl) {
-      throw new Error(
-        "Could not export the report image. Try again after the maps finish loading.",
-      );
-    }
-    if (!isFirst) pdf.addPage();
-    const fmt = dataUrl.startsWith("data:image/png") ? "PNG" : "JPEG";
-    pdf.addImage(dataUrl, fmt, margin, margin, usableW, hMm, undefined, "FAST");
-    srcY += sliceH;
-    isFirst = false;
-  }
+  return out;
 }
 
 function ReportFooter({ logoSrc }: { logoSrc: string }) {
@@ -394,7 +290,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
 
   const [logoDataUrl, setLogoDataUrl] = useState<string>(LOGO);
 
-  // Rasterize logo onto an opaque canvas so jsPDF/html2canvas never clip transparency.
+  // Rasterize logo onto an opaque canvas so the PDF footer stays crisp.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -459,118 +355,79 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
     return () => window.clearTimeout(t);
   }, [phase]);
 
-  const captureElement = async (
-    el: HTMLElement,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    html2canvas: (node: HTMLElement, opts?: any) => Promise<HTMLCanvasElement>,
-  ) => {
-    return html2canvas(el, {
-      scale: 2,
-      useCORS: true,
-      // Never taint the capture canvas — that breaks toDataURL / Save PDF.
-      allowTaint: false,
-      backgroundColor: "#ffffff",
-      logging: false,
-      imageTimeout: 15000,
-      foreignObjectRendering: false,
-      scrollX: 0,
-      scrollY: 0,
-      onclone: (_doc: Document, cloned: HTMLElement) => {
-        fixLeafletTransforms(cloned);
-        cloned.style.boxShadow = "none";
-        cloned.style.borderRadius = "0";
-        cloned.querySelectorAll<HTMLElement>(".landplot-report-page").forEach(
-          (page) => {
-            page.style.boxShadow = "none";
-            page.style.borderRadius = "0";
-          },
-        );
-      },
-    });
-  };
-
   const savePdf = async () => {
     if (pdfBusy || phase !== "report") return;
     setPdfBusy(true);
-    setStatus("");
-    // Paint the spinner before heavy canvas work blocks the main thread.
+    setStatus("Building a clean PDF…");
     await yieldToPaint();
 
-    let restoreMaps: (() => void) | null = null;
     try {
-      const html2canvas = (await import("html2canvas")).default;
-      const { jsPDF } = await import("jspdf");
       const cover = coverRef.current;
       if (!cover) throw new Error("Report cover is not ready.");
 
       cover.scrollIntoView({ block: "nearest" });
       await yieldToPaint();
 
-      // Snapshot maps exactly as shown on screen, then capture the page.
-      restoreMaps = await replaceMapsWithSnapshots(cover);
-      await yieldToPaint();
+      const maps = await captureReportMapImages(cover);
+      const logo =
+        logoDataUrl.startsWith("data:") ? logoDataUrl : undefined;
 
-      const coverCanvas = await captureElement(cover, html2canvas);
-      const pdf = new jsPDF({
-        orientation: "portrait",
-        unit: "mm",
-        format: "a4",
-        compress: true,
+      const blob = await buildReportPdfBlob({
+        title,
+        referenceNumber: plot.referenceNumber,
+        notes: plot.notes,
+        crsLabel: describeCrs(plot.crs),
+        geographic,
+        areaSquareMeters: area ?? null,
+        perimeterMeters: peri ?? null,
+        pointCount: plot.points.length,
+        vertices: verts.map((v) => ({
+          name: v.name,
+          enteredX: v.enteredX,
+          enteredY: v.enteredY,
+          latitude: v.latitude,
+          longitude: v.longitude,
+        })),
+        sides: sides.map((s) => ({
+          label: s.label,
+          meters: s.meters,
+        })),
+        maps,
+        pictures,
+        logoDataUrl: logo,
       });
-      const pageW = pdf.internal.pageSize.getWidth();
-      const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 8;
-
-      addCanvasAsPdfPages(pdf, coverCanvas, margin, pageW, pageH, true);
-
-      for (let i = 0; i < photoPages.length; i++) {
-        const el = photoPageRefs.current[i];
-        if (!el) continue;
-        el.scrollIntoView({ block: "nearest" });
-        await yieldToPaint();
-        const canvas = await captureElement(el, html2canvas);
-        addCanvasAsPdfPages(pdf, canvas, margin, pageW, pageH, false);
-      }
-
-      // Restore maps before Save As so the UI looks right again.
-      try {
-        restoreMaps?.();
-      } catch {
-        /* ignore */
-      }
-      restoreMaps = null;
 
       const fileName = `${safeFileBase(title)}-report.pdf`;
-      const blob = pdf.output("blob");
-
-      // Ask once for a default folder, then always save reports there.
       const folderResult = await saveBlobToDownloadFolder(blob, fileName);
       if (folderResult.status === "saved") {
         onToast?.(
           `PDF saved to “${folderResult.folderName}”.`,
           "success",
         );
+        setStatus("");
         return;
       }
       if (folderResult.status === "cancelled") {
         onToast?.("Save cancelled.", "info");
+        setStatus("");
         return;
       }
 
-      // Browsers without a folder picker — normal download.
-      pdf.save(fileName);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
       onToast?.("PDF downloaded.", "success");
+      setStatus("");
     } catch (err) {
       onToast?.(
         err instanceof Error ? err.message : "Could not create the PDF.",
         "error",
       );
+      setStatus("");
     } finally {
-      try {
-        restoreMaps?.();
-      } catch {
-        /* ignore */
-      }
       setPdfBusy(false);
     }
   };

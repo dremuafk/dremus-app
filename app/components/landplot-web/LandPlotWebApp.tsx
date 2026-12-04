@@ -328,6 +328,11 @@ export default function LandPlotWebApp() {
   );
   const [mapSeed, setMapSeed] = useState(0);
   const [reportPlot, setReportPlot] = useState<ReportInput | null>(null);
+  const [exportFolderLabel, setExportFolderLabel] = useState<string | null>(
+    null,
+  );
+  const [exportFolderBusy, setExportFolderBusy] = useState(false);
+  const [exportFolderSupported, setExportFolderSupported] = useState(true);
   const [lastFocusId, setLastFocusId] = useState<string | null>(null);
   const pendingDrawRef = useRef<DrawnVertex[] | null>(null);
   const newPlotScrollRef = useRef<HTMLElement | null>(null);
@@ -338,6 +343,81 @@ export default function LandPlotWebApp() {
     toastIdRef.current += 1;
     setToast({ id: toastIdRef.current, text, tone });
   }, []);
+
+  const refreshExportFolderLabel = useCallback(async () => {
+    try {
+      const {
+        getExportFolderLabel,
+        supportsDirectoryPicker,
+      } = await import("@/lib/landplot-web/download-folder");
+      const supported = supportsDirectoryPicker();
+      setExportFolderSupported(supported);
+      if (!supported) {
+        setExportFolderLabel(null);
+        return;
+      }
+      setExportFolderLabel(await getExportFolderLabel());
+    } catch {
+      setExportFolderLabel(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab !== "settings") return;
+    void refreshExportFolderLabel();
+  }, [tab, refreshExportFolderLabel]);
+
+  const chooseExportSaveFolder = async () => {
+    if (exportFolderBusy) return;
+    setExportFolderBusy(true);
+    try {
+      const { chooseExportFolder } = await import(
+        "@/lib/landplot-web/download-folder"
+      );
+      const result = await chooseExportFolder();
+      if (result.status === "saved") {
+        setExportFolderLabel(result.folderName);
+        showToast(
+          `Save location set to “${result.folderName}”. Write access verified.`,
+          "success",
+        );
+        return;
+      }
+      if (result.status === "cancelled") {
+        showToast("Folder selection cancelled.", "info");
+        return;
+      }
+      if (result.status === "denied") {
+        showToast(result.message, "error");
+        return;
+      }
+      setExportFolderSupported(false);
+      showToast(
+        "This browser cannot remember a save folder. Files will use the normal download bar.",
+        "warn",
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not set the save folder.",
+        "error",
+      );
+    } finally {
+      setExportFolderBusy(false);
+    }
+  };
+
+  const clearExportSaveFolder = async () => {
+    try {
+      const { clearStoredDownloadFolder } = await import(
+        "@/lib/landplot-web/download-folder"
+      );
+      await clearStoredDownloadFolder();
+      setExportFolderLabel(null);
+      showToast("Default save folder cleared.", "info");
+    } catch {
+      showToast("Could not clear the save folder.", "error");
+    }
+  };
 
   const askConfirm = useCallback(
     (
@@ -1045,7 +1125,23 @@ export default function LandPlotWebApp() {
     setTab("new");
   };
 
-  const exportDraft = (kind: ExportFileKind) => {
+  const toastAfterExport = (
+    status: "saved" | "cancelled" | "downloaded" | undefined,
+    okMessage: string,
+  ) => {
+    if (status === "cancelled") {
+      showToast("Save cancelled.", "info");
+      return;
+    }
+    if (status === "saved") {
+      void refreshExportFolderLabel();
+      showToast(okMessage, "success");
+      return;
+    }
+    showToast(okMessage, "success");
+  };
+
+  const exportDraft = async (kind: ExportFileKind) => {
     const base = safeFileBase(name);
     const payload = toExportPlot({
       name: name.trim() || "Untitled plot",
@@ -1058,78 +1154,76 @@ export default function LandPlotWebApp() {
     });
     try {
       if (kind === "csv") {
-        downloadText(
+        const status = await downloadText(
           `${base}.csv`,
           plotToCsv(payload),
           "text/csv;charset=utf-8",
         );
-        showToast("CSV downloaded.", "success");
+        toastAfterExport(status, "CSV saved.");
         return;
       }
       if (kind === "kmz") {
-        downloadBytes(
+        const status = await downloadBytes(
           `${base}.kmz`,
           plotToKmz(payload),
           "application/vnd.google-earth.kmz",
         );
-        showToast("KMZ downloaded.", "success");
+        toastAfterExport(status, "KMZ saved.");
         return;
       }
       if (kind === "xlsx") {
-        downloadBytes(
+        const status = await downloadBytes(
           `${base}.xlsx`,
           plotToXlsx(payload),
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         );
-        showToast("Excel downloaded.", "success");
+        toastAfterExport(status, "Excel saved.");
         return;
       }
-      downloadText(
+      const status = await downloadText(
         `${base}.kml`,
         plotToKml(payload),
         "application/vnd.google-earth.kml+xml",
       );
-      showToast("KML downloaded.", "success");
+      toastAfterExport(status, "KML saved.");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Export failed.", "error");
     }
   };
 
-  const exportSaved = (plot: SavedPlot, kind: ExportFileKind) => {
+  const exportSaved = async (plot: SavedPlot, kind: ExportFileKind) => {
     const base = safeFileBase(plot.name);
     const payload = toExportPlot(plot, crsForPlot(plot));
     try {
       if (kind === "csv") {
-        downloadText(
+        return await downloadText(
           `${base}.csv`,
           plotToCsv(payload),
           "text/csv;charset=utf-8",
         );
-        return;
       }
       if (kind === "kmz") {
-        downloadBytes(
+        return await downloadBytes(
           `${base}.kmz`,
           plotToKmz(payload),
           "application/vnd.google-earth.kmz",
         );
-        return;
       }
       if (kind === "xlsx") {
-        downloadBytes(
+        return await downloadBytes(
           `${base}.xlsx`,
           plotToXlsx(payload),
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         );
-        return;
       }
-      downloadText(
+      return await downloadText(
         `${base}.kml`,
         plotToKml(payload),
         "application/vnd.google-earth.kml+xml",
       );
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Export failed.", "error");
+      return undefined;
     }
   };
 
@@ -1143,7 +1237,7 @@ export default function LandPlotWebApp() {
     setExportAskOpen(true);
   };
 
-  const runExportChoice = (scope: "one" | "all") => {
+  const runExportChoice = async (scope: "one" | "all") => {
     if (!exportKind) return;
     const kind = exportKind;
     setExportAskOpen(false);
@@ -1152,43 +1246,47 @@ export default function LandPlotWebApp() {
       if (scope === "one") {
         const plot = plots.find((p) => p.id === exportPickId) ?? plots[0];
         if (!plot) return;
-        exportSaved(plot, kind === "package" ? "kmz" : kind);
-        showToast(`Exported “${plot.name || "plot"}”.`, "success");
+        const status = await exportSaved(
+          plot,
+          kind === "package" ? "kmz" : kind,
+        );
+        toastAfterExport(status, `Exported “${plot.name || "plot"}”.`);
         return;
       }
       const payloads = plots.map((p) => toExportPlot(p, crsForPlot(p)));
+      let status: "saved" | "cancelled" | "downloaded" | undefined;
       if (kind === "package") {
-        downloadBytes(
+        status = await downloadBytes(
           "landplot-plots.zip",
           plotsPackageZip(payloads),
           "application/zip",
         );
       } else if (kind === "csv") {
-        downloadText(
+        status = await downloadText(
           "landplot-export.csv",
           plotsToCsv(payloads),
           "text/csv;charset=utf-8",
         );
       } else if (kind === "xlsx") {
-        downloadBytes(
+        status = await downloadBytes(
           "landplot-export.xlsx",
           plotsToXlsx(payloads),
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         );
       } else if (kind === "kmz") {
-        downloadBytes(
+        status = await downloadBytes(
           "landplot-export.kmz",
           plotsToKmz(payloads),
           "application/vnd.google-earth.kmz",
         );
       } else {
-        downloadText(
+        status = await downloadText(
           "landplot-export.kml",
           plotsToKml(payloads),
           "application/vnd.google-earth.kml+xml",
         );
       }
-      showToast(`Exported all ${plots.length} plots.`, "success");
+      toastAfterExport(status, `Exported all ${plots.length} plots.`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Export failed.", "error");
     }
@@ -1595,8 +1693,9 @@ export default function LandPlotWebApp() {
                                 } else if (id === "color") {
                                   setMapColorOpen(true);
                                 } else if (id === "export") {
-                                  exportSaved(p, "kmz");
-                                  showToast("KMZ exported.", "success");
+                                  void exportSaved(p, "kmz").then((status) =>
+                                    toastAfterExport(status, "KMZ exported."),
+                                  );
                                 } else if (id === "delete") {
                                   void askConfirm(
                                     `Delete “${p.name || "plot"}”?`,
@@ -2288,6 +2387,65 @@ export default function LandPlotWebApp() {
                   </div>
                 </details>
 
+                <details
+                  className="rounded-2xl border border-[#E2DDD4] bg-white overflow-hidden"
+                  open
+                >
+                  <summary className="px-4 py-3 font-semibold cursor-pointer list-none flex items-center justify-between">
+                    <span>Save location</span>
+                    <Icon icon="mdi:chevron-down" className="w-5 h-5 opacity-60" />
+                  </summary>
+                  <div className="px-4 pb-4 space-y-3 border-t border-[#E2DDD4] pt-3">
+                    <p className="text-[13px] opacity-80">
+                      Choose where PDF reports and exports are saved by default.
+                      The site checks write permission before remembering the
+                      folder.
+                    </p>
+                    {!exportFolderSupported ? (
+                      <p className="text-[13px] rounded-xl border border-[#E2DDD4] bg-[#f7f5f2] px-3 py-2">
+                        This browser cannot keep a folder handle. Files will use
+                        the normal download bar (Chrome or Edge work best).
+                      </p>
+                    ) : (
+                      <>
+                        <div className="rounded-xl border border-[#E2DDD4] bg-[#f7f5f2] px-3 py-2 text-[14px]">
+                          <span className="opacity-70 text-[12px] block mb-0.5">
+                            Current folder
+                          </span>
+                          <strong>
+                            {exportFolderLabel || "Not set yet"}
+                          </strong>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={exportFolderBusy}
+                            onClick={() => void chooseExportSaveFolder()}
+                            className="h-11 px-4 rounded-xl text-white text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-60"
+                            style={{ background: ink }}
+                          >
+                            <Icon icon="mdi:folder-open-outline" className="w-5 h-5" />
+                            {exportFolderLabel
+                              ? "Change folder"
+                              : "Choose folder"}
+                          </button>
+                          {exportFolderLabel ? (
+                            <button
+                              type="button"
+                              disabled={exportFolderBusy}
+                              onClick={() => void clearExportSaveFolder()}
+                              className="h-11 px-4 rounded-xl border text-[13px] inline-flex items-center gap-2"
+                              style={{ borderColor: ink, color: ink }}
+                            >
+                              Clear
+                            </button>
+                          ) : null}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </details>
+
                 <details className="rounded-2xl border border-[#E2DDD4] bg-white overflow-hidden">
                   <summary className="px-4 py-3 font-semibold cursor-pointer list-none flex items-center justify-between">
                     <span>About</span>
@@ -2572,7 +2730,9 @@ Addis Ababa`}
               pictures: draftPictures,
             });
           }}
-          onExport={(kind) => exportDraft(kind)}
+          onExport={(kind) => {
+            void exportDraft(kind);
+          }}
         />
       ) : null}
 
@@ -2666,50 +2826,50 @@ Addis Ababa`}
               : undefined
           }
           onExport={(d, kind) => {
-            const payload = toExportPlot({
-              name: d.name,
-              referenceNumber: d.referenceNumber,
-              notes: d.notes,
-              points: d.points,
-              crs: d.crs,
-            });
-            const base = safeFileBase(d.name);
-            try {
-              if (kind === "csv") {
-                downloadText(
-                  `${base}.csv`,
-                  plotToCsv(payload),
-                  "text/csv;charset=utf-8",
+            void (async () => {
+              const payload = toExportPlot({
+                name: d.name,
+                referenceNumber: d.referenceNumber,
+                notes: d.notes,
+                points: d.points,
+                crs: d.crs,
+              });
+              const base = safeFileBase(d.name);
+              try {
+                let status: "saved" | "cancelled" | "downloaded" | undefined;
+                if (kind === "csv") {
+                  status = await downloadText(
+                    `${base}.csv`,
+                    plotToCsv(payload),
+                    "text/csv;charset=utf-8",
+                  );
+                } else if (kind === "kmz") {
+                  status = await downloadBytes(
+                    `${base}.kmz`,
+                    plotToKmz(payload),
+                    "application/vnd.google-earth.kmz",
+                  );
+                } else if (kind === "xlsx") {
+                  status = await downloadBytes(
+                    `${base}.xlsx`,
+                    plotToXlsx(payload),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                  );
+                } else {
+                  status = await downloadText(
+                    `${base}.kml`,
+                    plotToKml(payload),
+                    "application/vnd.google-earth.kml+xml",
+                  );
+                }
+                toastAfterExport(status, "Export saved.");
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? err.message : "Export failed.",
+                  "error",
                 );
-                return;
               }
-              if (kind === "kmz") {
-                downloadBytes(
-                  `${base}.kmz`,
-                  plotToKmz(payload),
-                  "application/vnd.google-earth.kmz",
-                );
-                return;
-              }
-              if (kind === "xlsx") {
-                downloadBytes(
-                  `${base}.xlsx`,
-                  plotToXlsx(payload),
-                  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                );
-                return;
-              }
-              downloadText(
-                `${base}.kml`,
-                plotToKml(payload),
-                "application/vnd.google-earth.kml+xml",
-              );
-            } catch (err) {
-              showToast(
-                err instanceof Error ? err.message : "Export failed.",
-                "error",
-              );
-            }
+            })();
           }}
         />
       ) : null}

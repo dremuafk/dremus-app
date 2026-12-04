@@ -66,9 +66,8 @@ export default function ReportMapPanel({
         touchZoom: false,
         preferCanvas: true,
       });
-      // Esri imagery supports CORS so PDF capture can call toDataURL safely.
-      // (Google tiles taint the canvas and crash Save PDF.)
-      const tiles = L.tileLayer(
+      // CORS-safe hybrid: satellite + place/road labels (Google tiles taint PDF canvas).
+      const imagery = L.tileLayer(
         "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
         {
           maxZoom: 19,
@@ -79,7 +78,35 @@ export default function ReportMapPanel({
           attribution: "Esri",
         },
       );
-      tiles.addTo(map);
+      const roads = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxZoom: 19,
+          crossOrigin: true,
+          opacity: 0.9,
+          updateWhenIdle: true,
+        },
+      );
+      const places = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxZoom: 19,
+          crossOrigin: true,
+          updateWhenIdle: true,
+        },
+      );
+      const labels = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Reference_Overlay/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxZoom: 19,
+          crossOrigin: true,
+          updateWhenIdle: true,
+        },
+      );
+      imagery.addTo(map);
+      roads.addTo(map);
+      places.addTo(map);
+      labels.addTo(map);
 
       const latLngs = points.map((p) => L.latLng(p.y, p.x));
       if (latLngs.length >= 2) {
@@ -120,11 +147,14 @@ export default function ReportMapPanel({
         map.invalidateSize();
         markReady();
       }, 1800);
-      tiles.on("load", () => {
+      const onTileLoad = () => {
         if (cancelled) return;
         map.invalidateSize();
         markReady();
-      });
+      };
+      imagery.on("load", onTileLoad);
+      places.on("load", onTileLoad);
+      labels.on("load", onTileLoad);
     })();
 
     return () => {

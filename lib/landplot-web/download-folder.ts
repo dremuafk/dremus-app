@@ -1,5 +1,5 @@
 /**
- * Remember a default folder for report PDFs (File System Access API).
+ * Remember a default folder for report PDFs and other exports.
  * Handle is kept in IndexedDB so later saves reuse the same place.
  */
 
@@ -27,6 +27,14 @@ function openDb(): Promise<IDBDatabase> {
     req.onerror = () =>
       reject(req.error ?? new Error("IndexedDB open failed."));
   });
+}
+
+export function supportsDirectoryPicker(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof (window as Window & { showDirectoryPicker?: unknown })
+      .showDirectoryPicker === "function"
+  );
 }
 
 export async function getStoredDownloadFolder(): Promise<DirHandle | null> {
@@ -87,17 +95,8 @@ export async function clearStoredDownloadFolder(): Promise<void> {
   }
 }
 
-function supportsDirectoryPicker(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof (window as Window & { showDirectoryPicker?: unknown })
-      .showDirectoryPicker === "function"
-  );
-}
-
-async function ensureWritePermission(dir: DirHandle): Promise<boolean> {
+export async function ensureWritePermission(dir: DirHandle): Promise<boolean> {
   const opts = { mode: "readwrite" as const };
-  // queryPermission / requestPermission exist on FileSystemHandle in supporting browsers.
   const anyDir = dir as DirHandle & {
     queryPermission?: (o: { mode: "readwrite" }) => Promise<PermissionState>;
     requestPermission?: (o: {
@@ -115,7 +114,33 @@ async function ensureWritePermission(dir: DirHandle): Promise<boolean> {
   return true;
 }
 
-async function pickDownloadFolder(): Promise<DirHandle | null> {
+/** Prove the site can create a file in this folder before remembering it. */
+export async function verifyFolderWritable(dir: DirHandle): Promise<boolean> {
+  const probeName = `.landplot-write-test-${Date.now()}.tmp`;
+  try {
+    const ok = await ensureWritePermission(dir);
+    if (!ok) return false;
+    const file = await dir.getFileHandle(probeName, { create: true });
+    const writable = await file.createWritable();
+    await writable.write("landplot-ok");
+    await writable.close();
+    try {
+      await dir.removeEntry(probeName);
+    } catch {
+      /* best-effort cleanup */
+    }
+    return true;
+  } catch {
+    try {
+      await dir.removeEntry(probeName);
+    } catch {
+      /* ignore */
+    }
+    return false;
+  }
+}
+
+async function showPicker(): Promise<DirHandle | null> {
   if (!supportsDirectoryPicker()) return null;
   try {
     const w = window as unknown as {
@@ -125,19 +150,60 @@ async function pickDownloadFolder(): Promise<DirHandle | null> {
         startIn?: string;
       }) => Promise<DirHandle>;
     };
-    const dir = await w.showDirectoryPicker({
+    return await w.showDirectoryPicker({
       id: "landplot-report-pdfs",
       mode: "readwrite",
       startIn: "downloads",
     });
-    await storeDownloadFolder(dir);
-    return dir;
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
       return null;
     }
     throw err;
   }
+}
+
+export type ChooseFolderResult =
+  | { status: "saved"; folderName: string }
+  | { status: "cancelled" }
+  | { status: "denied"; message: string }
+  | { status: "unsupported" };
+
+/**
+ * Ask the user for a folder, verify write permission, then store it as default.
+ */
+export async function chooseExportFolder(): Promise<ChooseFolderResult> {
+  if (!supportsDirectoryPicker()) {
+    return { status: "unsupported" };
+  }
+  const dir = await showPicker();
+  if (!dir) return { status: "cancelled" };
+
+  const permitted = await ensureWritePermission(dir);
+  if (!permitted) {
+    return {
+      status: "denied",
+      message: "Permission to save in that folder was not granted.",
+    };
+  }
+  const writable = await verifyFolderWritable(dir);
+  if (!writable) {
+    return {
+      status: "denied",
+      message: "This browser cannot write files in that folder.",
+    };
+  }
+
+  await storeDownloadFolder(dir);
+  return { status: "saved", folderName: dir.name || "chosen folder" };
+}
+
+export async function getExportFolderLabel(): Promise<string | null> {
+  const dir = await getStoredDownloadFolder();
+  if (!dir) return null;
+  const ok = await ensureWritePermission(dir);
+  if (!ok) return null;
+  return dir.name || "Saved folder";
 }
 
 export type SaveToFolderResult =
@@ -163,7 +229,10 @@ export async function saveBlobToDownloadFolder(
     if (!ok) dir = null;
   }
   if (!dir) {
-    dir = await pickDownloadFolder();
+    const picked = await chooseExportFolder();
+    if (picked.status === "cancelled") return { status: "cancelled" };
+    if (picked.status !== "saved") return { status: "unsupported" };
+    dir = await getStoredDownloadFolder();
     if (!dir) return { status: "cancelled" };
   }
 
@@ -174,17 +243,22 @@ export async function saveBlobToDownloadFolder(
     await writable.close();
     return { status: "saved", folderName: dir.name || "chosen folder" };
   } catch (err) {
-    // Stale handle / permission — clear and ask once more.
     if (err instanceof DOMException && err.name === "AbortError") {
       return { status: "cancelled" };
     }
     await clearStoredDownloadFolder();
-    const again = await pickDownloadFolder();
-    if (!again) return { status: "cancelled" };
-    const fileHandle = await again.getFileHandle(fileName, { create: true });
+    const again = await chooseExportFolder();
+    if (again.status !== "saved") {
+      return again.status === "cancelled"
+        ? { status: "cancelled" }
+        : { status: "unsupported" };
+    }
+    const next = await getStoredDownloadFolder();
+    if (!next) return { status: "cancelled" };
+    const fileHandle = await next.getFileHandle(fileName, { create: true });
     const writable = await fileHandle.createWritable();
     await writable.write(blob);
     await writable.close();
-    return { status: "saved", folderName: again.name || "chosen folder" };
+    return { status: "saved", folderName: next.name || "chosen folder" };
   }
 }

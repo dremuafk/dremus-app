@@ -436,8 +436,7 @@ export function plotsPackageZip(plots: ExportPlot[]): Uint8Array {
   });
 }
 
-export function downloadText(filename: string, content: string, mime: string) {
-  const blob = new Blob([content], { type: mime });
+function triggerAnchorDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -446,7 +445,35 @@ export function downloadText(filename: string, content: string, mime: string) {
   URL.revokeObjectURL(url);
 }
 
-export function downloadBytes(
+/** Prefer the Settings export folder; fall back to the browser download bar. */
+async function saveExportBlob(blob: Blob, filename: string) {
+  try {
+    const { saveBlobToDownloadFolder, supportsDirectoryPicker } = await import(
+      "@/lib/landplot-web/download-folder"
+    );
+    if (supportsDirectoryPicker()) {
+      const result = await saveBlobToDownloadFolder(blob, filename);
+      if (result.status === "saved" || result.status === "cancelled") {
+        return result.status;
+      }
+    }
+  } catch {
+    /* fall through */
+  }
+  triggerAnchorDownload(blob, filename);
+  return "downloaded" as const;
+}
+
+export async function downloadText(
+  filename: string,
+  content: string,
+  mime: string,
+) {
+  const blob = new Blob([content], { type: mime });
+  return saveExportBlob(blob, filename);
+}
+
+export async function downloadBytes(
   filename: string,
   bytes: Uint8Array,
   mime: string,
@@ -454,12 +481,7 @@ export function downloadBytes(
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   const blob = new Blob([copy.buffer], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  return saveExportBlob(blob, filename);
 }
 
 function splitRow(line: string): string[] {
