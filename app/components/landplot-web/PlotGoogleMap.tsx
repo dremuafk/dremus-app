@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import type { PlotPoint } from "@/lib/landplot-web/geometry";
+import { loadLeaflet } from "@/lib/landplot-web/leaflet-loader";
 import type { MapStyle } from "@/lib/landplot-web/maps";
 import "leaflet/dist/leaflet.css";
 
@@ -156,6 +157,8 @@ export default function PlotGoogleMap({
   const [introDone, setIntroDone] = useState(!introTarget);
 
   const [style, setStyle] = useState<MapStyle>(initialStyle);
+  /** Skip the first style effect — init already added the correct basemap. */
+  const skipStyleReloadRef = useRef(true);
   const [error, setError] = useState("");
   const [mapReady, setMapReady] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
@@ -172,7 +175,7 @@ export default function PlotGoogleMap({
   const redrawDraft = async () => {
     const map = mapRef.current;
     if (!map) return;
-    const L = (await import("leaflet")).default;
+    const L = await loadLeaflet();
     if (draftLayerRef.current) {
       map.removeLayer(draftLayerRef.current);
       draftLayerRef.current = null;
@@ -246,7 +249,7 @@ export default function PlotGoogleMap({
 
     (async () => {
       try {
-        const L = (await import("leaflet")).default;
+        const L = await loadLeaflet();
         if (cancelled || !hostRef.current) return;
 
         if (mapRef.current) {
@@ -262,16 +265,20 @@ export default function PlotGoogleMap({
           center: [startLat, startLng],
           zoom: startZoom,
           zoomControl: false,
+          preferCanvas: true,
         });
         L.control.zoom({ position: "bottomright" }).addTo(map);
         const tiles = L.tileLayer(tileUrl(style), {
           subdomains: ["0", "1", "2", "3"],
           maxZoom: 20,
+          updateWhenIdle: false,
+          keepBuffer: 2,
           attribution: "&copy; Google",
         });
         tiles.addTo(map);
         mapRef.current = map;
         tilesRef.current = tiles;
+        skipStyleReloadRef.current = true;
 
         let persistTimer: number | null = null;
         const emitView = () => {
@@ -306,8 +313,7 @@ export default function PlotGoogleMap({
 
         resize = () => map.invalidateSize();
         requestAnimationFrame(resize);
-        window.setTimeout(resize, 120);
-        window.setTimeout(resize, 400);
+        window.setTimeout(resize, 60);
         window.addEventListener("resize", resize);
       } catch (e) {
         if (!cancelled) {
@@ -319,6 +325,7 @@ export default function PlotGoogleMap({
 
     return () => {
       cancelled = true;
+      skipStyleReloadRef.current = true;
       glideTokenRef.current += 1;
       introBusyRef.current = false;
       if (resize) window.removeEventListener("resize", resize);
@@ -467,23 +474,28 @@ export default function PlotGoogleMap({
     const map = mapRef.current;
     if (!map || !mapReady || !visible) return;
     requestAnimationFrame(() => map.invalidateSize());
-    const t = window.setTimeout(() => map.invalidateSize(), 200);
-    const t2 = window.setTimeout(() => map.invalidateSize(), 500);
+    const t = window.setTimeout(() => map.invalidateSize(), 80);
     return () => {
       window.clearTimeout(t);
-      window.clearTimeout(t2);
     };
   }, [expanded, fill, mapReady, visible]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || mode !== "wgs84") return;
+    // First paint already created tiles with initialStyle — don't tear them down.
+    if (skipStyleReloadRef.current) {
+      skipStyleReloadRef.current = false;
+      return;
+    }
     (async () => {
-      const L = (await import("leaflet")).default;
+      const L = await loadLeaflet();
       if (tilesRef.current) map.removeLayer(tilesRef.current);
       const tiles = L.tileLayer(tileUrl(style), {
         subdomains: ["0", "1", "2", "3"],
         maxZoom: 20,
+        updateWhenIdle: false,
+        keepBuffer: 2,
         attribution: "&copy; Google",
       });
       tiles.addTo(map);
@@ -499,7 +511,7 @@ export default function PlotGoogleMap({
 
     let cancelled = false;
     (async () => {
-      const L = (await import("leaflet")).default;
+      const L = await loadLeaflet();
       if (cancelled) return;
       if (overlayRef.current) {
         map.removeLayer(overlayRef.current);

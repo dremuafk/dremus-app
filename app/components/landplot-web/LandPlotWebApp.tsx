@@ -1,6 +1,13 @@
 ﻿"use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Icon } from "@iconify/react";
 import {
   assessFromCrs,
@@ -21,6 +28,7 @@ import {
   type CoordinateSettings,
   type CountryRegion,
 } from "@/lib/landplot-web/crs";
+import { preloadLeaflet } from "@/lib/landplot-web/leaflet-loader";
 import {
   downloadBytes,
   downloadText,
@@ -506,7 +514,13 @@ export default function LandPlotWebApp() {
     return list;
   }, [crsSearch, activeCountry]);
 
+  // Prefetch Leaflet as soon as the app mounts so Home isn't waiting on a cold import.
   useEffect(() => {
+    preloadLeaflet();
+  }, []);
+
+  // Load prefs before paint so Home doesn't sit on "Loading map…".
+  useLayoutEffect(() => {
     const loadedPlots = loadPlots();
     const loadedDisplay = loadDisplay();
     const loadedCrs = loadCrs();

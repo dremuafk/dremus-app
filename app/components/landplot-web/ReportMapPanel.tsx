@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { PlotPoint } from "@/lib/landplot-web/geometry";
+import { loadLeaflet } from "@/lib/landplot-web/leaflet-loader";
 import "leaflet/dist/leaflet.css";
 
 type Props = {
@@ -44,7 +45,7 @@ export default function ReportMapPanel({
     let map: any = null;
 
     (async () => {
-      const L = (await import("leaflet")).default;
+      const L = await loadLeaflet();
       if (cancelled || !hostRef.current) return;
       const size = Math.min(
         hostRef.current.clientWidth || 360,
