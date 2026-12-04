@@ -27,10 +27,11 @@ export default function DeferredAdSense() {
       document.head.appendChild(s);
     };
 
+    // Load soon so slots can upgrade from house ads → AdSense when Ready.
     if ("requestIdleCallback" in window) {
-      idleId = window.requestIdleCallback(inject, { timeout: 4000 });
+      idleId = window.requestIdleCallback(inject, { timeout: 1200 });
     } else {
-      timeoutId = setTimeout(inject, 2000) as unknown as number;
+      timeoutId = setTimeout(inject, 600) as unknown as number;
     }
 
     return () => {

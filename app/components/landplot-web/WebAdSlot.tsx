@@ -35,8 +35,8 @@ const SIZES: Record<
   vertical: { width: 160, height: 600, short: "160×600 vertical" },
 };
 
-/** How long to wait for AdSense before showing a safe house ad. */
-const ADSENSE_WAIT_MS = 4500;
+/** Wait for AdSense fill before keeping Google; else keep house ad. */
+const ADSENSE_WAIT_MS = 2800;
 
 type HouseCreative = {
   brand: string;
@@ -275,8 +275,8 @@ function HouseAd({
 }
 
 /**
- * AdSense first; if empty / still Getting ready, fill with safe house ads
- * (your own apps — no popups, no third-party junk).
+ * Safe ads: show house ads immediately (your apps).
+ * If AdSense fills (once the site is Ready), switch to Google.
  */
 export default function WebAdSlot({
   slot = "banner",
@@ -288,13 +288,23 @@ export default function WebAdSlot({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const pushGeneration = useRef(0);
   const [insKey, setInsKey] = useState(0);
-  const [mode, setMode] = useState<"adsense" | "house">(
-    sample || ADSENSE_SAMPLE ? "house" : "adsense",
-  );
   const client = ADSENSE_CLIENT;
   const unit = unitFor(slot);
   const { width, height } = SIZES[slot];
   const canAdSense = Boolean(client && unit) && !sample && !ADSENSE_SAMPLE;
+  // House first so the slot is never empty while AdSense is “Getting ready”.
+  const [mode, setMode] = useState<"house" | "adsense">("house");
+  const [probing, setProbing] = useState(false);
+
+  // After mount, briefly probe AdSense; keep Google only if it actually fills.
+  useEffect(() => {
+    if (!canAdSense) return;
+    const start = window.setTimeout(() => {
+      setProbing(true);
+      setMode("adsense");
+    }, 600);
+    return () => window.clearTimeout(start);
+  }, [canAdSense, slot]);
 
   useEffect(() => {
     if (!canAdSense || mode !== "adsense") return;
@@ -325,10 +335,12 @@ export default function WebAdSlot({
       if (!ins) return false;
       if (alreadyFilled(ins)) {
         pushedThisIns = true;
+        setProbing(false);
         return true;
       }
       if (ins.getAttribute("data-ad-status") === "unfilled") {
         setMode("house");
+        setProbing(false);
         return false;
       }
       if (!visibleEnough()) return false;
@@ -344,7 +356,7 @@ export default function WebAdSlot({
           {},
         );
       } catch {
-        /* keep waiting / fall back on timer */
+        /* fall back via timer */
       }
       return true;
     };
@@ -377,47 +389,49 @@ export default function WebAdSlot({
     const pushTimer = window.setInterval(() => {
       const ins = currentIns();
       if (alreadyFilled(ins)) {
+        setProbing(false);
         window.clearInterval(pushTimer);
         return;
       }
       if (ins?.getAttribute("data-ad-status") === "unfilled") {
         setMode("house");
+        setProbing(false);
         return;
       }
       tryPush();
-    }, 700);
+    }, 600);
 
     const fallbackTimer = window.setTimeout(() => {
       if (cancelled || generation !== pushGeneration.current) return;
       const ins = currentIns();
-      if (alreadyFilled(ins)) return;
-      setMode("house");
-    }, ADSENSE_WAIT_MS);
-
-    const retryTimer = window.setInterval(() => {
-      const ins = currentIns();
-      if (alreadyFilled(ins)) return;
-      if (ins?.getAttribute("data-ad-status") === "unfilled") {
-        setMode("house");
+      if (alreadyFilled(ins)) {
+        setProbing(false);
         return;
       }
-      if (!visibleEnough()) return;
-      pushedThisIns = false;
-      setInsKey((k) => k + 1);
-    }, 14000);
+      setMode("house");
+      setProbing(false);
+    }, ADSENSE_WAIT_MS);
 
     return () => {
       cancelled = true;
       ro?.disconnect();
       io?.disconnect();
       window.clearInterval(pushTimer);
-      window.clearInterval(retryTimer);
       window.clearTimeout(fallbackTimer);
     };
   }, [canAdSense, mode, unit, insKey, slot]);
 
+  // Rare remount retry while still probing (script late to load).
+  useEffect(() => {
+    if (!probing || mode !== "adsense") return;
+    const t = window.setTimeout(() => {
+      setInsKey((k) => k + 1);
+    }, 1600);
+    return () => window.clearTimeout(t);
+  }, [probing, mode, slot]);
+
   if (!canAdSense || mode === "house") {
-    if (collapseUntilReady && !canAdSense && mode === "adsense") return null;
+    if (collapseUntilReady && !canAdSense) return null;
     return <HouseAd slot={slot} className={className} />;
   }
 
@@ -438,15 +452,13 @@ export default function WebAdSlot({
       data-lp-ad-slot={slot}
       data-lp-ad-unit={unit}
     >
-      <div
-        className="absolute inset-0 flex items-center justify-center pointer-events-none text-[10px] uppercase tracking-[0.16em] font-bold opacity-40"
-        style={{ color: "#1F4E5F" }}
-      >
-        Advertisement
+      {/* Keep a house creative under the probe so the slot never looks empty. */}
+      <div className="absolute inset-0 z-0 pointer-events-none opacity-90">
+        <HouseAd slot={slot} className="!max-w-none !w-full !h-full !min-h-0" />
       </div>
       <ins
         key={`${reactId}-${insKey}`}
-        className="adsbygoogle"
+        className="adsbygoogle relative z-[1]"
         style={{
           display: "block",
           width: isVertical ? `${width}px` : "100%",

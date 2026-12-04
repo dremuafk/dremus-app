@@ -1614,7 +1614,11 @@ export default function LandPlotWebApp() {
             <WebAdSlot slot="vertical" />
             <WebAdSlot slot="rectangle" />
           </aside>
-          <div className="flex-1 min-h-0 min-w-0 relative">
+          <div className="flex-1 min-h-0 min-w-0 relative flex flex-col gap-2">
+            <div className="lg:hidden shrink-0 px-0">
+              <WebAdSlot slot="banner" />
+            </div>
+            <div className="flex-1 min-h-0 min-w-0 relative">
             <PlotGoogleMap
               key={`home-map-${mapSeed}-${activeCountry.code}`}
               points={homeMapPoints}
@@ -1772,6 +1776,7 @@ export default function LandPlotWebApp() {
                 </div>
               </div>
             ) : null}
+            </div>
           </div>
           <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
             <WebAdSlot slot="vertical" />
@@ -1791,6 +1796,9 @@ export default function LandPlotWebApp() {
           </aside>
 
           <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+            <div className="lg:hidden shrink-0 px-0 pb-2">
+              <WebAdSlot slot="banner" />
+            </div>
             {tab === "new" && (
               <>
               <section
