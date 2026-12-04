@@ -9,17 +9,28 @@ import { assessFromCrs, sideLengths } from "@/lib/landplot-web/geometry";
 import { pointsForMap, toWgs84Vertices } from "@/lib/landplot-web/transform";
 import { buildReportPdfBlob } from "@/lib/landplot-web/build-report-pdf";
 import {
+  listExportFolderFiles,
   openExportFolder,
+  openExportFolderFile,
   saveBlobToDownloadFolder,
+  type ExportFolderListing,
 } from "@/lib/landplot-web/download-folder";
 import {
-  fetchStaticMapDataUrl,
-  probeImageSize,
+  clearReportMapCache,
+  getCachedReportMap,
+  prepareReportMaps,
 } from "@/lib/landplot-web/static-map";
 import { asset } from "@/lib/paths";
 import type { ToastAction, ToastTone } from "./AppToast";
 import PlotGoogleMap from "./PlotGoogleMap";
 import ReportMapPanel from "./ReportMapPanel";
+
+const MAP_EXPORT_SIZES = [
+  { w: 520, h: 480 },
+  { w: 640, h: 300 },
+  { w: 640, h: 300 },
+  { w: 800, h: 280 },
+] as const;
 
 const ink = "#1F4E5F";
 const paper = "#F7F5F2";
@@ -110,53 +121,46 @@ function yieldToPaint() {
   });
 }
 
-/** Build labeled satellite maps sized to match PDF cells (avoids stretch). */
-async function buildReportMapImages(
+/** Reuse on-screen cached maps so the PDF matches what the user sees. */
+async function mapsForPdf(
   mapPoints: PlotPoint[],
   center: { lat: number; lng: number },
   strokeColor: string,
   fillColor: string,
-): Promise<
-  { label: string; dataUrl: string; widthPx?: number; heightPx?: number }[]
-> {
+) {
+  const cached = VIEW_RADII.map((view) => getCachedReportMap(view.label)).filter(
+    (m): m is NonNullable<typeof m> => !!m?.dataUrl,
+  );
+  if (cached.length === VIEW_RADII.length) {
+    return cached.map((m) => ({
+      label: m.label,
+      dataUrl: m.dataUrl,
+      widthPx: m.widthPx,
+      heightPx: m.heightPx,
+    }));
+  }
+
   const pts = mapPoints
     .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
     .map((p) => ({ lat: p.y, lng: p.x }));
-  // Match PDF grid cell aspects: tall-left, wide-right×2, very-wide bottom.
-  const sizes = [
-    { w: 520, h: 480 },
-    { w: 640, h: 290 },
-    { w: 640, h: 290 },
-    { w: 640, h: 170 },
-  ];
-  const out: {
-    label: string;
-    dataUrl: string;
-    widthPx?: number;
-    heightPx?: number;
-  }[] = [];
-  for (let i = 0; i < VIEW_RADII.length; i++) {
-    const view = VIEW_RADII[i];
-    const size = sizes[i];
-    const dataUrl = await fetchStaticMapDataUrl({
-      center,
-      radiusMeters: view.meters,
-      widthPx: size.w,
-      heightPx: size.h,
-      points: pts,
-      strokeColor,
-      fillColor,
-    });
-    if (!dataUrl) continue;
-    const probed = await probeImageSize(dataUrl);
-    out.push({
+  const prepared = await prepareReportMaps({
+    center,
+    points: pts,
+    strokeColor,
+    fillColor,
+    views: VIEW_RADII.map((view, i) => ({
       label: view.label,
-      dataUrl,
-      widthPx: probed?.w ?? size.w,
-      heightPx: probed?.h ?? size.h,
-    });
-  }
-  return out;
+      meters: view.meters,
+      widthPx: MAP_EXPORT_SIZES[i].w,
+      heightPx: MAP_EXPORT_SIZES[i].h,
+    })),
+  });
+  return prepared.map((m) => ({
+    label: m.label,
+    dataUrl: m.dataUrl,
+    widthPx: m.widthPx,
+    heightPx: m.heightPx,
+  }));
 }
 
 function ReportFooter({ logoSrc }: { logoSrc: string }) {
@@ -192,6 +196,8 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
     "The map is loading. The report starts when the picture is clear.",
   );
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [folderListing, setFolderListing] =
+    useState<ExportFolderListing | null>(null);
   const coverRef = useRef<HTMLDivElement | null>(null);
   const photoPageRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -264,29 +270,67 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      if (folderListing) {
+        setFolderListing(null);
+        return;
+      }
+      onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, folderListing]);
+
+  // Warm all four satellite maps in parallel as soon as the report page opens.
+  useEffect(() => {
+    if (phase !== "report") return;
+    const pts = mapPoints
+      .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
+      .map((p) => ({ lat: p.y, lng: p.x }));
+    void prepareReportMaps({
+      center,
+      points: pts,
+      strokeColor: stroke,
+      fillColor: fill,
+      views: VIEW_RADII.map((view, i) => ({
+        label: view.label,
+        meters: view.meters,
+        widthPx: MAP_EXPORT_SIZES[i].w,
+        heightPx: MAP_EXPORT_SIZES[i].h,
+      })),
+    }).then(() => setStatus(""));
+  }, [phase, mapPoints, center, stroke, fill]);
 
   useEffect(() => {
+    clearReportMapCache();
     setStatus(
       "The map is loading. The report starts when the picture is clear.",
     );
     const t = window.setTimeout(() => {
       setPhase("report");
-      setStatus("Waiting for the report map views to finish loading…");
-    }, 4500);
+      setStatus("Loading satellite map views…");
+    }, 1800);
     return () => window.clearTimeout(t);
   }, []);
 
   useEffect(() => {
     if (phase !== "report") return;
-    setStatus("Waiting for the report map views to finish loading…");
-    const t = window.setTimeout(() => setStatus(""), 4000);
+    setStatus("Loading satellite map views…");
+    const t = window.setTimeout(() => setStatus(""), 6000);
     return () => window.clearTimeout(t);
   }, [phase]);
+
+  const showFolderBrowser = async () => {
+    const listing = await listExportFolderFiles();
+    if (!listing) {
+      onToast?.(
+        "Could not open the save folder. Check Settings → Save location.",
+        "warn",
+      );
+      return;
+    }
+    setFolderListing(listing);
+  };
 
   const savePdf = async () => {
     if (pdfBusy || phase !== "report") return;
@@ -295,12 +339,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
     await yieldToPaint();
 
     try {
-      const maps = await buildReportMapImages(
-        mapPoints,
-        center,
-        stroke,
-        fill,
-      );
+      const maps = await mapsForPdf(mapPoints, center, stroke, fill);
       const logo = logoDataUrl.startsWith("data:") ? logoDataUrl : undefined;
 
       const blob = await buildReportPdfBlob({
@@ -348,12 +387,12 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
                 kind: "primary",
                 onClick: () => {
                   void openExportFolder().then((result) => {
-                    if (result === "unavailable") {
-                      onToast?.(
-                        "Could not open the save folder. Check Settings → Save location.",
-                        "warn",
-                      );
+                    if (result === "opened") return;
+                    if (result === "browse" || result === "cancelled") {
+                      void showFolderBrowser();
+                      return;
                     }
+                    void showFolderBrowser();
                   });
                 },
               },
@@ -627,6 +666,8 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
                     strokeColor={stroke}
                     mapHeight="100%"
                     className="h-full"
+                    exportWidth={MAP_EXPORT_SIZES[0].w}
+                    exportHeight={MAP_EXPORT_SIZES[0].h}
                   />
                 </div>
                 <div className="landplot-report-map-cell landplot-report-map-500">
@@ -638,6 +679,8 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
                     fillColor={fill}
                     strokeColor={stroke}
                     mapHeight="200px"
+                    exportWidth={MAP_EXPORT_SIZES[1].w}
+                    exportHeight={MAP_EXPORT_SIZES[1].h}
                   />
                 </div>
                 <div className="landplot-report-map-cell landplot-report-map-1k">
@@ -649,6 +692,8 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
                     fillColor={fill}
                     strokeColor={stroke}
                     mapHeight="200px"
+                    exportWidth={MAP_EXPORT_SIZES[2].w}
+                    exportHeight={MAP_EXPORT_SIZES[2].h}
                   />
                 </div>
                 <div className="landplot-report-map-cell landplot-report-map-15k">
@@ -660,6 +705,8 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
                     fillColor={fill}
                     strokeColor={stroke}
                     mapHeight="260px"
+                    exportWidth={MAP_EXPORT_SIZES[3].w}
+                    exportHeight={MAP_EXPORT_SIZES[3].h}
                   />
                 </div>
               </div>
@@ -738,6 +785,89 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
           </div>
         </div>
       )}
+
+      {folderListing ? (
+        <div className="fixed inset-0 z-[11000] bg-black/45 flex items-end sm:items-center justify-center p-3 print:hidden">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl overflow-hidden max-h-[80vh] flex flex-col">
+            <div className="px-4 py-3 border-b border-[#E2DDD4] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-bold text-[15px]">Save folder</p>
+                <p className="text-[12px] opacity-70 truncate">
+                  {folderListing.folderName}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="text-[13px] opacity-70 shrink-0"
+                onClick={() => setFolderListing(null)}
+              >
+                Close
+              </button>
+            </div>
+            <p className="px-4 pt-3 text-[12px] opacity-70">
+              Browsers cannot open File Explorer directly. Open a saved file
+              from this list instead.
+            </p>
+            <ul className="overflow-y-auto p-2 flex-1">
+              {folderListing.files.length === 0 ? (
+                <li className="px-3 py-4 text-[13px] opacity-70">
+                  No files in this folder yet.
+                </li>
+              ) : (
+                folderListing.files.map((file) => {
+                  const isLatest =
+                    file.name === folderListing.lastSavedFileName;
+                  return (
+                    <li key={file.name}>
+                      <button
+                        type="button"
+                        disabled={file.kind !== "file"}
+                        onClick={() => {
+                          void openExportFolderFile(file.name).then((r) => {
+                            if (r === "unavailable") {
+                              onToast?.(
+                                "Could not open that file.",
+                                "error",
+                              );
+                              return;
+                            }
+                            setFolderListing(null);
+                            onToast?.(
+                              `Opened “${file.name}”.`,
+                              "success",
+                            );
+                          });
+                        }}
+                        className="w-full text-left rounded-xl px-3 py-3 flex items-center justify-between gap-2 hover:bg-black/5 disabled:opacity-50"
+                      >
+                        <span className="min-w-0">
+                          <span className="block font-semibold text-[13px] truncate">
+                            {file.name}
+                          </span>
+                          <span className="block text-[11px] opacity-60">
+                            {file.kind === "directory"
+                              ? "Folder"
+                              : isLatest
+                                ? "Just saved"
+                                : "File"}
+                          </span>
+                        </span>
+                        {file.kind === "file" ? (
+                          <Icon
+                            icon="mdi:open-in-new"
+                            className="w-5 h-5 shrink-0"
+                            style={{ color: ink }}
+                          />
+                        ) : null}
+                      </button>
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,10 +1,8 @@
 /**
- * Satellite report maps with place/road labels.
- * Prefers Google Static hybrid (satellite + labels). Falls back to Esri
- * imagery composited with label overlays (CORS-safe).
+ * Pure satellite report maps + text labels for roads/places.
+ * Basemap is Esri World Imagery only (no hybrid street styling).
+ * Names are drawn from OpenStreetMap so hotels, streets, etc. stay readable.
  */
-
-import { GOOGLE_MAPS_API_KEY } from "./maps";
 
 export type StaticMapPoint = { lat: number; lng: number };
 
@@ -16,22 +14,51 @@ export type StaticHybridMapOpts = {
   points: StaticMapPoint[];
   strokeColor?: string;
   fillColor?: string;
+  /** Optional stable cache key (e.g. view label). */
+  cacheKey?: string;
 };
 
-function clampSize(n: number, min = 120, max = 640) {
-  return Math.max(min, Math.min(max, Math.round(n)));
+export type PreparedMapImage = {
+  label: string;
+  dataUrl: string;
+  widthPx: number;
+  heightPx: number;
+  radiusMeters: number;
+};
+
+const mapCache = new Map<string, PreparedMapImage>();
+
+function cacheKeyFor(opts: StaticHybridMapOpts) {
+  return (
+    opts.cacheKey ||
+    [
+      opts.center.lat.toFixed(5),
+      opts.center.lng.toFixed(5),
+      opts.radiusMeters,
+      Math.round(opts.widthPx),
+      Math.round(opts.heightPx),
+    ].join("|")
+  );
 }
 
-function zoomForRadiusMeters(
-  lat: number,
-  radiusMeters: number,
-  sizePx: number,
-) {
-  const metersPerPixel = (radiusMeters * 2) / Math.max(80, sizePx);
-  const zoom = Math.log2(
-    (156543.03392 * Math.cos((lat * Math.PI) / 180)) / metersPerPixel,
+export function getCachedReportMap(key: string): PreparedMapImage | null {
+  return mapCache.get(key) ?? null;
+}
+
+export function setCachedReportMap(image: PreparedMapImage) {
+  mapCache.set(image.label, image);
+  mapCache.set(
+    `${image.radiusMeters}|${image.widthPx}x${image.heightPx}`,
+    image,
   );
-  return Math.min(20, Math.max(3, Math.round(zoom)));
+}
+
+export function clearReportMapCache() {
+  mapCache.clear();
+}
+
+function clampSize(n: number, min = 160, max = 900) {
+  return Math.max(min, Math.min(max, Math.round(n)));
 }
 
 function hexColor(css: string, fallback: string): string {
@@ -77,17 +104,16 @@ function parseCssColor(
   return fallback;
 }
 
-/** BBox sized so geographic aspect matches the output image aspect (no stretch). */
+/** BBox aspect matches output image so geography is not stretched. */
 function bboxFromCenter(
   lat: number,
   lng: number,
   radiusMeters: number,
   aspect: number,
 ) {
-  // radiusMeters = half of the shorter map side
   const shortHalf = radiusMeters;
   const tall = aspect < 1;
-  const halfLatM = tall ? shortHalf / aspect : shortHalf;
+  const halfLatM = tall ? shortHalf / Math.max(0.35, aspect) : shortHalf;
   const halfLngM = tall ? shortHalf : shortHalf * aspect;
   const latDelta = halfLatM / 111320;
   const lngDelta =
@@ -98,71 +124,6 @@ function bboxFromCenter(
     maxLon: lng + lngDelta,
     maxLat: lat + latDelta,
   };
-}
-
-/** Google Static hybrid URL (satellite + road/place labels). */
-export function buildStaticHybridMapUrl(opts: StaticHybridMapOpts): string {
-  const w = clampSize(opts.widthPx);
-  const h = clampSize(opts.heightPx);
-  const zoom = zoomForRadiusMeters(
-    opts.center.lat,
-    opts.radiusMeters,
-    Math.min(w, h),
-  );
-  const stroke = hexColor(opts.strokeColor || "#1F4E5F", "1F4E5F");
-  const fill = hexColor(opts.fillColor || "#1F4E5F", "1F4E5F");
-
-  const params = new URLSearchParams();
-  params.set("center", `${opts.center.lat},${opts.center.lng}`);
-  params.set("zoom", String(zoom));
-  params.set("size", `${w}x${h}`);
-  params.set("scale", "2");
-  params.set("maptype", "hybrid");
-  params.set("format", "png");
-  params.set("language", "en");
-  params.set("key", GOOGLE_MAPS_API_KEY);
-
-  const valid = opts.points.filter(
-    (p) => Number.isFinite(p.lat) && Number.isFinite(p.lng),
-  );
-  if (valid.length >= 2) {
-    const ring = [...valid, valid[0]]
-      .map((p) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`)
-      .join("|");
-    params.append(
-      "path",
-      `color:0x${stroke}FF|weight:3|fillcolor:0x${fill}88|${ring}`,
-    );
-  }
-  for (const p of valid.slice(0, 30)) {
-    params.append(
-      "markers",
-      `color:0x${stroke}|size:tiny|${p.lat.toFixed(6)},${p.lng.toFixed(6)}`,
-    );
-  }
-  params.append(
-    "markers",
-    `color:red|size:tiny|${opts.center.lat.toFixed(6)},${opts.center.lng.toFixed(6)}`,
-  );
-
-  return `https://maps.googleapis.com/maps/api/staticmap?${params.toString()}`;
-}
-
-async function blobToDataUrl(blob: Blob): Promise<string | null> {
-  if (!blob.size) return null;
-  const type = blob.type || "";
-  if (type.includes("xml") || type.includes("text") || type.includes("json")) {
-    return null;
-  }
-  return await new Promise<string | null>((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || "");
-      resolve(result.startsWith("data:image") ? result : null);
-    };
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(blob);
-  });
 }
 
 async function fetchAsImage(url: string): Promise<HTMLImageElement | null> {
@@ -185,20 +146,141 @@ async function fetchAsImage(url: string): Promise<HTMLImageElement | null> {
   }
 }
 
-function esriExportUrl(
-  servicePath: string,
+function esriImageryUrl(
   bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number },
   w: number,
   h: number,
-  transparent: boolean,
 ) {
-  const fmt = transparent ? "png32" : "jpg";
   return (
-    `https://server.arcgisonline.com/ArcGIS/rest/services/${servicePath}/MapServer/export` +
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export" +
     `?bbox=${bbox.minLon},${bbox.minLat},${bbox.maxLon},${bbox.maxLat}` +
-    `&bboxSR=4326&imageSR=4326&size=${w},${h}&dpi=96&format=${fmt}` +
-    `&transparent=${transparent ? "true" : "false"}&f=image`
+    `&bboxSR=4326&imageSR=4326&size=${w},${h}&dpi=96&format=jpg&transparent=false&f=image`
   );
+}
+
+type MapLabel = { name: string; lat: number; lng: number; kind: "road" | "place" };
+
+const labelCache = new Map<string, MapLabel[]>();
+
+function labelCacheKey(
+  bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number },
+) {
+  return [
+    bbox.minLat.toFixed(3),
+    bbox.minLon.toFixed(3),
+    bbox.maxLat.toFixed(3),
+    bbox.maxLon.toFixed(3),
+  ].join(",");
+}
+
+/** Fast OSM names — short timeout; empty array on failure (map still shows). */
+async function fetchOsmLabels(
+  bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number },
+): Promise<MapLabel[]> {
+  const key = labelCacheKey(bbox);
+  const hit = labelCache.get(key);
+  if (hit) return hit;
+
+  const south = bbox.minLat.toFixed(5);
+  const west = bbox.minLon.toFixed(5);
+  const north = bbox.maxLat.toFixed(5);
+  const east = bbox.maxLon.toFixed(5);
+
+  // Keep the query small so 1.5 km views stay fast.
+  const query = `
+[out:json][timeout:8];
+(
+  way["highway"~"primary|secondary|tertiary|residential|unclassified"]["name"](${south},${west},${north},${east});
+  node["name"]["tourism"~"hotel|guest_house|motel|hostel"](${south},${west},${north},${east});
+  node["name"]["amenity"~"school|hospital|place_of_worship|restaurant|bank|fuel|college|university"](${south},${west},${north},${east});
+  node["name"]["shop"](${south},${west},${north},${east});
+  node["name"]["building"](${south},${west},${north},${east});
+);
+out center tags 50;
+`.trim();
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 9000);
+  try {
+    const res = await fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: `data=${encodeURIComponent(query)}`,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      labelCache.set(key, []);
+      return [];
+    }
+    const json = (await res.json()) as {
+      elements?: Array<{
+        type: string;
+        lat?: number;
+        lon?: number;
+        center?: { lat: number; lon: number };
+        tags?: Record<string, string>;
+      }>;
+    };
+    const out: MapLabel[] = [];
+    const seen = new Set<string>();
+    for (const el of json.elements || []) {
+      const name = el.tags?.name?.trim();
+      if (!name) continue;
+      const lat = el.lat ?? el.center?.lat;
+      const lng = el.lon ?? el.center?.lon;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      const sk = `${name.toLowerCase()}|${(lat as number).toFixed(4)}`;
+      if (seen.has(sk)) continue;
+      seen.add(sk);
+      out.push({
+        name,
+        lat: lat as number,
+        lng: lng as number,
+        kind: el.tags?.highway || el.type === "way" ? "road" : "place",
+      });
+      if (out.length >= 40) break;
+    }
+    labelCache.set(key, out);
+    return out;
+  } catch {
+    labelCache.set(key, []);
+    return [];
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function drawOsmLabels(
+  ctx: CanvasRenderingContext2D,
+  labels: MapLabel[],
+  bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number },
+  w: number,
+  h: number,
+) {
+  const project = (lat: number, lng: number) => ({
+    x: ((lng - bbox.minLon) / (bbox.maxLon - bbox.minLon)) * w,
+    y: ((bbox.maxLat - lat) / (bbox.maxLat - bbox.minLat)) * h,
+  });
+
+  const fontSize = Math.max(12, Math.round(Math.min(w, h) / 38));
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  for (const label of labels) {
+    const { x, y } = project(label.lat, label.lng);
+    if (x < 10 || y < 10 || x > w - 10 || y > h - 10) continue;
+    const text =
+      label.name.length > 26 ? `${label.name.slice(0, 24)}…` : label.name;
+    ctx.font =
+      label.kind === "road"
+        ? `600 ${fontSize}px Helvetica, Arial, sans-serif`
+        : `700 ${fontSize + 1}px Helvetica, Arial, sans-serif`;
+    ctx.lineWidth = Math.max(3, fontSize / 2.8);
+    ctx.strokeStyle = "rgba(0,0,0,0.75)";
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = label.kind === "road" ? "#ffffff" : "#FFECB3";
+    ctx.fillText(text, x, y);
+  }
 }
 
 function drawPlotOverlay(
@@ -208,11 +290,10 @@ function drawPlotOverlay(
   w: number,
   h: number,
 ) {
-  const project = (lat: number, lng: number) => {
-    const x = ((lng - bbox.minLon) / (bbox.maxLon - bbox.minLon)) * w;
-    const y = ((bbox.maxLat - lat) / (bbox.maxLat - bbox.minLat)) * h;
-    return { x, y };
-  };
+  const project = (lat: number, lng: number) => ({
+    x: ((lng - bbox.minLon) / (bbox.maxLon - bbox.minLon)) * w,
+    y: ((bbox.maxLat - lat) / (bbox.maxLat - bbox.minLat)) * h,
+  });
 
   const valid = opts.points.filter(
     (p) => Number.isFinite(p.lat) && Number.isFinite(p.lng),
@@ -236,7 +317,7 @@ function drawPlotOverlay(
     ctx.fillStyle = `rgba(${fill[0]},${fill[1]},${fill[2]},${fill[3]})`;
     ctx.fill();
     ctx.strokeStyle = `rgba(${stroke[0]},${stroke[1]},${stroke[2]},1)`;
-    ctx.lineWidth = Math.max(2, Math.round(Math.min(w, h) / 180));
+    ctx.lineWidth = Math.max(2, Math.round(Math.min(w, h) / 160));
     ctx.stroke();
 
     for (const p of valid) {
@@ -261,112 +342,12 @@ function drawPlotOverlay(
   ctx.stroke();
 }
 
-type MapLabel = { name: string; lat: number; lng: number; kind: "road" | "place" };
-
-/** Nearby road / hotel / building names from OpenStreetMap (Overpass). */
-async function fetchOsmLabels(
-  bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number },
-): Promise<MapLabel[]> {
-  const south = bbox.minLat.toFixed(6);
-  const west = bbox.minLon.toFixed(6);
-  const north = bbox.maxLat.toFixed(6);
-  const east = bbox.maxLon.toFixed(6);
-  const query = `
-[out:json][timeout:18];
-(
-  way["highway"]["name"](${south},${west},${north},${east});
-  node["name"]["tourism"](${south},${west},${north},${east});
-  node["name"]["amenity"](${south},${west},${north},${east});
-  node["name"]["shop"](${south},${west},${north},${east});
-  node["name"]["building"](${south},${west},${north},${east});
-  node["name"]["leisure"](${south},${west},${north},${east});
-  node["name"]["office"](${south},${west},${north},${east});
-  node["name"]["historic"](${south},${west},${north},${east});
-);
-out center tags 60;
-`.trim();
-
-  try {
-    const res = await fetch("https://overpass-api.de/api/interpreter", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: `data=${encodeURIComponent(query)}`,
-    });
-    if (!res.ok) return [];
-    const json = (await res.json()) as {
-      elements?: Array<{
-        type: string;
-        lat?: number;
-        lon?: number;
-        center?: { lat: number; lon: number };
-        tags?: Record<string, string>;
-      }>;
-    };
-    const out: MapLabel[] = [];
-    const seen = new Set<string>();
-    for (const el of json.elements || []) {
-      const name = el.tags?.name?.trim();
-      if (!name) continue;
-      const lat = el.lat ?? el.center?.lat;
-      const lng = el.lon ?? el.center?.lon;
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-      const key = `${name.toLowerCase()}|${(lat as number).toFixed(4)}|${(lng as number).toFixed(4)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const kind =
-        el.tags?.highway || el.type === "way" ? "road" : "place";
-      out.push({ name, lat: lat as number, lng: lng as number, kind });
-      if (out.length >= 45) break;
-    }
-    return out;
-  } catch {
-    return [];
-  }
-}
-
-function drawOsmLabels(
-  ctx: CanvasRenderingContext2D,
-  labels: MapLabel[],
-  bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number },
-  w: number,
-  h: number,
-) {
-  const project = (lat: number, lng: number) => ({
-    x: ((lng - bbox.minLon) / (bbox.maxLon - bbox.minLon)) * w,
-    y: ((bbox.maxLat - lat) / (bbox.maxLat - bbox.minLat)) * h,
-  });
-
-  const fontSize = Math.max(11, Math.round(Math.min(w, h) / 42));
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-
-  for (const label of labels) {
-    const { x, y } = project(label.lat, label.lng);
-    if (x < 8 || y < 8 || x > w - 8 || y > h - 8) continue;
-    const text =
-      label.name.length > 28 ? `${label.name.slice(0, 26)}…` : label.name;
-    ctx.font =
-      label.kind === "road"
-        ? `600 ${fontSize}px Helvetica, Arial, sans-serif`
-        : `700 ${fontSize + 1}px Helvetica, Arial, sans-serif`;
-    // Halo so text stays readable on satellite imagery
-    ctx.lineWidth = Math.max(3, fontSize / 3);
-    ctx.strokeStyle = "rgba(0,0,0,0.72)";
-    ctx.strokeText(text, x, y);
-    ctx.fillStyle = label.kind === "road" ? "#ffffff" : "#FFE082";
-    ctx.fillText(text, x, y);
-  }
-}
-
-/**
- * Esri satellite + tile labels + OSM road/place names.
- * BBox aspect matches image aspect so geography is not stretched.
- */
-async function buildEsriLabeledHybridDataUrl(
+/** Pure satellite + OSM text labels + plot overlay. */
+async function buildSatelliteLabeledMap(
   opts: StaticHybridMapOpts,
 ): Promise<string | null> {
-  const w = clampSize(opts.widthPx, 160, 800);
-  const h = clampSize(opts.heightPx, 160, 800);
+  const w = clampSize(opts.widthPx, 200, 900);
+  const h = clampSize(opts.heightPx, 160, 900);
   const aspect = w / Math.max(1, h);
   const bbox = bboxFromCenter(
     opts.center.lat,
@@ -375,18 +356,12 @@ async function buildEsriLabeledHybridDataUrl(
     aspect,
   );
 
-  const layers = [
-    esriExportUrl("World_Imagery", bbox, w, h, false),
-    esriExportUrl("Reference/World_Transportation", bbox, w, h, true),
-    esriExportUrl("Reference/World_Boundaries_and_Places", bbox, w, h, true),
-    esriExportUrl("Reference/World_Reference_Overlay", bbox, w, h, true),
-  ];
+  // Satellite first (fast). Labels in parallel; don't block forever.
+  const imageryPromise = fetchAsImage(esriImageryUrl(bbox, w, h));
+  const labelsPromise = fetchOsmLabels(bbox);
 
-  const [images, osmLabels] = await Promise.all([
-    Promise.all(layers.map((url) => fetchAsImage(url))),
-    fetchOsmLabels(bbox),
-  ]);
-  if (!images[0]) return null;
+  const imagery = await imageryPromise;
+  if (!imagery) return null;
 
   const canvas = document.createElement("canvas");
   canvas.width = w;
@@ -394,73 +369,68 @@ async function buildEsriLabeledHybridDataUrl(
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
-  for (const img of images) {
-    if (!img) continue;
-    ctx.drawImage(img, 0, 0, w, h);
-  }
-  drawOsmLabels(ctx, osmLabels, bbox, w, h);
+  ctx.drawImage(imagery, 0, 0, w, h);
+
+  // Wait briefly for labels; continue without them if Overpass is slow.
+  const labels = await Promise.race([
+    labelsPromise,
+    new Promise<MapLabel[]>((resolve) => {
+      window.setTimeout(() => resolve([]), 3500);
+    }),
+  ]);
+  // If race returned empty but labels are still loading, try the real result once more quickly.
+  const finalLabels =
+    labels.length > 0
+      ? labels
+      : await Promise.race([
+          labelsPromise,
+          new Promise<MapLabel[]>((resolve) => {
+            window.setTimeout(() => resolve([]), 1200);
+          }),
+        ]);
+
+  if (finalLabels.length) drawOsmLabels(ctx, finalLabels, bbox, w, h);
   drawPlotOverlay(ctx, opts, bbox, w, h);
 
   try {
-    return canvas.toDataURL("image/jpeg", 0.92);
-  } catch {
-    return null;
-  }
-}
-
-async function fetchGoogleStaticDataUrl(
-  opts: StaticHybridMapOpts,
-): Promise<string | null> {
-  try {
-    const url = buildStaticHybridMapUrl(opts);
-    const res = await fetch(url, { mode: "cors" });
-    if (!res.ok) return null;
-    const dataUrl = await blobToDataUrl(await res.blob());
-    if (!dataUrl) return null;
-    // Google hybrid already includes labels + plot path/markers in the URL.
-    return dataUrl;
+    return canvas.toDataURL("image/jpeg", 0.9);
   } catch {
     return null;
   }
 }
 
 /**
- * Data URL for PDF / panels — Google hybrid (best labels) or Esri composite.
+ * Build (or reuse) a satellite map data URL for panels / PDF.
  */
 export async function fetchStaticMapDataUrl(
-  optsOrUrl: StaticHybridMapOpts | string,
+  opts: StaticHybridMapOpts,
 ): Promise<string | null> {
-  if (typeof optsOrUrl === "string") {
-    try {
-      const res = await fetch(optsOrUrl, { mode: "cors" });
-      if (!res.ok) return null;
-      return blobToDataUrl(await res.blob());
-    } catch {
-      return null;
-    }
-  }
+  const key = cacheKeyFor(opts);
+  const cached = mapCache.get(key);
+  if (cached?.dataUrl) return cached.dataUrl;
 
-  // Prefer Google hybrid when the Static Maps API allows it; otherwise
-  // Esri satellite + OSM road/place names (hotels, amenities, streets).
-  const google = await Promise.race([
-    fetchGoogleStaticDataUrl(optsOrUrl),
-    new Promise<null>((resolve) => {
-      window.setTimeout(() => resolve(null), 2800);
-    }),
-  ]);
-  if (google) return google;
-  return buildEsriLabeledHybridDataUrl(optsOrUrl);
+  const dataUrl = await buildSatelliteLabeledMap(opts);
+  if (!dataUrl) return null;
+
+  const prepared: PreparedMapImage = {
+    label: opts.cacheKey || `${opts.radiusMeters}m`,
+    dataUrl,
+    widthPx: clampSize(opts.widthPx, 200, 900),
+    heightPx: clampSize(opts.heightPx, 160, 900),
+    radiusMeters: opts.radiusMeters,
+  };
+  mapCache.set(key, prepared);
+  if (opts.cacheKey) mapCache.set(opts.cacheKey, prepared);
+  return dataUrl;
 }
 
 export async function resolveHybridMapSrc(
   opts: StaticHybridMapOpts,
 ): Promise<string> {
   const data = await fetchStaticMapDataUrl(opts);
-  if (data) return data;
-  return buildStaticHybridMapUrl(opts);
+  return data || "";
 }
 
-/** Intrinsic pixel size of a data-URL image (for undistorted PDF placement). */
 export async function probeImageSize(
   dataUrl: string,
 ): Promise<{ w: number; h: number } | null> {
@@ -474,4 +444,45 @@ export async function probeImageSize(
     img.onerror = () => resolve(null);
     img.src = dataUrl;
   });
+}
+
+/** Prepare all report map views in parallel (shared with on-screen panels). */
+export async function prepareReportMaps(
+  opts: {
+    center: StaticMapPoint;
+    points: StaticMapPoint[];
+    strokeColor: string;
+    fillColor: string;
+    views: { label: string; meters: number; widthPx: number; heightPx: number }[];
+  },
+): Promise<PreparedMapImage[]> {
+  const results = await Promise.all(
+    opts.views.map(async (view) => {
+      const cached = getCachedReportMap(view.label);
+      if (cached?.dataUrl) return cached;
+
+      const dataUrl = await fetchStaticMapDataUrl({
+        center: opts.center,
+        radiusMeters: view.meters,
+        widthPx: view.widthPx,
+        heightPx: view.heightPx,
+        points: opts.points,
+        strokeColor: opts.strokeColor,
+        fillColor: opts.fillColor,
+        cacheKey: view.label,
+      });
+      if (!dataUrl) return null;
+      const probed = await probeImageSize(dataUrl);
+      const prepared: PreparedMapImage = {
+        label: view.label,
+        dataUrl,
+        widthPx: probed?.w ?? view.widthPx,
+        heightPx: probed?.h ?? view.heightPx,
+        radiusMeters: view.meters,
+      };
+      setCachedReportMap(prepared);
+      return prepared;
+    }),
+  );
+  return results.filter((x): x is PreparedMapImage => !!x);
 }

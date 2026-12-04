@@ -217,13 +217,101 @@ type FileHandle = FileSystemFileHandle;
 
 let lastSavedFileHandle: FileHandle | null = null;
 
+export type ExportFolderFile = {
+  name: string;
+  kind: "file" | "directory";
+};
+
+export type ExportFolderListing = {
+  folderName: string;
+  files: ExportFolderFile[];
+  lastSavedFileName: string | null;
+};
+
 /**
- * Open the save folder as close to Explorer as the web platform allows.
- * Tries native reveal APIs first, then opens a file dialog already inside
- * that folder so the user can see the saved PDF.
+ * List files in the remembered save folder (for an in-app folder browser).
+ * Browsers cannot launch Explorer; this is the reliable way to “open” the folder.
+ */
+export async function listExportFolderFiles(): Promise<
+  ExportFolderListing | null
+> {
+  if (!supportsDirectoryPicker()) return null;
+  const dir = await getStoredDownloadFolder();
+  if (!dir) return null;
+  const ok = await ensureWritePermission(dir);
+  if (!ok) return null;
+
+  const files: ExportFolderFile[] = [];
+  try {
+    const anyDir = dir as DirHandle & {
+      entries?: () => AsyncIterableIterator<[string, FileSystemHandle]>;
+      values?: () => AsyncIterableIterator<FileSystemHandle>;
+    };
+    if (typeof anyDir.entries === "function") {
+      for await (const [name, handle] of anyDir.entries()) {
+        files.push({
+          name,
+          kind: handle.kind === "directory" ? "directory" : "file",
+        });
+      }
+    } else if (typeof anyDir.values === "function") {
+      for await (const handle of anyDir.values()) {
+        files.push({
+          name: handle.name,
+          kind: handle.kind === "directory" ? "directory" : "file",
+        });
+      }
+    } else {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
+  files.sort((a, b) => {
+    if (a.name === lastSavedFileName) return -1;
+    if (b.name === lastSavedFileName) return 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  return {
+    folderName: dir.name || "Saved folder",
+    files,
+    lastSavedFileName,
+  };
+}
+
+/** Read a file from the save folder and trigger a browser open/download. */
+export async function openExportFolderFile(
+  fileName: string,
+): Promise<"opened" | "unavailable"> {
+  const dir = await getStoredDownloadFolder();
+  if (!dir) return "unavailable";
+  const ok = await ensureWritePermission(dir);
+  if (!ok) return "unavailable";
+  try {
+    const fileHandle = await dir.getFileHandle(fileName);
+    const file = await fileHandle.getFile();
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.download = fileName;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    return "opened";
+  } catch {
+    return "unavailable";
+  }
+}
+
+/**
+ * Best-effort native reveal; most browsers still cannot open Explorer.
+ * Prefer listExportFolderFiles() for a real folder view in the app.
  */
 export async function openExportFolder(): Promise<
-  "opened" | "cancelled" | "unavailable"
+  "opened" | "cancelled" | "unavailable" | "browse"
 > {
   if (!supportsDirectoryPicker()) return "unavailable";
   const dir = await getStoredDownloadFolder();
@@ -231,87 +319,20 @@ export async function openExportFolder(): Promise<
   const ok = await ensureWritePermission(dir);
   if (!ok) return "unavailable";
 
-  // Experimental Chromium: reveal file/folder in the OS file manager.
-  const reveal = async (handle: FileHandle | DirHandle | null) => {
-    if (!handle) return false;
-    const anyHandle = handle as FileHandle & {
-      showInDirectory?: () => Promise<void>;
-    };
-    if (typeof anyHandle.showInDirectory === "function") {
-      try {
-        await anyHandle.showInDirectory();
-        return true;
-      } catch {
-        /* not supported / blocked */
-      }
-    }
-    return false;
+  const anyHandle = (lastSavedFileHandle || dir) as FileHandle & {
+    showInDirectory?: () => Promise<void>;
   };
-
-  if (await reveal(lastSavedFileHandle)) return "opened";
-  if (await reveal(dir)) return "opened";
-
-  // Resolve the last saved file handle if we only remembered the name.
-  if (!lastSavedFileHandle && lastSavedFileName) {
+  if (typeof anyHandle.showInDirectory === "function") {
     try {
-      lastSavedFileHandle = await dir.getFileHandle(lastSavedFileName);
-      if (await reveal(lastSavedFileHandle)) return "opened";
-    } catch {
-      /* file may have been moved */
-    }
-  }
-
-  try {
-    const w = window as unknown as {
-      showOpenFilePicker?: (opts?: {
-        id?: string;
-        startIn?: DirHandle | string;
-        multiple?: boolean;
-        types?: Array<{
-          description?: string;
-          accept: Record<string, string[]>;
-        }>;
-      }) => Promise<FileHandle[]>;
-      showDirectoryPicker: (opts?: {
-        id?: string;
-        mode?: "read" | "readwrite";
-        startIn?: DirHandle | string;
-      }) => Promise<DirHandle>;
-    };
-
-    // Opens the OS file dialog already inside the save folder (shows the PDF).
-    if (typeof w.showOpenFilePicker === "function") {
-      await w.showOpenFilePicker({
-        id: "landplot-open-saved",
-        startIn: dir,
-        multiple: false,
-        types: [
-          {
-            description: "Saved reports",
-            accept: {
-              "application/pdf": [".pdf"],
-              "text/csv": [".csv"],
-              "application/vnd.google-earth.kml+xml": [".kml"],
-              "application/vnd.google-earth.kmz": [".kmz"],
-            },
-          },
-        ],
-      });
+      await anyHandle.showInDirectory();
       return "opened";
+    } catch {
+      /* fall through to in-app browse */
     }
-
-    await w.showDirectoryPicker({
-      id: "landplot-report-pdfs",
-      mode: "readwrite",
-      startIn: dir,
-    });
-    return "opened";
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      return "cancelled";
-    }
-    return "unavailable";
   }
+
+  // Signal the UI to show the in-app folder browser instead of a file picker.
+  return "browse";
 }
 
 /**

@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlotPoint } from "@/lib/landplot-web/geometry";
-import { resolveHybridMapSrc } from "@/lib/landplot-web/static-map";
+import {
+  fetchStaticMapDataUrl,
+  setCachedReportMap,
+} from "@/lib/landplot-web/static-map";
 
 type Props = {
   points: PlotPoint[]; // lon=x, lat=y WGS84
@@ -15,10 +18,13 @@ type Props = {
   className?: string;
   /** CSS height for the map canvas (taller cells for rowspan). */
   mapHeight?: string;
+  /** Preferred render size for PDF parity. */
+  exportWidth?: number;
+  exportHeight?: number;
 };
 
 /**
- * Report map panel — hybrid satellite with place/road labels.
+ * Report map panel — pure satellite imagery with text place/road labels.
  */
 export default function ReportMapPanel({
   points,
@@ -29,6 +35,8 @@ export default function ReportMapPanel({
   strokeColor = "#1F4E5F",
   className = "",
   mapHeight = "220px",
+  exportWidth,
+  exportHeight,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ w: 360, h: 220 });
@@ -74,18 +82,34 @@ export default function ReportMapPanel({
     setSrc("");
     if (hostRef.current) hostRef.current.dataset.lpMapReady = "0";
 
+    const widthPx = exportWidth || Math.max(size.w, 320);
+    const heightPx = exportHeight || Math.max(size.h, 220);
+
     void (async () => {
-      const next = await resolveHybridMapSrc({
+      const next = await fetchStaticMapDataUrl({
         center,
         radiusMeters,
-        widthPx: size.w,
-        heightPx: size.h,
+        widthPx,
+        heightPx,
         points: mapPoints,
         strokeColor,
         fillColor,
+        cacheKey: label,
       });
       if (cancelled) return;
+      if (!next) {
+        setFailed(true);
+        if (hostRef.current) hostRef.current.dataset.lpMapReady = "1";
+        return;
+      }
       setSrc(next);
+      setCachedReportMap({
+        label,
+        dataUrl: next,
+        widthPx,
+        heightPx,
+        radiusMeters,
+      });
     })();
 
     return () => {
@@ -100,6 +124,9 @@ export default function ReportMapPanel({
     mapPoints,
     strokeColor,
     fillColor,
+    label,
+    exportWidth,
+    exportHeight,
   ]);
 
   return (
@@ -114,8 +141,9 @@ export default function ReportMapPanel({
       </p>
       <div
         ref={hostRef}
-        className="w-full flex-1 min-h-0 bg-[#e8eef1] landplot-report-map-host relative"
+        className="w-full flex-1 min-h-0 bg-[#122018] landplot-report-map-host relative"
         data-lp-map-ready="0"
+        data-lp-map-label={label}
         style={
           fillParent ? undefined : { height: mapHeight, minHeight: mapHeight }
         }
@@ -125,7 +153,7 @@ export default function ReportMapPanel({
           <img
             src={src}
             alt={label}
-            className="absolute inset-0 w-full h-full object-contain bg-[#0b1a14]"
+            className="absolute inset-0 w-full h-full object-contain"
             onLoad={() => {
               if (hostRef.current) hostRef.current.dataset.lpMapReady = "1";
             }}
@@ -135,8 +163,8 @@ export default function ReportMapPanel({
             }}
           />
         ) : (
-          <div className="absolute inset-0 flex items-center justify-center text-[12px] opacity-60 px-3 text-center">
-            {failed ? "Map image unavailable" : "Loading map…"}
+          <div className="absolute inset-0 flex items-center justify-center text-[12px] text-white/70 px-3 text-center">
+            {failed ? "Map image unavailable" : "Loading satellite map…"}
           </div>
         )}
       </div>
