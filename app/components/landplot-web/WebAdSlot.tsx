@@ -69,74 +69,65 @@ function alreadyFilled(ins: Element | null): boolean {
   return false;
 }
 
-function houseCreativesFor(slot: AdSlotKind): HouseCreative[] {
-  const landplot = apps.find((a) => a.id === "landplot-mapper");
-  const smartCv = apps.find((a) => a.id === "smart-cv");
-  const landplotHref =
-    landplot?.playStoreUrl ||
-    landplot?.windowsDownloadUrl ||
-    asset(appDetailPath("landplot-mapper"));
-  const smartHref =
-    smartCv?.playStoreUrl || asset(appDetailPath("smart-cv"));
-  const appsHref = asset("/apps/");
+function monogramFor(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return name.slice(0, 2).toUpperCase() || "DA";
+}
 
-  if (slot === "banner") {
-    return [
-      {
-        brand: "Smart CV",
-        line: "Build a polished resume offline — free on Google Play",
-        cta: "Get app",
-        href: smartHref,
-        iconSrc: smartCv?.icon,
-        monogram: "CV",
-      },
-      {
-        brand: "LandPlot for Windows",
-        line: "Same mapper on your PC — draw, import, export reports",
-        cta: "Download",
-        href: landplot?.windowsDownloadUrl || landplotHref,
-        iconSrc: landplot?.icon,
-        monogram: "LP",
-      },
-    ];
+function creativeFromApp(
+  app: (typeof apps)[number],
+  variant: "default" | "windows" = "default",
+): HouseCreative {
+  if (variant === "windows" && app.windowsDownloadUrl) {
+    return {
+      brand: `${app.name} for Windows`,
+      line: app.tagline,
+      cta: "Download",
+      href: app.windowsDownloadUrl,
+      iconSrc: app.icon,
+      monogram: monogramFor(app.name),
+    };
   }
-  if (slot === "vertical") {
-    return [
-      {
-        brand: "Smart CV",
-        line: "Resume builder that works offline on your phone",
-        cta: "Open Play",
-        href: smartHref,
-        iconSrc: smartCv?.icon,
-        monogram: "CV",
-      },
-      {
-        brand: "More apps",
-        line: "Tools from Dremu’s App — maps, CV, and more",
-        cta: "Browse",
-        href: appsHref,
-        monogram: "DA",
-      },
-    ];
+  const href =
+    app.playStoreUrl ||
+    app.windowsDownloadUrl ||
+    asset(appDetailPath(app.id));
+  const cta = app.playStoreUrl
+    ? "Get app"
+    : app.windowsDownloadUrl
+      ? "Download"
+      : "Learn more";
+  return {
+    brand: app.name,
+    line: app.tagline,
+    cta,
+    href,
+    iconSrc: app.icon,
+    monogram: monogramFor(app.name),
+  };
+}
+
+/** One creative per catalog app (+ Windows download when available). */
+function houseCreativesFor(_slot: AdSlotKind): HouseCreative[] {
+  const list: HouseCreative[] = [];
+  for (const app of apps) {
+    list.push(creativeFromApp(app));
+    // Extra slide for desktop installers so Windows builds get airtime too.
+    if (app.windowsDownloadUrl && app.playStoreUrl) {
+      list.push(creativeFromApp(app, "windows"));
+    }
   }
-  return [
-    {
-      brand: "LandPlot Mapper",
-      line: "Get the Android app for field work with offline plots",
-      cta: "Play Store",
-      href: landplotHref,
-      iconSrc: landplot?.icon,
-      monogram: "LP",
-    },
-    {
-      brand: "Smart CV",
-      line: "Professional resumes & PDF export on your phone",
-      cta: "Try free",
-      href: smartHref,
-      iconSrc: smartCv?.icon,
-      monogram: "CV",
-    },
-  ];
+  list.push({
+    brand: "Dremu's App",
+    line: "Browse maps, CV, construction tools, and more",
+    cta: "Browse",
+    href: asset("/apps/"),
+    monogram: "DA",
+  });
+  return list;
 }
 
 function HouseAd({
@@ -148,18 +139,36 @@ function HouseAd({
 }) {
   const { width, height } = SIZES[slot];
   const list = useMemo(() => houseCreativesFor(slot), [slot]);
-  const [idx, setIdx] = useState(0);
-  const copy = list[idx % list.length];
+  const [idx, setIdx] = useState(() => {
+    if (typeof window === "undefined" || list.length === 0) return 0;
+    try {
+      const saved = window.sessionStorage.getItem(`lp-house-ad-${slot}`);
+      const n = saved == null ? NaN : Number(saved);
+      if (Number.isFinite(n) && n >= 0) return Math.floor(n) % list.length;
+    } catch {
+      /* private mode */
+    }
+    return Math.floor(Math.random() * list.length);
+  });
+  const copy = list[idx % list.length] ?? list[0];
   const isVertical = slot === "vertical";
   const isBanner = slot === "banner";
 
   useEffect(() => {
     if (list.length < 2) return;
     const t = window.setInterval(() => {
-      setIdx((i) => (i + 1) % list.length);
-    }, 12000);
+      setIdx((i) => {
+        const next = (i + 1) % list.length;
+        try {
+          window.sessionStorage.setItem(`lp-house-ad-${slot}`, String(next));
+        } catch {
+          /* ignore */
+        }
+        return next;
+      });
+    }, 8000);
     return () => window.clearInterval(t);
-  }, [list.length]);
+  }, [list.length, slot]);
 
   return (
     <a
