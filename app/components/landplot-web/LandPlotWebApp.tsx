@@ -64,7 +64,11 @@ import PlotGoogleMap, {
 import PlotReportView, { type ReportInput } from "./PlotReportView";
 import PlotReviewView from "./PlotReviewView";
 import PlotColorPicker, { DEFAULT_PLOT_STYLE } from "./PlotColorPicker";
-import AppToast, { type ToastState, type ToastTone } from "./AppToast";
+import AppToast, {
+  type ToastAction,
+  type ToastState,
+  type ToastTone,
+} from "./AppToast";
 import WebAdSlot from "./WebAdSlot";
 
 type Tab = "home" | "new" | "saved" | "settings";
@@ -339,10 +343,30 @@ export default function LandPlotWebApp() {
   const lastRowXRef = useRef<HTMLInputElement | null>(null);
   const addRowButtonRef = useRef<HTMLButtonElement | null>(null);
 
-  const showToast = useCallback((text: string, tone: ToastTone = "info") => {
-    toastIdRef.current += 1;
-    setToast({ id: toastIdRef.current, text, tone });
-  }, []);
+  const showToast = useCallback(
+    (
+      text: string,
+      tone: ToastTone = "info",
+      opts?: { durationMs?: number | null; actions?: ToastAction[] },
+    ) => {
+      toastIdRef.current += 1;
+      const actions = opts?.actions?.map((action) => ({
+        ...action,
+        onClick: () => {
+          action.onClick();
+          setToast(null);
+        },
+      }));
+      setToast({
+        id: toastIdRef.current,
+        text,
+        tone,
+        durationMs: opts?.durationMs,
+        actions,
+      });
+    },
+    [],
+  );
 
   const refreshExportFolderLabel = useCallback(async () => {
     try {

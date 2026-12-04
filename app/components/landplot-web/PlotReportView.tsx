@@ -8,8 +8,13 @@ import type { PlotPoint } from "@/lib/landplot-web/geometry";
 import { assessFromCrs, sideLengths } from "@/lib/landplot-web/geometry";
 import { pointsForMap, toWgs84Vertices } from "@/lib/landplot-web/transform";
 import { buildReportPdfBlob } from "@/lib/landplot-web/build-report-pdf";
-import { saveBlobToDownloadFolder } from "@/lib/landplot-web/download-folder";
+import {
+  openExportFolder,
+  saveBlobToDownloadFolder,
+} from "@/lib/landplot-web/download-folder";
+import { fetchStaticMapDataUrl } from "@/lib/landplot-web/static-map";
 import { asset } from "@/lib/paths";
+import type { ToastAction, ToastTone } from "./AppToast";
 import PlotGoogleMap from "./PlotGoogleMap";
 import ReportMapPanel from "./ReportMapPanel";
 
@@ -30,10 +35,15 @@ export type ReportInput = {
   strokeColor?: string;
 };
 
+type ToastOpts = {
+  durationMs?: number | null;
+  actions?: ToastAction[];
+};
+
 type Props = {
   plot: ReportInput;
   onClose: () => void;
-  onToast?: (text: string, tone?: "success" | "info" | "warn" | "error") => void;
+  onToast?: (text: string, tone?: ToastTone, opts?: ToastOpts) => void;
 };
 
 const VIEW_RADII = [
@@ -97,131 +107,36 @@ function yieldToPaint() {
   });
 }
 
-function safeCanvasDataUrl(
-  canvas: HTMLCanvasElement,
-  type = "image/png",
-  quality?: number,
-): string | null {
-  try {
-    return canvas.toDataURL(type, quality);
-  } catch {
-    // Tainted canvas (cross-origin tiles without CORS).
-    return null;
-  }
-}
-
-/** Load a tile via CORS so drawing it does not taint the snapshot canvas. */
-function loadCorsImage(src: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-}
-
-/**
- * Snapshot a Leaflet container by redrawing CORS tiles + overlays.
- * Returns null if the canvas would be tainted / empty of basemap.
- */
-async function snapshotLeafletContainer(
-  mapEl: HTMLElement,
-  scale = 2,
-): Promise<HTMLCanvasElement | null> {
-  const rect = mapEl.getBoundingClientRect();
-  const w = Math.max(1, Math.round(rect.width));
-  const h = Math.max(1, Math.round(rect.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(w * scale);
-  canvas.height = Math.round(h * scale);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  ctx.scale(scale, scale);
-  ctx.fillStyle = "#e8eef1";
-  ctx.fillRect(0, 0, w, h);
-
-  let drewTile = false;
-
-  const tiles = Array.from(
-    mapEl.querySelectorAll<HTMLImageElement>(".leaflet-tile-pane img"),
-  );
-  for (const node of tiles) {
-    const r = node.getBoundingClientRect();
-    const x = r.left - rect.left;
-    const y = r.top - rect.top;
-    if (r.width < 1 || r.height < 1 || !node.src) continue;
-    const corsImg = await loadCorsImage(node.src);
-    if (!corsImg) continue;
-    try {
-      ctx.drawImage(corsImg, x, y, r.width, r.height);
-      drewTile = true;
-    } catch {
-      /* skip */
-    }
-  }
-
-  // Vector overlays (preferCanvas polygons/markers).
-  const canvases = Array.from(
-    mapEl.querySelectorAll<HTMLCanvasElement>(".leaflet-overlay-pane canvas"),
-  );
-  for (const node of canvases) {
-    const r = node.getBoundingClientRect();
-    const x = r.left - rect.left;
-    const y = r.top - rect.top;
-    if (r.width < 1 || r.height < 1) continue;
-    try {
-      ctx.drawImage(node, x, y, r.width, r.height);
-    } catch {
-      /* tainted overlay — skip */
-    }
-  }
-
-  const svgs = Array.from(
-    mapEl.querySelectorAll<SVGElement>(".leaflet-overlay-pane svg"),
-  );
-  for (const node of svgs) {
-    const r = node.getBoundingClientRect();
-    const x = r.left - rect.left;
-    const y = r.top - rect.top;
-    if (r.width < 1 || r.height < 1) continue;
-    try {
-      const xml = new XMLSerializer().serializeToString(node);
-      const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const img = await loadCorsImage(url);
-      URL.revokeObjectURL(url);
-      if (img) ctx.drawImage(img, x, y, r.width, r.height);
-    } catch {
-      /* ignore */
-    }
-  }
-
-  // Ensure export won't throw later.
-  if (!safeCanvasDataUrl(canvas)) return null;
-  if (!drewTile && canvases.length === 0 && svgs.length === 0) return null;
-  return canvas;
-}
-
-/** Capture each on-screen report map (with labels) for the structured PDF. */
-async function captureReportMapImages(
-  root: HTMLElement,
+/** Build labeled hybrid map images for the PDF (same source as on-screen panels). */
+async function buildReportMapImages(
+  mapPoints: PlotPoint[],
+  center: { lat: number; lng: number },
+  strokeColor: string,
+  fillColor: string,
 ): Promise<{ label: string; dataUrl: string }[]> {
-  const panels = Array.from(
-    root.querySelectorAll<HTMLElement>(".landplot-report-map-cell > div"),
-  );
+  const pts = mapPoints
+    .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
+    .map((p) => ({ lat: p.y, lng: p.x }));
+  const sizes = [
+    { w: 480, h: 640 },
+    { w: 640, h: 320 },
+    { w: 640, h: 320 },
+    { w: 640, h: 360 },
+  ];
   const out: { label: string; dataUrl: string }[] = [];
-  for (const panel of panels) {
-    const label =
-      panel.querySelector("p")?.textContent?.trim() || "Map view";
-    const mapEl = panel.querySelector<HTMLElement>(".leaflet-container");
-    if (!mapEl) continue;
-    const snap = await snapshotLeafletContainer(mapEl, 2);
-    const dataUrl = snap
-      ? safeCanvasDataUrl(snap, "image/jpeg", 0.92) ||
-        safeCanvasDataUrl(snap, "image/png")
-      : null;
-    if (dataUrl) out.push({ label, dataUrl });
+  for (let i = 0; i < VIEW_RADII.length; i++) {
+    const view = VIEW_RADII[i];
+    const size = sizes[i];
+    const dataUrl = await fetchStaticMapDataUrl({
+      center,
+      radiusMeters: view.meters,
+      widthPx: size.w,
+      heightPx: size.h,
+      points: pts,
+      strokeColor,
+      fillColor,
+    });
+    if (dataUrl) out.push({ label: view.label, dataUrl });
   }
   return out;
 }
@@ -362,15 +277,13 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
     await yieldToPaint();
 
     try {
-      const cover = coverRef.current;
-      if (!cover) throw new Error("Report cover is not ready.");
-
-      cover.scrollIntoView({ block: "nearest" });
-      await yieldToPaint();
-
-      const maps = await captureReportMapImages(cover);
-      const logo =
-        logoDataUrl.startsWith("data:") ? logoDataUrl : undefined;
+      const maps = await buildReportMapImages(
+        mapPoints,
+        center,
+        stroke,
+        fill,
+      );
+      const logo = logoDataUrl.startsWith("data:") ? logoDataUrl : undefined;
 
       const blob = await buildReportPdfBlob({
         title,
@@ -381,6 +294,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
         areaSquareMeters: area ?? null,
         perimeterMeters: peri ?? null,
         pointCount: plot.points.length,
+        picturesCount: pictures.length,
         vertices: verts.map((v) => ({
           name: v.name,
           enteredX: v.enteredX,
@@ -401,8 +315,32 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
       const folderResult = await saveBlobToDownloadFolder(blob, fileName);
       if (folderResult.status === "saved") {
         onToast?.(
-          `PDF saved to “${folderResult.folderName}”.`,
+          `PDF saved successfully to “${folderResult.folderName}”.`,
           "success",
+          {
+            durationMs: null,
+            actions: [
+              {
+                label: "Dismiss",
+                kind: "ghost",
+                onClick: () => undefined,
+              },
+              {
+                label: "Open folder",
+                kind: "primary",
+                onClick: () => {
+                  void openExportFolder().then((result) => {
+                    if (result === "unavailable") {
+                      onToast?.(
+                        "Could not open that folder in this browser.",
+                        "warn",
+                      );
+                    }
+                  });
+                },
+              },
+            ],
+          },
         );
         setStatus("");
         return;
@@ -595,7 +533,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
             <div className="min-w-0">
               <p className="font-bold text-[15px]">Generating PDF…</p>
               <p className="text-[12px] opacity-70 mt-0.5">
-                Capturing the report as shown on screen. Please wait.
+                Building the report layout with labeled maps. Please wait.
               </p>
             </div>
           </div>

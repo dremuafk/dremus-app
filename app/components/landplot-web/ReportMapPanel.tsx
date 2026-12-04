@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlotPoint } from "@/lib/landplot-web/geometry";
-import { loadLeaflet } from "@/lib/landplot-web/leaflet-loader";
-import "leaflet/dist/leaflet.css";
+import { resolveHybridMapSrc } from "@/lib/landplot-web/static-map";
 
 type Props = {
   points: PlotPoint[]; // lon=x, lat=y WGS84
@@ -18,15 +17,9 @@ type Props = {
   mapHeight?: string;
 };
 
-function zoomForRadius(lat: number, radiusMeters: number, sizePx: number) {
-  const metersPerPixel = (radiusMeters * 2) / Math.max(80, sizePx);
-  const zoom = Math.log2(
-    (156543.03392 * Math.cos((lat * Math.PI) / 180)) / metersPerPixel,
-  );
-  return Math.min(20, Math.max(3, zoom));
-}
-
-/** Compact Leaflet map for report pages (no draw chrome). */
+/**
+ * Report map panel — hybrid satellite with place/road labels.
+ */
 export default function ReportMapPanel({
   points,
   center,
@@ -38,133 +31,76 @@ export default function ReportMapPanel({
   mapHeight = "220px",
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState({ w: 360, h: 220 });
+  const [src, setSrc] = useState<string>("");
+  const [failed, setFailed] = useState(false);
+
+  const fillParent = mapHeight === "100%" || mapHeight === "100";
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = Math.max(120, Math.round(el.clientWidth || 360));
+      const h = Math.max(
+        120,
+        Math.round(el.clientHeight || (fillParent ? 400 : 220)),
+      );
+      setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    const t1 = window.setTimeout(measure, 80);
+    const t2 = window.setTimeout(measure, 400);
+    return () => {
+      ro.disconnect();
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [fillParent, mapHeight]);
+
+  const mapPoints = useMemo(
+    () =>
+      points
+        .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
+        .map((p) => ({ lat: p.y, lng: p.x })),
+    [points],
+  );
 
   useEffect(() => {
     let cancelled = false;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let map: any = null;
+    setFailed(false);
+    setSrc("");
+    if (hostRef.current) hostRef.current.dataset.lpMapReady = "0";
 
-    (async () => {
-      const L = await loadLeaflet();
-      if (cancelled || !hostRef.current) return;
-      const size = Math.min(
-        hostRef.current.clientWidth || 360,
-        hostRef.current.clientHeight || 220,
-        520,
-      );
-      const zoom = zoomForRadius(center.lat, radiusMeters, size);
-      map = L.map(hostRef.current, {
-        center: [center.lat, center.lng],
-        zoom,
-        zoomControl: false,
-        attributionControl: false,
-        dragging: false,
-        scrollWheelZoom: false,
-        doubleClickZoom: false,
-        boxZoom: false,
-        keyboard: false,
-        touchZoom: false,
-        preferCanvas: true,
+    void (async () => {
+      const next = await resolveHybridMapSrc({
+        center,
+        radiusMeters,
+        widthPx: size.w,
+        heightPx: size.h,
+        points: mapPoints,
+        strokeColor,
+        fillColor,
       });
-      // CORS-safe hybrid: satellite + place/road labels (Google tiles taint PDF canvas).
-      const imagery = L.tileLayer(
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-        {
-          maxZoom: 19,
-          maxNativeZoom: 19,
-          crossOrigin: true,
-          updateWhenIdle: true,
-          keepBuffer: 2,
-          attribution: "Esri",
-        },
-      );
-      const roads = L.tileLayer(
-        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
-        {
-          maxZoom: 19,
-          crossOrigin: true,
-          opacity: 0.9,
-          updateWhenIdle: true,
-        },
-      );
-      const places = L.tileLayer(
-        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
-        {
-          maxZoom: 19,
-          crossOrigin: true,
-          updateWhenIdle: true,
-        },
-      );
-      const labels = L.tileLayer(
-        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Reference_Overlay/MapServer/tile/{z}/{y}/{x}",
-        {
-          maxZoom: 19,
-          crossOrigin: true,
-          updateWhenIdle: true,
-        },
-      );
-      imagery.addTo(map);
-      roads.addTo(map);
-      places.addTo(map);
-      labels.addTo(map);
-
-      const latLngs = points.map((p) => L.latLng(p.y, p.x));
-      if (latLngs.length >= 2) {
-        L.polygon(latLngs, {
-          color: strokeColor,
-          weight: 3,
-          fillColor,
-          fillOpacity: 1,
-        }).addTo(map);
-      }
-      latLngs.forEach((ll: { lat: number; lng: number }) => {
-        L.circleMarker(ll, {
-          radius: 5,
-          color: "#fff",
-          weight: 1.5,
-          fillColor: strokeColor,
-          fillOpacity: 1,
-        }).addTo(map);
-      });
-      L.circleMarker([center.lat, center.lng], {
-        radius: 7,
-        color: "#fff",
-        weight: 2,
-        fillColor: "#E53935",
-        fillOpacity: 1,
-      }).addTo(map);
-
-      const markReady = () => {
-        if (cancelled || !hostRef.current) return;
-        hostRef.current.dataset.lpMapReady = "1";
-      };
-
-      // Give tiles time to paint before print/share.
-      requestAnimationFrame(() => map.invalidateSize());
-      window.setTimeout(() => map.invalidateSize(), 200);
-      window.setTimeout(() => map.invalidateSize(), 800);
-      window.setTimeout(() => {
-        map.invalidateSize();
-        markReady();
-      }, 1800);
-      const onTileLoad = () => {
-        if (cancelled) return;
-        map.invalidateSize();
-        markReady();
-      };
-      imagery.on("load", onTileLoad);
-      places.on("load", onTileLoad);
-      labels.on("load", onTileLoad);
+      if (cancelled) return;
+      setSrc(next);
     })();
 
     return () => {
       cancelled = true;
-      if (hostRef.current) delete hostRef.current.dataset.lpMapReady;
-      if (map) map.remove();
     };
-  }, [points, center.lat, center.lng, radiusMeters, fillColor, strokeColor]);
-
-  const fillParent = mapHeight === "100%" || mapHeight === "100";
+  }, [
+    center.lat,
+    center.lng,
+    radiusMeters,
+    size.w,
+    size.h,
+    mapPoints,
+    strokeColor,
+    fillColor,
+  ]);
 
   return (
     <div
@@ -178,12 +114,32 @@ export default function ReportMapPanel({
       </p>
       <div
         ref={hostRef}
-        className="w-full flex-1 min-h-0 bg-[#e8eef1] landplot-report-map-host"
+        className="w-full flex-1 min-h-0 bg-[#e8eef1] landplot-report-map-host relative"
         data-lp-map-ready="0"
         style={
           fillParent ? undefined : { height: mapHeight, minHeight: mapHeight }
         }
-      />
+      >
+        {src && !failed ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={src}
+            alt={label}
+            className="absolute inset-0 w-full h-full object-cover"
+            onLoad={() => {
+              if (hostRef.current) hostRef.current.dataset.lpMapReady = "1";
+            }}
+            onError={() => {
+              setFailed(true);
+              if (hostRef.current) hostRef.current.dataset.lpMapReady = "1";
+            }}
+          />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center text-[12px] opacity-60 px-3 text-center">
+            {failed ? "Map image unavailable" : "Loading map…"}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

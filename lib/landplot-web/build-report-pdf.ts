@@ -1,6 +1,6 @@
 /**
- * Structured LandPlot report PDF — text/tables/images via jsPDF.
- * Avoids full-page html2canvas screenshots that mis-render maps.
+ * Structured LandPlot report PDF matching the on-screen report layout:
+ * title → coords | details+sides → 2×3 map grid → footer → picture pages.
  */
 
 export type ReportPdfVertex = {
@@ -30,6 +30,7 @@ export type ReportPdfInput = {
   areaSquareMeters: number | null;
   perimeterMeters: number | null;
   pointCount: number;
+  picturesCount?: number;
   vertices: ReportPdfVertex[];
   sides: ReportPdfSide[];
   maps: ReportPdfMap[];
@@ -39,6 +40,16 @@ export type ReportPdfInput = {
 
 function fmt(n: number, digits: number) {
   return Number.isFinite(n) ? n.toFixed(digits) : "—";
+}
+
+function chunkPictures(pics: string[]): string[][] {
+  if (!pics.length) return [];
+  if (pics.length <= 2) return [pics];
+  const pages: string[][] = [];
+  for (let i = 0; i < pics.length; i += 4) {
+    pages.push(pics.slice(i, i + 4));
+  }
+  return pages;
 }
 
 export async function buildReportPdfBlob(
@@ -54,26 +65,26 @@ export async function buildReportPdfBlob(
 
   const pageW = pdf.internal.pageSize.getWidth();
   const pageH = pdf.internal.pageSize.getHeight();
-  const margin = 12;
+  const margin = 10;
   const ink: [number, number, number] = [31, 78, 95];
   const muted: [number, number, number] = [100, 100, 100];
+  const line: [number, number, number] = [226, 221, 212];
+  const usableW = pageW - margin * 2;
+  const gap = 3;
+  const colW = (usableW - gap) / 2;
   let y = margin;
 
-  const ensureSpace = (need: number) => {
-    if (y + need <= pageH - margin - 12) return;
-    stampFooter();
-    pdf.addPage();
-    y = margin;
-  };
-
   const stampFooter = () => {
-    const fy = pageH - 10;
+    const fy = pageH - 9;
+    pdf.setDrawColor(...line);
+    pdf.setLineWidth(0.2);
+    pdf.line(margin, fy - 5, pageW - margin, fy - 5);
     try {
       if (input.logoDataUrl?.startsWith("data:")) {
         const fmtLogo = input.logoDataUrl.includes("image/jpeg")
           ? "JPEG"
           : "PNG";
-        pdf.addImage(input.logoDataUrl, fmtLogo, margin, fy - 6, 6, 6);
+        pdf.addImage(input.logoDataUrl, fmtLogo, margin, fy - 3.5, 5.5, 5.5);
       }
     } catch {
       /* optional */
@@ -81,43 +92,49 @@ export async function buildReportPdfBlob(
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(9);
     pdf.setTextColor(...ink);
-    pdf.text("LandPlot Mapper", margin + 8, fy - 1.5);
+    pdf.text("LandPlot Mapper", margin + 7, fy);
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(8);
     pdf.setTextColor(...muted);
-    pdf.text("dremuafk.github.io", pageW - margin, fy - 1.5, {
-      align: "right",
-    });
+    pdf.text("dremuafk.github.io", pageW - margin, fy, { align: "right" });
+  };
+
+  const drawRoundedBox = (
+    x: number,
+    top: number,
+    w: number,
+    h: number,
+  ) => {
+    pdf.setDrawColor(...line);
+    pdf.setFillColor(255, 255, 255);
+    pdf.setLineWidth(0.3);
+    pdf.roundedRect(x, top, w, h, 1.5, 1.5, "FD");
   };
 
   // —— Title ——
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(11);
   pdf.setTextColor(...ink);
-  pdf.text("LandPlot Mapper", pageW / 2, y, { align: "center" });
+  pdf.text("LandPlot Mapper", pageW / 2, y + 2, { align: "center" });
   y += 7;
   pdf.setFontSize(16);
-  pdf.text(`Report for ${input.title}`, pageW / 2, y, { align: "center" });
-  y += 6;
+  pdf.text(`Report for ${input.title}`, pageW / 2, y + 2, { align: "center" });
+  y += 7;
   if (input.referenceNumber) {
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(10);
     pdf.setTextColor(...muted);
-    pdf.text(input.referenceNumber, pageW / 2, y, { align: "center" });
-    y += 6;
+    pdf.text(input.referenceNumber, pageW / 2, y + 1, { align: "center" });
+    y += 5;
   }
-  y += 2;
+  y += 3;
 
-  // —— Details ——
-  ensureSpace(28);
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(11);
-  pdf.setTextColor(...ink);
-  pdf.text("Plot details", margin, y);
-  y += 5;
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(9);
-  pdf.setTextColor(40, 40, 40);
+  // —— Two columns: coordinates | details + sides ——
+  const leftX = margin;
+  const rightX = margin + colW + gap;
+  const colTop = y;
+
+  // Details (right) first to know height
   const area =
     input.areaSquareMeters != null
       ? `${input.areaSquareMeters.toFixed(2)} m² (${(
@@ -128,224 +145,310 @@ export async function buildReportPdfBlob(
     input.perimeterMeters != null
       ? `${input.perimeterMeters.toFixed(2)} m`
       : "—";
+  const picCount = input.picturesCount ?? input.pictures.length;
   const detailLines = [
-    `Coordinate system: ${input.crsLabel}`,
-    `Area: ${area}`,
-    `Perimeter: ${peri}`,
+    input.crsLabel,
+    `Area ${area}`,
+    `Perimeter ${peri}`,
     `Points: ${input.pointCount}`,
     `Notes: ${input.notes?.trim() || "—"}`,
+    `Pictures: ${
+      picCount
+        ? `${picCount}. They follow on the next page(s).`
+        : "none attached"
+    }`,
   ];
-  for (const line of detailLines) {
-    const wrapped = pdf.splitTextToSize(line, pageW - margin * 2);
-    ensureSpace(wrapped.length * 4.2 + 1);
-    pdf.text(wrapped, margin, y);
-    y += wrapped.length * 4.2;
-  }
-  y += 3;
 
-  // —— Coordinates table ——
-  ensureSpace(20);
+  const detailPad = 3;
+  let detailInnerH = 0;
+  const wrappedDetails: string[][] = [];
   pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(11);
+  pdf.setFontSize(9);
+  for (let i = 0; i < detailLines.length; i++) {
+    const font = i === 0 ? "bold" : "normal";
+    pdf.setFont("helvetica", font);
+    const wrapped = pdf.splitTextToSize(
+      detailLines[i],
+      colW - detailPad * 2,
+    ) as string[];
+    wrappedDetails.push(wrapped);
+    detailInnerH += wrapped.length * 4.2 + (i === 0 ? 1 : 0.5);
+  }
+  const detailsH = detailInnerH + detailPad * 2;
+
+  const sideRowH = 5;
+  const sidesHeaderH = 6;
+  const sidesH =
+    input.sides.length === 0
+      ? sidesHeaderH + 8
+      : sidesHeaderH + input.sides.length * sideRowH + 1;
+
+  const rightBlockH = detailsH + 2 + sidesH;
+
+  // Coordinates table height
+  const rowH = 5;
+  const headH = 6;
+  const coordTitleH = 6;
+  const maxCoordRows = Math.max(
+    3,
+    Math.floor((Math.max(rightBlockH, 55) - coordTitleH - headH - 2) / rowH),
+  );
+  const shownVerts = input.vertices.slice(0, maxCoordRows);
+  const coordsH =
+    coordTitleH + headH + Math.max(shownVerts.length, 1) * rowH + 2;
+
+  const blockH = Math.max(coordsH, rightBlockH);
+
+  // Left: coordinates
+  drawRoundedBox(leftX, colTop, colW, blockH);
+  // Title bar
+  pdf.setFillColor(240, 245, 247);
+  pdf.rect(leftX, colTop, colW, coordTitleH, "F");
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(9);
   pdf.setTextColor(...ink);
-  pdf.text("Original coordinates", margin, y);
-  y += 5;
+  pdf.text("Original coordinates", leftX + 2, colTop + 4.2);
 
   const xCols = input.geographic
-    ? ["Point", "Longitude", "Latitude", "Lat", "Lon"]
-    : ["Point", "Easting", "Northing", "Lat", "Lon"];
-  const colW = [22, 38, 38, 32, 32];
-  const rowH = 5.2;
-
-  const drawHeader = () => {
-    pdf.setFillColor(31, 78, 95);
-    pdf.rect(margin, y - 3.5, pageW - margin * 2, rowH, "F");
-    pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(8);
-    pdf.setTextColor(255, 255, 255);
-    let x = margin + 1;
-    xCols.forEach((h, i) => {
-      pdf.text(h, x, y);
-      x += colW[i];
-    });
-    y += rowH;
-  };
-
-  drawHeader();
+    ? ["Pt", "Lon", "Lat", "WGS Lat", "WGS Lon"]
+    : ["Pt", "East", "North", "Lat", "Lon"];
+  const cW = [10, 20, 20, 20, 20].map((n) => (n / 90) * (colW - 2));
+  let cy = colTop + coordTitleH + 4;
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(7);
+  pdf.setTextColor(...ink);
+  let cx = leftX + 1.5;
+  xCols.forEach((h, i) => {
+    pdf.text(h, cx, cy);
+    cx += cW[i];
+  });
+  cy += 2;
+  pdf.setDrawColor(...line);
+  pdf.line(leftX + 1, cy, leftX + colW - 1, cy);
+  cy += 3.5;
   pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(7);
   pdf.setTextColor(30, 30, 30);
-
-  for (const v of input.vertices) {
-    ensureSpace(rowH + 2);
-    if (y > pageH - margin - 18) {
-      stampFooter();
-      pdf.addPage();
-      y = margin;
-      drawHeader();
-      pdf.setFont("helvetica", "normal");
-      pdf.setTextColor(30, 30, 30);
+  if (!shownVerts.length) {
+    pdf.text("No points", leftX + 2, cy);
+  } else {
+    for (const v of shownVerts) {
+      const cells = [
+        v.name,
+        input.geographic ? fmt(v.enteredX, 5) : fmt(v.enteredX, 2),
+        input.geographic ? fmt(v.enteredY, 5) : fmt(v.enteredY, 2),
+        fmt(v.latitude, 5),
+        fmt(v.longitude, 5),
+      ];
+      cx = leftX + 1.5;
+      cells.forEach((c, i) => {
+        pdf.text(String(c).slice(0, 14), cx, cy);
+        cx += cW[i];
+      });
+      cy += rowH;
     }
-    const cells = [
-      v.name,
-      input.geographic ? fmt(v.enteredX, 8) : fmt(v.enteredX, 4),
-      input.geographic ? fmt(v.enteredY, 8) : fmt(v.enteredY, 4),
-      fmt(v.latitude, 6),
-      fmt(v.longitude, 6),
-    ];
-    let x = margin + 1;
-    cells.forEach((c, i) => {
-      pdf.text(String(c), x, y);
-      x += colW[i];
-    });
-    y += rowH;
   }
-  y += 4;
+  if (input.vertices.length > shownVerts.length) {
+    pdf.setFontSize(6.5);
+    pdf.setTextColor(...muted);
+    pdf.text(
+      `+${input.vertices.length - shownVerts.length} more points`,
+      leftX + 2,
+      colTop + blockH - 2.5,
+    );
+  }
 
-  // —— Side lengths ——
-  if (input.sides.length) {
-    ensureSpace(16);
-    pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(11);
-    pdf.setTextColor(...ink);
-    pdf.text("Side lengths", margin, y);
-    y += 5;
-    pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(9);
-    pdf.setTextColor(30, 30, 30);
+  // Right: details
+  drawRoundedBox(rightX, colTop, colW, detailsH);
+  let dy = colTop + detailPad + 3.5;
+  wrappedDetails.forEach((wrapped, i) => {
+    pdf.setFont("helvetica", i === 0 ? "bold" : "normal");
+    pdf.setFontSize(i === 0 ? 9 : 8);
+    pdf.setTextColor(i === 0 ? ink[0] : 40, i === 0 ? ink[1] : 40, i === 0 ? ink[2] : 40);
+    pdf.text(wrapped, rightX + detailPad, dy);
+    dy += wrapped.length * 4.2 + (i === 0 ? 1 : 0.5);
+  });
+
+  // Right: sides under details
+  const sidesTop = colTop + detailsH + 2;
+  drawRoundedBox(rightX, sidesTop, colW, sidesH);
+  pdf.setFillColor(240, 245, 247);
+  pdf.rect(rightX, sidesTop, colW, sidesHeaderH, "F");
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(8);
+  pdf.setTextColor(...ink);
+  pdf.text("Side lengths", rightX + 2, sidesTop + 4.2);
+  let sy = sidesTop + sidesHeaderH + 3.5;
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(8);
+  pdf.setTextColor(30, 30, 30);
+  if (!input.sides.length) {
+    pdf.setTextColor(...muted);
+    pdf.text("Need at least two points.", rightX + 2, sy);
+  } else {
     for (const s of input.sides) {
-      ensureSpace(5);
-      pdf.text(`${s.label}: ${s.meters.toFixed(2)} m`, margin, y);
-      y += 4.5;
+      const label = pdf.splitTextToSize(s.label, colW - 28) as string[];
+      pdf.text(label[0], rightX + 2, sy);
+      pdf.text(`${s.meters.toFixed(2)} m`, rightX + colW - 2, sy, {
+        align: "right",
+      });
+      sy += sideRowH;
     }
-    y += 3;
   }
 
-  // —— Map views ——
-  if (input.maps.length) {
-    ensureSpace(12);
-    pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(11);
-    pdf.setTextColor(...ink);
-    pdf.text("Map views", margin, y);
-    y += 5;
+  y = colTop + blockH + 5;
 
-    const gap = 3;
-    const mapW = (pageW - margin * 2 - gap) / 2;
-    const mapH = 52;
+  // —— Map grid (match CSS: 100 left span 2, 500/1k right, 1.5k full) ——
+  const maps = input.maps.slice(0, 4);
+  if (maps.length) {
+    const footerReserve = 14;
+    const avail = pageH - footerReserve - y;
+    const row1 = Math.min(42, avail * 0.28);
+    const row2 = row1;
+    const row3 = Math.min(48, avail * 0.34);
+    const mapGap = 2.5;
+    const halfW = (usableW - mapGap) / 2;
 
-    for (let i = 0; i < input.maps.length; i++) {
-      const m = input.maps[i];
-      const col = i % 2;
-      if (col === 0) ensureSpace(mapH + 10);
-      const x = margin + col * (mapW + gap);
-      const startY = y;
-
+    const drawMap = (
+      m: ReportPdfMap | undefined,
+      x: number,
+      top: number,
+      w: number,
+      h: number,
+    ) => {
+      if (!m) return;
       pdf.setFont("helvetica", "bold");
       pdf.setFontSize(8);
       pdf.setTextColor(...ink);
-      pdf.text(m.label, x, startY);
-
-      if (m.dataUrl.startsWith("data:")) {
+      pdf.text(m.label, x + 1, top + 3);
+      const imgTop = top + 4.5;
+      const imgH = h - 5.5;
+      drawRoundedBox(x, imgTop, w, imgH);
+      if (m.dataUrl?.startsWith("data:")) {
         try {
-          const fmtImg = m.dataUrl.includes("image/jpeg") ? "JPEG" : "PNG";
+          const fmtImg = m.dataUrl.includes("image/png") ? "PNG" : "JPEG";
           pdf.addImage(
             m.dataUrl,
             fmtImg,
-            x,
-            startY + 2,
-            mapW,
-            mapH,
+            x + 0.6,
+            imgTop + 0.6,
+            w - 1.2,
+            imgH - 1.2,
             undefined,
             "FAST",
           );
         } catch {
-          pdf.setDrawColor(200);
-          pdf.rect(x, startY + 2, mapW, mapH);
+          /* keep empty frame */
         }
       }
+    };
 
-      if (col === 1 || i === input.maps.length - 1) {
-        y = startY + mapH + 8;
-      }
-    }
+    const m100 = maps[0];
+    const m500 = maps[1];
+    const m1k = maps[2];
+    const m15k = maps[3];
+
+    drawMap(m100, margin, y, halfW, row1 + mapGap + row2);
+    drawMap(m500, margin + halfW + mapGap, y, halfW, row1);
+    drawMap(m1k, margin + halfW + mapGap, y + row1 + mapGap, halfW, row2);
+    y += row1 + mapGap + row2 + mapGap;
+    drawMap(m15k, margin, y, usableW, row3);
+    y += row3 + 2;
   }
 
   stampFooter();
 
-  // —— Pictures ——
-  if (input.pictures.length) {
+  // —— Picture pages (full / 2 halves / 4 quarters) ——
+  const photoPages = chunkPictures(input.pictures.filter(Boolean));
+  for (let pageIndex = 0; pageIndex < photoPages.length; pageIndex++) {
+    const group = photoPages[pageIndex];
     pdf.addPage();
     y = margin;
     pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(14);
+    pdf.setFontSize(12);
     pdf.setTextColor(...ink);
-    pdf.text("Pictures", margin, y);
+    const title =
+      photoPages.length > 1
+        ? `Pictures · page ${pageIndex + 1} of ${photoPages.length}`
+        : "Pictures";
+    pdf.text(title, margin, y + 2);
     y += 8;
 
-    const pics = input.pictures.filter(Boolean);
-    if (pics.length === 1) {
-      const boxW = pageW - margin * 2;
-      const boxH = pageH - margin * 2 - 20;
+    const boxH = pageH - margin - 16 - y;
+    const layout =
+      group.length <= 1 ? "full" : group.length === 2 ? "half" : "quarters";
+
+    if (layout === "full") {
       try {
-        pdf.addImage(pics[0], "JPEG", margin, y, boxW, boxH, undefined, "FAST");
+        pdf.addImage(
+          group[0],
+          group[0].includes("image/png") ? "PNG" : "JPEG",
+          margin,
+          y,
+          usableW,
+          boxH,
+          undefined,
+          "FAST",
+        );
       } catch {
         try {
-          pdf.addImage(pics[0], "PNG", margin, y, boxW, boxH, undefined, "FAST");
+          pdf.addImage(group[0], "PNG", margin, y, usableW, boxH, undefined, "FAST");
         } catch {
           /* skip */
         }
       }
-      stampFooter();
-    } else {
-      const cols = pics.length === 2 ? 1 : 2;
-      const rows = pics.length === 2 ? 2 : 2;
-      const gapP = 4;
-      const cellW = (pageW - margin * 2 - gapP * (cols - 1)) / cols;
-      const cellH = (pageH - margin - 20 - y - gapP * (rows - 1)) / rows;
-      pics.slice(0, 4).forEach((src, i) => {
-        const c = i % cols;
-        const r = Math.floor(i / cols);
-        const x = margin + c * (cellW + gapP);
-        const yy = y + r * (cellH + gapP);
+    } else if (layout === "half") {
+      const cellH = (boxH - gap) / 2;
+      group.forEach((src, i) => {
+        const top = y + i * (cellH + gap);
         try {
-          pdf.addImage(src, "JPEG", x, yy, cellW, cellH, undefined, "FAST");
+          pdf.addImage(
+            src,
+            src.includes("image/png") ? "PNG" : "JPEG",
+            margin,
+            top,
+            usableW,
+            cellH,
+            undefined,
+            "FAST",
+          );
         } catch {
           try {
-            pdf.addImage(src, "PNG", x, yy, cellW, cellH, undefined, "FAST");
+            pdf.addImage(src, "PNG", margin, top, usableW, cellH, undefined, "FAST");
           } catch {
             /* skip */
           }
         }
       });
-      stampFooter();
-      // Extra picture pages (groups of 4)
-      for (let i = 4; i < pics.length; i += 4) {
-        pdf.addPage();
-        y = margin;
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(12);
-        pdf.setTextColor(...ink);
-        pdf.text("Pictures (continued)", margin, y);
-        y += 8;
-        const group = pics.slice(i, i + 4);
-        group.forEach((src, j) => {
-          const c = j % 2;
-          const r = Math.floor(j / 2);
-          const x = margin + c * (cellW + gapP);
-          const yy = y + r * (cellH + gapP);
+    } else {
+      const cellW = (usableW - gap) / 2;
+      const cellH = (boxH - gap) / 2;
+      group.forEach((src, i) => {
+        const c = i % 2;
+        const r = Math.floor(i / 2);
+        const x = margin + c * (cellW + gap);
+        const top = y + r * (cellH + gap);
+        try {
+          pdf.addImage(
+            src,
+            src.includes("image/png") ? "PNG" : "JPEG",
+            x,
+            top,
+            cellW,
+            cellH,
+            undefined,
+            "FAST",
+          );
+        } catch {
           try {
-            pdf.addImage(src, "JPEG", x, yy, cellW, cellH, undefined, "FAST");
+            pdf.addImage(src, "PNG", x, top, cellW, cellH, undefined, "FAST");
           } catch {
-            try {
-              pdf.addImage(src, "PNG", x, yy, cellW, cellH, undefined, "FAST");
-            } catch {
-              /* skip */
-            }
+            /* skip */
           }
-        });
-        stampFooter();
-      }
+        }
+      });
     }
+    stampFooter();
   }
 
   return pdf.output("blob");

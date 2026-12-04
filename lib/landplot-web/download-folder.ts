@@ -212,6 +212,40 @@ export type SaveToFolderResult =
   | { status: "unsupported" };
 
 /**
+ * Re-open the remembered export folder in the system folder picker
+ * (web apps cannot launch Explorer directly).
+ */
+export async function openExportFolder(): Promise<
+  "opened" | "cancelled" | "unavailable"
+> {
+  if (!supportsDirectoryPicker()) return "unavailable";
+  const dir = await getStoredDownloadFolder();
+  if (!dir) return "unavailable";
+  const ok = await ensureWritePermission(dir);
+  if (!ok) return "unavailable";
+  try {
+    const w = window as unknown as {
+      showDirectoryPicker: (opts?: {
+        id?: string;
+        mode?: "read" | "readwrite";
+        startIn?: DirHandle | string;
+      }) => Promise<DirHandle>;
+    };
+    await w.showDirectoryPicker({
+      id: "landplot-report-pdfs",
+      mode: "readwrite",
+      startIn: dir,
+    });
+    return "opened";
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return "cancelled";
+    }
+    return "unavailable";
+  }
+}
+
+/**
  * Save a blob into the remembered download folder.
  * First time (or if permission is lost): asks the user to choose a folder.
  */
