@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import type { CoordinateSettings } from "@/lib/landplot-web/crs";
 import { describeCrs, isGeographic } from "@/lib/landplot-web/crs";
 import type { PlotPoint } from "@/lib/landplot-web/geometry";
 import { assessFromCrs, sideLengths } from "@/lib/landplot-web/geometry";
 import { pointsForMap, toWgs84Vertices } from "@/lib/landplot-web/transform";
+import { asset } from "@/lib/paths";
 import PlotGoogleMap from "./PlotGoogleMap";
 import ReportMapPanel from "./ReportMapPanel";
 
 const ink = "#1F4E5F";
 const paper = "#F7F5F2";
+const LOGO = asset("/apps/landplot-mapper/icon-transparent.png");
 
 export type ReportInput = {
   name: string;
@@ -29,6 +31,7 @@ export type ReportInput = {
 type Props = {
   plot: ReportInput;
   onClose: () => void;
+  onToast?: (text: string, tone?: "success" | "info" | "warn" | "error") => void;
 };
 
 const VIEW_RADII = [
@@ -74,16 +77,49 @@ function safeFileBase(name: string) {
   return cleaned || "plot";
 }
 
+function chunkPictures(pics: string[]): string[][] {
+  if (!pics.length) return [];
+  if (pics.length <= 2) return [pics];
+  const pages: string[][] = [];
+  for (let i = 0; i < pics.length; i += 4) {
+    pages.push(pics.slice(i, i + 4));
+  }
+  return pages;
+}
+
+function ReportFooter() {
+  return (
+    <div className="landplot-report-footer flex items-center justify-between gap-2 pt-2 mt-auto border-t border-[#E2DDD4]">
+      <div className="flex items-center gap-2 min-w-0">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={LOGO}
+          alt=""
+          width={28}
+          height={28}
+          className="w-7 h-7 object-contain shrink-0"
+        />
+        <span className="text-[12px] font-bold truncate" style={{ color: ink }}>
+          LandPlot Mapper
+        </span>
+      </div>
+      <span className="text-[10px] opacity-60 shrink-0">dremuafk.github.io</span>
+    </div>
+  );
+}
+
 /**
  * Phone/PC Generate report flow for web:
- * 1) open map until clear, 2) compose report with 4 views + tables,
- * 3) Print / Save PDF / Share.
+ * 1) open map until clear, 2) compose report pages, 3) Save sharp PDF.
  */
-export default function PlotReportView({ plot, onClose }: Props) {
+export default function PlotReportView({ plot, onClose, onToast }: Props) {
   const [phase, setPhase] = useState<"map" | "report">("map");
   const [status, setStatus] = useState(
     "The map is loading. The report starts when the picture is clear.",
   );
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const coverRef = useRef<HTMLDivElement | null>(null);
+  const photoPageRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const mapPoints = useMemo(
     () => pointsForMap(plot.points, plot.crs),
@@ -108,6 +144,11 @@ export default function PlotReportView({ plot, onClose }: Props) {
   const title = plot.name.trim() || "Untitled plot";
   const fill = plot.fillColor || "rgba(31, 78, 95, 0.4)";
   const stroke = plot.strokeColor || ink;
+  const pictures = (plot.pictures ?? []).filter(Boolean);
+  const photoPages = useMemo(() => chunkPictures(pictures), [pictures]);
+
+  // Put the smaller block (sides vs notes) under the shorter top column.
+  const sidesUnderDetails = sides.length <= 6 && verts.length > 8;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -118,69 +159,130 @@ export default function PlotReportView({ plot, onClose }: Props) {
   }, [onClose]);
 
   useEffect(() => {
-    // Phone/PC: stay on the map (~4s) until the picture is clear, then open report.
     setStatus(
       "The map is loading. The report starts when the picture is clear.",
     );
     const t = window.setTimeout(() => {
       setPhase("report");
-      setStatus(
-        "Waiting for the report map views to finish loading…",
-      );
+      setStatus("Waiting for the report map views to finish loading…");
     }, 4500);
     return () => window.clearTimeout(t);
   }, []);
 
   useEffect(() => {
     if (phase !== "report") return;
-    // Extra settle time so the four scale maps paint before print/share.
     setStatus("Waiting for the report map views to finish loading…");
-    const t = window.setTimeout(() => {
-      setStatus("");
-    }, 4000);
+    const t = window.setTimeout(() => setStatus(""), 4000);
     return () => window.clearTimeout(t);
   }, [phase]);
 
-  const printReport = () => {
-    window.print();
+  const captureElement = async (el: HTMLElement) => {
+    const html2canvas = (await import("html2canvas")).default;
+    return html2canvas(el, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: "#ffffff",
+      logging: false,
+    });
   };
 
-  const saveReport = async () => {
-    const choice = window.confirm(
-      "OK = Print / Save as PDF (browser dialog).\nCancel = Download an HTML report file.",
-    );
-    if (choice) {
-      window.print();
-      return;
+  const savePdf = async () => {
+    if (pdfBusy || status) return;
+    setPdfBusy(true);
+    try {
+      const { jsPDF } = await import("jspdf");
+      const cover = coverRef.current;
+      if (!cover) throw new Error("Report cover is not ready.");
+
+      // Let Leaflet settle one more frame before capture.
+      await new Promise((r) => window.setTimeout(r, 400));
+
+      const coverCanvas = await captureElement(cover);
+      const pdf = new jsPDF({
+        orientation: "portrait",
+        unit: "mm",
+        format: "a4",
+        compress: true,
+      });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 8;
+      const usableW = pageW - margin * 2;
+      const usableH = pageH - margin * 2;
+
+      const addCanvasPage = (
+        canvas: HTMLCanvasElement,
+        first: boolean,
+      ) => {
+        const img = canvas.toDataURL("image/jpeg", 0.92);
+        const ratio = Math.min(
+          usableW / canvas.width,
+          usableH / canvas.height,
+        );
+        const w = canvas.width * ratio;
+        const h = canvas.height * ratio;
+        const x = margin + (usableW - w) / 2;
+        const y = margin + (usableH - h) / 2;
+        if (!first) pdf.addPage();
+        pdf.addImage(img, "JPEG", x, y, w, h);
+      };
+
+      addCanvasPage(coverCanvas, true);
+
+      for (let i = 0; i < photoPages.length; i++) {
+        const el = photoPageRefs.current[i];
+        if (!el) continue;
+        const canvas = await captureElement(el);
+        addCanvasPage(canvas, false);
+      }
+
+      const fileName = `${safeFileBase(title)}-report.pdf`;
+      const blob = pdf.output("blob");
+
+      // Prefer native Save As dialog when available.
+      const w = window as Window & {
+        showSaveFilePicker?: (opts: unknown) => Promise<FileSystemFileHandle>;
+      };
+      if (typeof w.showSaveFilePicker === "function") {
+        try {
+          const handle = await w.showSaveFilePicker({
+            suggestedName: fileName,
+            types: [
+              {
+                description: "PDF",
+                accept: { "application/pdf": [".pdf"] },
+              },
+            ],
+          });
+          const writable = await handle.createWritable();
+          await writable.write(blob);
+          await writable.close();
+          onToast?.("PDF saved.", "success");
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") {
+            onToast?.("Save cancelled.", "info");
+            return;
+          }
+        }
+      }
+
+      pdf.save(fileName);
+      onToast?.("PDF downloaded.", "success");
+    } catch (err) {
+      onToast?.(
+        err instanceof Error ? err.message : "Could not create the PDF.",
+        "error",
+      );
+    } finally {
+      setPdfBusy(false);
     }
-    const html = document.getElementById("landplot-report-sheet")?.innerHTML;
-    if (!html) {
-      window.alert("The report is not ready yet.");
-      return;
-    }
-    const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>${title} — report</title>
-<style>
-body{font-family:Georgia,serif;color:#1F4E5F;margin:24px}
-table{border-collapse:collapse;width:100%;font-size:13px}
-th,td{border:1px solid #E2DDD4;padding:6px 8px;text-align:left}
-th{background:#1F4E5F12}
-img,canvas{max-width:100%}
-.landplot-report-map-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:200px 200px 280px;gap:10px;width:100%}
-.landplot-report-map-100{grid-column:1;grid-row:1/3}
-.landplot-report-map-500{grid-column:2;grid-row:1}
-.landplot-report-map-1k{grid-column:2;grid-row:2}
-.landplot-report-map-15k{grid-column:1/3;grid-row:3}
-.landplot-report-map-cell,.landplot-report-map-cell>div{height:100%;min-height:0}
-.landplot-report-pictures{break-before:page;page-break-before:always}
-@media print{.print\\:hidden{display:none!important}}
-</style></head><body>${html}</body></html>`;
-    const blob = new Blob([doc], { type: "text/html;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${safeFileBase(title)}-report.html`;
-    a.click();
-    URL.revokeObjectURL(url);
+  };
+
+  const printReport = () => {
+    window.print();
+    onToast?.("Print dialog opened.", "info");
   };
 
   const shareReport = async () => {
@@ -193,31 +295,116 @@ img,canvas{max-width:100%}
         : "",
       peri != null ? `Perimeter ${peri.toFixed(2)} m` : "",
       plot.notes ? `Notes: ${plot.notes}` : "",
-      "",
-      "Coordinates (WGS 84 lat, lon):",
-      ...verts.map(
-        (v) =>
-          `${v.name}: ${Number.isFinite(v.latitude) ? v.latitude.toFixed(8) : "—"}, ${Number.isFinite(v.longitude) ? v.longitude.toFixed(8) : "—"}`,
-      ),
     ]
       .filter(Boolean)
       .join("\n");
-
     try {
       if (navigator.share) {
         await navigator.share({ title: `${title} report`, text });
         return;
       }
-    } catch {
-      /* user cancelled or share failed — fall through */
-    }
-    try {
       await navigator.clipboard.writeText(text);
-      window.alert("Report summary copied to the clipboard.");
+      onToast?.("Report summary copied.", "success");
     } catch {
-      window.alert("Sharing is not available in this browser. Use Save instead.");
+      onToast?.("Sharing is not available here.", "warn");
     }
   };
+
+  const coordsTable = (
+    <div className="overflow-hidden rounded-lg border border-[#E2DDD4] bg-white">
+      <p
+        className="px-2 py-1.5 text-[12px] font-bold border-b border-[#E2DDD4]"
+        style={{ background: `${ink}12` }}
+      >
+        Original coordinates
+      </p>
+      <div className="overflow-x-auto max-h-[280px]">
+        <table className="w-full text-[11px]">
+          <thead style={{ background: `${ink}08` }}>
+            <tr>
+              <th className="p-1.5 text-left">Point</th>
+              <th className="p-1.5 text-left">
+                {geographic ? "Longitude" : "Easting"}
+              </th>
+              <th className="p-1.5 text-left">
+                {geographic ? "Latitude" : "Northing"}
+              </th>
+              <th className="p-1.5 text-left">Lat</th>
+              <th className="p-1.5 text-left">Lon</th>
+            </tr>
+          </thead>
+          <tbody>
+            {verts.map((v, i) => (
+              <tr
+                key={plot.points[i]?.id ?? i}
+                className="border-t border-[#E2DDD4]"
+              >
+                <td className="p-1.5">{v.name}</td>
+                <td className="p-1.5">
+                  {geographic ? v.enteredX.toFixed(8) : v.enteredX.toFixed(4)}
+                </td>
+                <td className="p-1.5">
+                  {geographic ? v.enteredY.toFixed(8) : v.enteredY.toFixed(4)}
+                </td>
+                <td className="p-1.5">
+                  {Number.isFinite(v.latitude) ? v.latitude.toFixed(6) : "—"}
+                </td>
+                <td className="p-1.5">
+                  {Number.isFinite(v.longitude) ? v.longitude.toFixed(6) : "—"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+
+  const detailsBlock = (
+    <div className="rounded-lg border border-[#E2DDD4] bg-white p-3 space-y-2 text-[13px]">
+      <p className="font-bold text-[14px]">{describeCrs(plot.crs)}</p>
+      <p>
+        Area{" "}
+        {area != null
+          ? `${area.toFixed(2)} m² (${(area / 10000).toFixed(4)} ha)`
+          : "—"}
+      </p>
+      <p>Perimeter {peri != null ? `${peri.toFixed(2)} m` : "—"}</p>
+      <p>Points: {verts.length}</p>
+      <p>Notes: {plot.notes?.trim() ? plot.notes : "—"}</p>
+      <p>
+        Pictures:{" "}
+        {pictures.length
+          ? `${pictures.length}. They follow on the next page(s).`
+          : "none attached"}
+      </p>
+    </div>
+  );
+
+  const sidesTable = (
+    <div className="overflow-hidden rounded-lg border border-[#E2DDD4] bg-white">
+      <p
+        className="px-2 py-1 text-[11px] font-bold border-b border-[#E2DDD4]"
+        style={{ background: `${ink}12` }}
+      >
+        Side lengths
+      </p>
+      {sides.length === 0 ? (
+        <p className="p-2 text-[11px] opacity-70">Need at least two points.</p>
+      ) : (
+        <table className="w-full text-[11px]">
+          <tbody>
+            {sides.map((s) => (
+              <tr key={s.label} className="border-t border-[#E2DDD4]">
+                <td className="p-1.5">{s.label}</td>
+                <td className="p-1.5 text-right">{s.meters.toFixed(2)} m</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
 
   return (
     <div
@@ -250,31 +437,28 @@ img,canvas{max-width:100%}
           <>
             <button
               type="button"
-              disabled={!!status}
+              disabled={!!status || pdfBusy}
               onClick={() => void shareReport()}
               className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-40"
               title="Share"
-              aria-label="Share"
             >
               <Icon icon="mdi:share-variant-outline" className="w-6 h-6" />
             </button>
             <button
               type="button"
-              disabled={!!status}
-              onClick={() => void saveReport()}
+              disabled={!!status || pdfBusy}
+              onClick={() => void savePdf()}
               className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-40"
-              title="Save"
-              aria-label="Save"
+              title="Save PDF"
             >
-              <Icon icon="mdi:content-save-outline" className="w-6 h-6" />
+              <Icon icon="mdi:file-pdf-box" className="w-6 h-6" />
             </button>
             <button
               type="button"
-              disabled={!!status}
+              disabled={!!status || pdfBusy}
               onClick={printReport}
               className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-40"
               title="Print"
-              aria-label="Print"
             >
               <Icon icon="mdi:printer-outline" className="w-6 h-6" />
             </button>
@@ -307,194 +491,143 @@ img,canvas{max-width:100%}
           </p>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
+        <div className="flex-1 min-h-0 overflow-y-auto">
           {status ? (
-            <p className="shrink-0 px-4 py-3 text-[13px] bg-white border-b border-[#E2DDD4] print:hidden">
+            <p className="px-4 py-3 text-[13px] bg-white border-b border-[#E2DDD4] print:hidden">
               {status}
             </p>
           ) : null}
-          <div
-            id="landplot-report-sheet"
-            className="p-4 space-y-4 max-w-4xl mx-auto pb-10 flex-1 landplot-report-print"
-          >
-            <h1 className="text-[22px] font-bold">{title}</h1>
-            {plot.referenceNumber ? (
-              <p className="text-[13px]">Reference {plot.referenceNumber}</p>
-            ) : null}
-            <p className="font-bold text-[14px]">{describeCrs(plot.crs)}</p>
-            <p className="text-[13px]">
-              Area{" "}
-              {area != null
-                ? `${area.toFixed(2)} m² (${(area / 10000).toFixed(4)} ha)`
-                : "—"}
-            </p>
-            <p className="text-[13px]">
-              Perimeter {peri != null ? `${peri.toFixed(2)} m` : "—"}
-            </p>
-            {plot.notes ? (
-              <p className="text-[13px]">Notes: {plot.notes}</p>
-            ) : (
-              <p className="text-[13px]">Notes:</p>
-            )}
-            {plot.pictures && plot.pictures.length ? (
-              <p className="text-[13px]">
-                Pictures: {plot.pictures.length}. They follow on the next
-                page(s).
-              </p>
-            ) : (
-              <p className="text-[13px]">Pictures: none attached</p>
-            )}
 
-            <h2 className="font-bold text-[14px]">Original coordinates</h2>
-            <div className="overflow-x-auto rounded-xl border border-[#E2DDD4] bg-white">
-              <table className="w-full text-[12px] min-w-[36rem]">
-                <thead style={{ background: `${ink}12` }}>
-                  <tr>
-                    <th className="p-2 text-left">Point</th>
-                    <th className="p-2 text-left">
-                      {geographic ? "Longitude" : "Easting"}
-                    </th>
-                    <th className="p-2 text-left">
-                      {geographic ? "Latitude" : "Northing"}
-                    </th>
-                    <th className="p-2 text-left">Latitude</th>
-                    <th className="p-2 text-left">Longitude</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {verts.map((v, i) => (
-                    <tr
-                      key={plot.points[i]?.id ?? i}
-                      className="border-t border-[#E2DDD4]"
-                    >
-                      <td className="p-2">{v.name}</td>
-                      <td className="p-2">
-                        {geographic
-                          ? v.enteredX.toFixed(8)
-                          : v.enteredX.toFixed(4)}
-                      </td>
-                      <td className="p-2">
-                        {geographic
-                          ? v.enteredY.toFixed(8)
-                          : v.enteredY.toFixed(4)}
-                      </td>
-                      <td className="p-2">
-                        {Number.isFinite(v.latitude)
-                          ? v.latitude.toFixed(8)
-                          : "—"}
-                      </td>
-                      <td className="p-2">
-                        {Number.isFinite(v.longitude)
-                          ? v.longitude.toFixed(8)
-                          : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <div className="p-4 max-w-4xl mx-auto pb-16 space-y-6">
+            {/* —— PAGE 1 (cover) —— */}
+            <div
+              ref={coverRef}
+              className="landplot-report-page bg-white rounded-xl border border-[#E2DDD4] p-4 space-y-3 flex flex-col min-h-[1000px]"
+            >
+              <div className="text-center space-y-1">
+                <p className="text-[13px] font-bold tracking-wide opacity-80">
+                  LandPlot Mapper
+                </p>
+                <h1 className="text-[22px] font-bold" style={{ color: ink }}>
+                  Report for {title}
+                </h1>
+                {plot.referenceNumber ? (
+                  <p className="text-[13px]">{plot.referenceNumber}</p>
+                ) : null}
+              </div>
 
-            <h2 className="font-bold text-[14px]">Side lengths</h2>
-            {sides.length === 0 ? (
-              <p className="text-[12px] opacity-70">
-                A side length needs at least two points.
-              </p>
-            ) : (
-              <div className="overflow-x-auto rounded-xl border border-[#E2DDD4] bg-white">
-                <table className="w-full text-[12px]">
-                  <thead style={{ background: `${ink}12` }}>
-                    <tr>
-                      <th className="p-2 text-left">Side</th>
-                      <th className="p-2 text-left">Length</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sides.map((s) => (
-                      <tr key={s.label} className="border-t border-[#E2DDD4]">
-                        <td className="p-2">{s.label}</td>
-                        <td className="p-2">{s.meters.toFixed(2)} m</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {/*
-              2×3 map table:
-              [100m rowspan 2] [500m]
-              [               ] [1km ]
-              [1.5km colspan 2      ]
-            */}
-            <div className="landplot-report-map-grid">
-              <div className="landplot-report-map-cell landplot-report-map-100">
-                <ReportMapPanel
-                  points={mapPoints}
-                  center={center}
-                  radiusMeters={VIEW_RADII[0].meters}
-                  label={VIEW_RADII[0].label}
-                  fillColor={fill}
-                  strokeColor={stroke}
-                  mapHeight="100%"
-                  className="h-full"
-                />
-              </div>
-              <div className="landplot-report-map-cell landplot-report-map-500">
-                <ReportMapPanel
-                  points={mapPoints}
-                  center={center}
-                  radiusMeters={VIEW_RADII[1].meters}
-                  label={VIEW_RADII[1].label}
-                  fillColor={fill}
-                  strokeColor={stroke}
-                  mapHeight="200px"
-                />
-              </div>
-              <div className="landplot-report-map-cell landplot-report-map-1k">
-                <ReportMapPanel
-                  points={mapPoints}
-                  center={center}
-                  radiusMeters={VIEW_RADII[2].meters}
-                  label={VIEW_RADII[2].label}
-                  fillColor={fill}
-                  strokeColor={stroke}
-                  mapHeight="200px"
-                />
-              </div>
-              <div className="landplot-report-map-cell landplot-report-map-15k">
-                <ReportMapPanel
-                  points={mapPoints}
-                  center={center}
-                  radiusMeters={VIEW_RADII[3].meters}
-                  label={VIEW_RADII[3].label}
-                  fillColor={fill}
-                  strokeColor={stroke}
-                  mapHeight="260px"
-                />
-              </div>
-            </div>
-
-            {plot.pictures && plot.pictures.length ? (
-              <div className="landplot-report-pictures">
-                <h2 className="font-bold text-[14px] mb-2">Pictures</h2>
-                <div className="grid grid-cols-2 gap-2">
-                  {plot.pictures.slice(0, 8).map((src, i) => (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      key={`${i}-${src.slice(0, 20)}`}
-                      src={src}
-                      alt={`Picture ${i + 1}`}
-                      className="w-full aspect-video object-cover rounded-xl border border-[#E2DDD4]"
-                    />
-                  ))}
+              <div className="grid gap-3 md:grid-cols-2 items-start">
+                <div className="space-y-2">
+                  {coordsTable}
+                  {!sidesUnderDetails ? sidesTable : null}
+                </div>
+                <div className="space-y-2">
+                  {detailsBlock}
+                  {sidesUnderDetails ? sidesTable : null}
                 </div>
               </div>
-            ) : null}
+
+              <div className="landplot-report-map-grid">
+                <div className="landplot-report-map-cell landplot-report-map-100">
+                  <ReportMapPanel
+                    points={mapPoints}
+                    center={center}
+                    radiusMeters={VIEW_RADII[0].meters}
+                    label={VIEW_RADII[0].label}
+                    fillColor={fill}
+                    strokeColor={stroke}
+                    mapHeight="100%"
+                    className="h-full"
+                  />
+                </div>
+                <div className="landplot-report-map-cell landplot-report-map-500">
+                  <ReportMapPanel
+                    points={mapPoints}
+                    center={center}
+                    radiusMeters={VIEW_RADII[1].meters}
+                    label={VIEW_RADII[1].label}
+                    fillColor={fill}
+                    strokeColor={stroke}
+                    mapHeight="200px"
+                  />
+                </div>
+                <div className="landplot-report-map-cell landplot-report-map-1k">
+                  <ReportMapPanel
+                    points={mapPoints}
+                    center={center}
+                    radiusMeters={VIEW_RADII[2].meters}
+                    label={VIEW_RADII[2].label}
+                    fillColor={fill}
+                    strokeColor={stroke}
+                    mapHeight="200px"
+                  />
+                </div>
+                <div className="landplot-report-map-cell landplot-report-map-15k">
+                  <ReportMapPanel
+                    points={mapPoints}
+                    center={center}
+                    radiusMeters={VIEW_RADII[3].meters}
+                    label={VIEW_RADII[3].label}
+                    fillColor={fill}
+                    strokeColor={stroke}
+                    mapHeight="260px"
+                  />
+                </div>
+              </div>
+
+              <ReportFooter />
+            </div>
+
+            {/* —— PHOTO PAGES —— */}
+            {photoPages.map((group, pageIndex) => {
+              const layout =
+                group.length <= 1
+                  ? "full"
+                  : group.length === 2
+                    ? "half"
+                    : "quarters";
+              return (
+                <div
+                  key={`photo-page-${pageIndex}`}
+                  ref={(el) => {
+                    photoPageRefs.current[pageIndex] = el;
+                  }}
+                  className="landplot-report-page landplot-report-pictures bg-white rounded-xl border border-[#E2DDD4] p-4 flex flex-col min-h-[1000px]"
+                >
+                  <h2 className="font-bold text-[14px] mb-3">
+                    Pictures
+                    {photoPages.length > 1
+                      ? ` · page ${pageIndex + 1} of ${photoPages.length}`
+                      : ""}
+                  </h2>
+                  <div
+                    className={
+                      layout === "full"
+                        ? "flex-1 grid grid-cols-1 min-h-[780px]"
+                        : layout === "half"
+                          ? "flex-1 grid grid-cols-1 grid-rows-2 gap-3 min-h-[780px]"
+                          : "flex-1 grid grid-cols-2 grid-rows-2 gap-3 min-h-[780px]"
+                    }
+                  >
+                    {group.map((src, i) => (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        key={`${pageIndex}-${i}`}
+                        src={src}
+                        alt={`Picture ${pageIndex * 4 + i + 1}`}
+                        className="w-full h-full object-cover rounded-lg border border-[#E2DDD4] bg-[#f0f0f0]"
+                      />
+                    ))}
+                  </div>
+                  <ReportFooter />
+                </div>
+              );
+            })}
 
             <div className="flex flex-wrap gap-2 print:hidden pt-2">
               <button
                 type="button"
-                disabled={!!status}
+                disabled={!!status || pdfBusy}
                 onClick={() => void shareReport()}
                 className="h-11 px-4 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-40"
                 style={{ borderColor: ink, color: ink }}
@@ -504,30 +637,25 @@ img,canvas{max-width:100%}
               </button>
               <button
                 type="button"
-                disabled={!!status}
-                onClick={() => void saveReport()}
-                className="h-11 px-4 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-40"
-                style={{ borderColor: ink, color: ink }}
-              >
-                <Icon icon="mdi:content-save-outline" className="w-5 h-5" />
-                Save
-              </button>
-              <button
-                type="button"
-                disabled={!!status}
-                onClick={printReport}
+                disabled={!!status || pdfBusy}
+                onClick={() => void savePdf()}
                 className="h-11 px-4 rounded-xl text-white text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-40"
                 style={{ background: ink }}
               >
+                <Icon icon="mdi:file-pdf-box" className="w-5 h-5" />
+                {pdfBusy ? "Building PDF…" : "Save PDF"}
+              </button>
+              <button
+                type="button"
+                disabled={!!status || pdfBusy}
+                onClick={printReport}
+                className="h-11 px-4 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-40"
+                style={{ borderColor: ink, color: ink }}
+              >
                 <Icon icon="mdi:printer-outline" className="w-5 h-5" />
-                Print / Save as PDF
+                Print
               </button>
             </div>
-
-            <p className="text-[11px] opacity-70">
-              Output latitude and longitude are WGS 84. Map views match the
-              phone and PC report scales (100 m, 500 m, 1 km, 1.5 km).
-            </p>
           </div>
         </div>
       )}

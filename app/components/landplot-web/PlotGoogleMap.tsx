@@ -8,6 +8,15 @@ import "leaflet/dist/leaflet.css";
 
 export type DrawnVertex = { lat: number; lng: number };
 
+/** Extra saved plots drawn on the home map (clickable). */
+export type MapPlotOverlay = {
+  id: string;
+  name: string;
+  points: PlotPoint[]; // lon=x, lat=y
+  fillColor?: string;
+  strokeColor?: string;
+};
+
 type Props = {
   points: PlotPoint[];
   mode: "wgs84" | "meters";
@@ -31,6 +40,9 @@ type Props = {
   fitAfterIntro?: boolean;
   /** When false, map stays mounted but hidden; used to invalidate size on show. */
   visible?: boolean;
+  /** All saved plots to draw (home). Tap fires onPlotTap. */
+  plotOverlays?: MapPlotOverlay[];
+  onPlotTap?: (plotId: string) => void;
   /** Persist pan/zoom (debounced by parent). */
   onViewChange?: (view: {
     lat: number;
@@ -95,6 +107,8 @@ export default function PlotGoogleMap({
   introTarget,
   fitAfterIntro = false,
   visible = true,
+  plotOverlays,
+  onPlotTap,
   onViewChange,
   fillColor = "rgba(31, 78, 95, 0.4)",
   strokeColor = ink,
@@ -118,6 +132,8 @@ export default function PlotGoogleMap({
   onDrawCompleteRef.current = onDrawComplete;
   const onPickPointRef = useRef(onPickPoint);
   onPickPointRef.current = onPickPoint;
+  const onPlotTapRef = useRef(onPlotTap);
+  onPlotTapRef.current = onPlotTap;
   const pickModeRef = useRef(pickMode);
   pickModeRef.current = pickMode;
   const onViewChangeRef = useRef(onViewChange);
@@ -469,7 +485,7 @@ export default function PlotGoogleMap({
     })();
   }, [style, mapReady, mode]);
 
-  // Saved plot overlay when not drawing.
+  // Saved plot overlay(s) when not drawing.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || mode !== "wgs84" || drawing) return;
@@ -483,51 +499,100 @@ export default function PlotGoogleMap({
         overlayRef.current = null;
       }
 
-      const wgsPoints = points.filter(
-        (p) =>
-          Number.isFinite(p.x) &&
-          Number.isFinite(p.y) &&
-          !(p.x === 0 && p.y === 0),
-      );
-      if (!wgsPoints.length) return;
-
       const group = L.layerGroup();
-      const latLngs = wgsPoints.map((p) => L.latLng(p.y, p.x));
-      wgsPoints.forEach((p, i) => {
-        const marker = L.circleMarker(latLngs[i], {
-          radius: 7,
-          color: "#fff",
-          weight: 2,
-          fillColor: strokeColor,
-          fillOpacity: 1,
-        });
-        marker.bindTooltip(p.name, {
-          permanent: true,
-          direction: "right",
-          offset: [8, 0],
-          className: "landplot-map-label",
-        });
-        group.addLayer(marker);
-      });
-      if (latLngs.length >= 2) {
-        group.addLayer(
-          L.polygon(latLngs, {
-            color: strokeColor,
+      const allBounds: { lat: number; lng: number }[] = [];
+
+      const drawOne = (
+        wgsPoints: PlotPoint[],
+        fill: string,
+        stroke: string,
+        plotId?: string,
+        showVertexLabels?: boolean,
+      ) => {
+        const latLngs = wgsPoints.map((p) => L.latLng(p.y, p.x));
+        latLngs.forEach((ll: { lat: number; lng: number }) => allBounds.push(ll));
+        wgsPoints.forEach((p, i) => {
+          const marker = L.circleMarker(latLngs[i], {
+            radius: showVertexLabels ? 7 : 5,
+            color: "#fff",
             weight: 2,
-            fillColor,
+            fillColor: stroke,
             fillOpacity: 1,
-          }),
+          });
+          if (showVertexLabels) {
+            marker.bindTooltip(p.name, {
+              permanent: true,
+              direction: "right",
+              offset: [8, 0],
+              className: "landplot-map-label",
+            });
+          }
+          if (plotId) {
+            marker.on("click", (e: { originalEvent?: Event }) => {
+              e.originalEvent?.stopPropagation?.();
+              onPlotTapRef.current?.(plotId);
+            });
+          }
+          group.addLayer(marker);
+        });
+        if (latLngs.length >= 2) {
+          const poly = L.polygon(latLngs, {
+            color: stroke,
+            weight: 2,
+            fillColor: fill,
+            fillOpacity: 1,
+          });
+          if (plotId) {
+            poly.on("click", (e: { originalEvent?: Event }) => {
+              e.originalEvent?.stopPropagation?.();
+              onPlotTapRef.current?.(plotId);
+            });
+          }
+          group.addLayer(poly);
+        }
+      };
+
+      const overlays = plotOverlays?.length
+        ? plotOverlays
+        : points.length
+          ? [
+              {
+                id: "",
+                name: "",
+                points,
+                fillColor,
+                strokeColor,
+              } satisfies MapPlotOverlay,
+            ]
+          : [];
+
+      for (const overlay of overlays) {
+        const wgsPoints = overlay.points.filter(
+          (p) =>
+            Number.isFinite(p.x) &&
+            Number.isFinite(p.y) &&
+            !(p.x === 0 && p.y === 0),
+        );
+        if (!wgsPoints.length) continue;
+        drawOne(
+          wgsPoints,
+          overlay.fillColor || fillColor,
+          overlay.strokeColor || strokeColor,
+          overlay.id || undefined,
+          !plotOverlays?.length,
         );
       }
+
+      if (!overlays.length) return;
       group.addTo(map);
       overlayRef.current = group;
-      // Home intro owns the camera until it finishes; then fit the plot.
+
       const mayFit =
         !introBusyRef.current &&
         (!introTargetRef.current || (fitAfterIntro && introDone));
-      if (mayFit) {
-        if (latLngs.length === 1) map.setView(latLngs[0], 17);
-        else map.fitBounds(L.latLngBounds(latLngs).pad(0.18));
+      if (mayFit && allBounds.length) {
+        if (allBounds.length === 1) map.setView(allBounds[0], 17);
+        else map.fitBounds(L.latLngBounds(allBounds).pad(0.18));
       }
       map.invalidateSize();
     })();
@@ -537,6 +602,7 @@ export default function PlotGoogleMap({
     };
   }, [
     points,
+    plotOverlays,
     mapReady,
     mode,
     drawing,

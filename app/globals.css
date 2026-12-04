@@ -70,6 +70,10 @@
 }
 
 @media print {
+  .landplot-report-page {
+    break-after: page;
+    page-break-after: always;
+  }
   .landplot-report-pictures {
     break-before: page;
     page-break-before: always;
@@ -77,6 +81,9 @@
   .landplot-report-map-grid {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+  .landplot-report-footer {
+    break-inside: avoid;
   }
   .print\:hidden {
     display: none !important;

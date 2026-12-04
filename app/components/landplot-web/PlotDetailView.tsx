@@ -97,7 +97,7 @@ export default function PlotDetailView({
     const next = [...plot.pictures];
     for (const file of Array.from(files)) {
       if (!file.type.startsWith("image/")) continue;
-      if (next.length >= 8) break;
+      if (next.length >= 12) break;
       try {
         next.push(await fileToDataUrl(file));
       } catch {

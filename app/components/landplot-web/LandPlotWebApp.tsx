@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
@@ -44,10 +44,14 @@ import { readPictureText } from "@/lib/landplot-web/picture-text";
 import { pointsForMap } from "@/lib/landplot-web/transform";
 import ImportMenu, { type ImportMenuChoice } from "./ImportMenu";
 import PlotDetailView, { type DetailPlot } from "./PlotDetailView";
-import PlotGoogleMap, { type DrawnVertex } from "./PlotGoogleMap";
+import PlotGoogleMap, {
+  type DrawnVertex,
+  type MapPlotOverlay,
+} from "./PlotGoogleMap";
 import PlotReportView, { type ReportInput } from "./PlotReportView";
 import PlotReviewView from "./PlotReviewView";
-import { DEFAULT_PLOT_STYLE } from "./PlotColorPicker";
+import PlotColorPicker, { DEFAULT_PLOT_STYLE } from "./PlotColorPicker";
+import AppToast, { type ToastState, type ToastTone } from "./AppToast";
 import WebAdSlot from "./WebAdSlot";
 
 type Tab = "home" | "new" | "saved" | "settings";
@@ -281,8 +285,17 @@ export default function LandPlotWebApp() {
   const [rows, setRows] = useState<PlotPoint[]>([emptyRow(0)]);
   const [plots, setPlots] = useState<SavedPlot[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [message, setMessage] = useState("");
+  const [toast, setToast] = useState<ToastState>(null);
+  const toastIdRef = useRef(0);
   const [crsPickerOpen, setCrsPickerOpen] = useState(false);
+  const [mapPopupId, setMapPopupId] = useState<string | null>(null);
+  const [mapMenuOpen, setMapMenuOpen] = useState(false);
+  const [mapColorOpen, setMapColorOpen] = useState(false);
+  const [exportAskOpen, setExportAskOpen] = useState(false);
+  const [exportKind, setExportKind] = useState<ExportFileKind | "package" | null>(
+    null,
+  );
+  const [exportPickId, setExportPickId] = useState<string>("");
   const [drawSaveOpen, setDrawSaveOpen] = useState(false);
   const [pendingDraw, setPendingDraw] = useState<DrawnVertex[] | null>(null);
   const [drawName, setDrawName] = useState("Drawn plot");
@@ -309,6 +322,11 @@ export default function LandPlotWebApp() {
   const newPlotScrollRef = useRef<HTMLElement | null>(null);
   const lastRowXRef = useRef<HTMLInputElement | null>(null);
   const addRowButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const showToast = useCallback((text: string, tone: ToastTone = "info") => {
+    toastIdRef.current += 1;
+    setToast({ id: toastIdRef.current, text, tone });
+  }, []);
 
   const mode = modeFromCrs(crs);
   const mapRows = useMemo(() => pointsForMap(rows, crs), [rows, crs]);
@@ -338,6 +356,27 @@ export default function LandPlotWebApp() {
     const geo = pointsForMap(focus.points, crsForPlotMemo(focus));
     return geo.length ? geo : mapRows;
   }, [plots, crsForPlotMemo, mapRows, lastFocusId]);
+
+  const homePlotOverlays = useMemo((): MapPlotOverlay[] => {
+    return plots
+      .map((p) => {
+        const geo = pointsForMap(p.points, crsForPlotMemo(p));
+        if (geo.length < 2) return null;
+        return {
+          id: p.id,
+          name: p.name,
+          points: geo,
+          fillColor: p.fillColor || DEFAULT_PLOT_STYLE.fill,
+          strokeColor: p.strokeColor || DEFAULT_PLOT_STYLE.stroke,
+        };
+      })
+      .filter(Boolean) as MapPlotOverlay[];
+  }, [plots, crsForPlotMemo]);
+
+  const mapPopupPlot = useMemo(
+    () => (mapPopupId ? plots.find((p) => p.id === mapPopupId) ?? null : null),
+    [mapPopupId, plots],
+  );
 
   const rememberFocus = useCallback((plotId: string, plot?: SavedPlot) => {
     setLastFocusId(plotId);
@@ -451,7 +490,7 @@ export default function LandPlotWebApp() {
         break;
       }
     }
-    setMessage(`Using ${describeCrs(next)} for New plot.`);
+    showToast(`Using ${describeCrs(next)} for New plot.`, "success");
   };
 
   const updateRow = (id: string, patch: Partial<PlotPoint>) => {
@@ -564,7 +603,7 @@ export default function LandPlotWebApp() {
       areaSquareMeters: result.areaSquareMeters,
       perimeterMeters: result.perimeterMeters,
       createdAt: d.createdAt ?? new Date().toISOString(),
-      pictures: d.pictures.slice(0, 8),
+      pictures: [...(d.pictures ?? [])].slice(0, 12),
       fillColor: d.fillColor,
       strokeColor: d.strokeColor,
     };
@@ -574,8 +613,9 @@ export default function LandPlotWebApp() {
       try {
         savePlots(next);
       } catch {
-        window.alert(
+        showToast(
           "Could not store all pictures (storage full). Try fewer or smaller photos.",
+          "warn",
         );
       }
       return next;
@@ -595,7 +635,7 @@ export default function LandPlotWebApp() {
       ),
     });
     setDetailFromSaved(true);
-    window.alert("Saved on this computer.");
+    showToast("Saved on this computer.", "success");
   };
 
   const removeRow = (id: string) => {
@@ -611,7 +651,7 @@ export default function LandPlotWebApp() {
     setNotes("");
     setRows([emptyRow(0)]);
     setDraftPictures([]);
-    setMessage("");
+    /* toast cleared by auto-dismiss */
     setClearConfirmOpen(false);
     setReviewOpen(false);
   };
@@ -622,12 +662,12 @@ export default function LandPlotWebApp() {
         (r) => Number.isFinite(r.x) && Number.isFinite(r.y),
       );
       if (usable.length < 1) {
-        setMessage("Enter at least one coordinate.");
+        showToast("Enter at least one coordinate.", "warn");
         return null;
       }
       const result = assessFromCrs(usable, crs);
       if (result.errors.length && usable.length >= 3) {
-        setMessage(result.errors[0]);
+        showToast(result.errors[0], "error");
         return null;
       }
       return {
@@ -666,7 +706,7 @@ export default function LandPlotWebApp() {
     setSelectedId(plot.id);
     rememberFocus(plot.id, plot);
     if (forceName) setName(plot.name);
-    setMessage("Saved on this computer.");
+    showToast("Saved on this computer.", "success");
     setReviewOpen(false);
   }, [buildPlotFromDraft, name, rememberFocus]);
 
@@ -904,7 +944,7 @@ export default function LandPlotWebApp() {
           plotToCsv(payload),
           "text/csv;charset=utf-8",
         );
-        setMessage("CSV downloaded (PC/phone format).");
+        showToast("CSV downloaded.", "success");
         return;
       }
       if (kind === "kmz") {
@@ -913,7 +953,7 @@ export default function LandPlotWebApp() {
           plotToKmz(payload),
           "application/vnd.google-earth.kmz",
         );
-        setMessage("KMZ downloaded (PC/phone format).");
+        showToast("KMZ downloaded.", "success");
         return;
       }
       if (kind === "xlsx") {
@@ -922,7 +962,7 @@ export default function LandPlotWebApp() {
           plotToXlsx(payload),
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         );
-        setMessage("Excel downloaded (PC/phone format).");
+        showToast("Excel downloaded.", "success");
         return;
       }
       downloadText(
@@ -930,7 +970,7 @@ export default function LandPlotWebApp() {
         plotToKml(payload),
         "application/vnd.google-earth.kml+xml",
       );
-      setMessage("KML downloaded (PC/phone format).");
+      showToast("KML downloaded.", "success");
     } catch (err) {
       window.alert(err instanceof Error ? err.message : "Export failed.");
     }
@@ -974,49 +1014,64 @@ export default function LandPlotWebApp() {
     }
   };
 
-  const exportAllPlots = (kind: ExportFileKind | "package") => {
-    if (!plots.length) return;
-    const payloads = plots.map((p) => toExportPlot(p, crsForPlot(p)));
+  const beginExport = (kind: ExportFileKind | "package") => {
+    if (!plots.length) {
+      showToast("No saved plots to export.", "warn");
+      return;
+    }
+    setExportKind(kind);
+    setExportPickId(selectedId || plots[0]?.id || "");
+    setExportAskOpen(true);
+  };
+
+  const runExportChoice = (scope: "one" | "all") => {
+    if (!exportKind) return;
+    const kind = exportKind;
+    setExportAskOpen(false);
+    setExportKind(null);
     try {
+      if (scope === "one") {
+        const plot = plots.find((p) => p.id === exportPickId) ?? plots[0];
+        if (!plot) return;
+        exportSaved(plot, kind === "package" ? "kmz" : kind);
+        showToast(`Exported “${plot.name || "plot"}”.`, "success");
+        return;
+      }
+      const payloads = plots.map((p) => toExportPlot(p, crsForPlot(p)));
       if (kind === "package") {
         downloadBytes(
           "landplot-plots.zip",
           plotsPackageZip(payloads),
           "application/zip",
         );
-        return;
-      }
-      if (kind === "csv") {
+      } else if (kind === "csv") {
         downloadText(
           "landplot-export.csv",
           plotsToCsv(payloads),
           "text/csv;charset=utf-8",
         );
-        return;
-      }
-      if (kind === "xlsx") {
+      } else if (kind === "xlsx") {
         downloadBytes(
           "landplot-export.xlsx",
           plotsToXlsx(payloads),
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         );
-        return;
-      }
-      if (kind === "kmz") {
+      } else if (kind === "kmz") {
         downloadBytes(
           "landplot-export.kmz",
           plotsToKmz(payloads),
           "application/vnd.google-earth.kmz",
         );
-        return;
+      } else {
+        downloadText(
+          "landplot-export.kml",
+          plotsToKml(payloads),
+          "application/vnd.google-earth.kml+xml",
+        );
       }
-      downloadText(
-        "landplot-export.kml",
-        plotsToKml(payloads),
-        "application/vnd.google-earth.kml+xml",
-      );
+      showToast(`Exported all ${plots.length} plots.`, "success");
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : "Export failed.");
+      showToast(err instanceof Error ? err.message : "Export failed.", "error");
     }
   };
 
@@ -1202,8 +1257,9 @@ export default function LandPlotWebApp() {
       setPendingDraw(null);
       setDrawSaveOpen(false);
       resetDrawTools();
-      setMessage(
+      showToast(
         `Saved · ${formatAreaPref(plot.areaSquareMeters, display.areaUnit)} · ${formatLengthPref(plot.perimeterMeters, display.lengthUnit)}`,
+        "success",
       );
     } catch (err) {
       window.alert(
@@ -1290,6 +1346,13 @@ export default function LandPlotWebApp() {
                 fill
                 enableDraw
                 visible={tab === "home"}
+                plotOverlays={homePlotOverlays}
+                onPlotTap={(id) => {
+                  setMapPopupId(id);
+                  setMapMenuOpen(false);
+                  setMapColorOpen(false);
+                  rememberFocus(id, plots.find((p) => p.id === id));
+                }}
                 initialCenter={{
                   lat: WORLD_MAP_VIEW.lat,
                   lng: WORLD_MAP_VIEW.lng,
@@ -1322,9 +1385,126 @@ export default function LandPlotWebApp() {
                 Loading map…
               </div>
             )}
-            {message && tab === "home" ? (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[40] rounded-full bg-white/95 px-4 py-2 text-[12px] shadow-md border border-[#E2DDD4] max-w-[90%] text-center">
-                {message}
+            {mapPopupPlot && tab === "home" ? (
+              <div className="absolute left-3 right-3 bottom-3 z-[50] max-w-md mx-auto rounded-2xl bg-white/98 shadow-xl border border-[#E2DDD4] p-3">
+                <div className="flex items-start gap-2">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-[15px] truncate">
+                      {mapPopupPlot.name || "Untitled plot"}
+                    </p>
+                    <p className="text-[12px] opacity-80 mt-0.5">
+                      Area{" "}
+                      {formatAreaPref(
+                        mapPopupPlot.areaSquareMeters,
+                        display.areaUnit,
+                      )}{" "}
+                      · Perimeter{" "}
+                      {formatLengthPref(
+                        mapPopupPlot.perimeterMeters,
+                        display.lengthUnit,
+                      )}
+                    </p>
+                    {mapPopupPlot.notes ? (
+                      <p className="text-[12px] mt-1 line-clamp-2 opacity-80">
+                        {mapPopupPlot.notes}
+                      </p>
+                    ) : null}
+                    <p className="text-[11px] mt-1 opacity-70">
+                      Pictures: {mapPopupPlot.pictures?.length ?? 0}
+                      {(mapPopupPlot.pictures?.length ?? 0) > 0
+                        ? " attached"
+                        : ""}
+                    </p>
+                  </div>
+                  <div className="relative shrink-0">
+                    <button
+                      type="button"
+                      className="w-9 h-9 rounded-full flex items-center justify-center border border-[#E2DDD4]"
+                      aria-label="Plot actions"
+                      onClick={() => setMapMenuOpen((v) => !v)}
+                    >
+                      <Icon icon="mdi:dots-vertical" className="w-5 h-5" />
+                    </button>
+                    {mapMenuOpen ? (
+                      <ul className="absolute right-0 bottom-[calc(100%+4px)] z-10 min-w-[11.5rem] rounded-xl bg-white shadow-lg border border-black/10 overflow-hidden py-1">
+                        {(
+                          [
+                            ["open", "Open details"],
+                            ["edit", "Edit coordinates"],
+                            ["report", "Generate report"],
+                            ["color", "Change color"],
+                            ["export", "Export KMZ"],
+                            ["delete", "Delete"],
+                          ] as const
+                        ).map(([id, label]) => (
+                          <li key={id}>
+                            <button
+                              type="button"
+                              className="w-full text-left px-3 py-2 text-[13px] hover:bg-black/5"
+                              style={{
+                                color: id === "delete" ? "#8b2e2e" : ink,
+                              }}
+                              onClick={() => {
+                                const p = mapPopupPlot;
+                                setMapMenuOpen(false);
+                                if (id === "open") {
+                                  openDetailFromSaved(p);
+                                  setMapPopupId(null);
+                                } else if (id === "edit") {
+                                  openPlotForEdit(p);
+                                  setMapPopupId(null);
+                                } else if (id === "report") {
+                                  setReportPlot({
+                                    name: p.name,
+                                    referenceNumber: p.referenceNumber,
+                                    notes: p.notes,
+                                    crs: crsForPlot(p),
+                                    points: p.points,
+                                    areaSquareMeters: p.areaSquareMeters,
+                                    perimeterMeters: p.perimeterMeters,
+                                    pictures: p.pictures ?? [],
+                                    fillColor: p.fillColor,
+                                    strokeColor: p.strokeColor,
+                                  });
+                                  setMapPopupId(null);
+                                } else if (id === "color") {
+                                  setMapColorOpen(true);
+                                } else if (id === "export") {
+                                  exportSaved(p, "kmz");
+                                  showToast("KMZ exported.", "success");
+                                } else if (id === "delete") {
+                                  if (
+                                    window.confirm(
+                                      `Delete “${p.name || "plot"}”?`,
+                                    )
+                                  ) {
+                                    deletePlot(p.id);
+                                    setMapPopupId(null);
+                                    showToast("Plot deleted.", "info");
+                                  }
+                                }
+                              }}
+                            >
+                              {label}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    className="w-9 h-9 rounded-full flex items-center justify-center opacity-60"
+                    aria-label="Close"
+                    onClick={() => {
+                      setMapPopupId(null);
+                      setMapMenuOpen(false);
+                      setMapColorOpen(false);
+                    }}
+                  >
+                    <Icon icon="mdi:close" className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
             ) : null}
           </div>
@@ -1551,7 +1731,7 @@ export default function LandPlotWebApp() {
                             <button
                               type="button"
                               disabled={!plots.length}
-                              onClick={() => exportAllPlots(id)}
+                              onClick={() => beginExport(id)}
                               className="w-full text-left px-4 py-2.5 text-[14px] hover:bg-black/5 disabled:opacity-40"
                               style={{ color: ink }}
                             >
@@ -1875,7 +2055,7 @@ Addis Ababa`}
           </aside>
           </div>
         </div>
-      )}
+      ) : null}
 
       {clearConfirmOpen ? (
         <div className="fixed inset-0 z-[9999] bg-black/40 flex items-center justify-center p-3">
@@ -2149,7 +2329,44 @@ Addis Ababa`}
           plot={detail}
           title={detail.name || "Plot"}
           onClose={() => setDetail(null)}
-          onChange={setDetail}
+          onChange={(next) => {
+            setDetail(next);
+            // Keep pictures (and other detail edits) on the saved plot immediately
+            // so attachments stay with the plot after refresh.
+            if (detailFromSaved) {
+              const result = assessFromCrs(next.points, next.crs);
+              const saved: SavedPlot = {
+                id: next.id,
+                name: next.name.trim() || "Untitled plot",
+                referenceNumber: next.referenceNumber.trim(),
+                notes: next.notes.trim(),
+                mode: isGeographic(next.crs) ? "wgs84" : "meters",
+                crsId: next.crs.id,
+                crs: next.crs,
+                points: next.points,
+                areaSquareMeters: result.areaSquareMeters,
+                perimeterMeters: result.perimeterMeters,
+                createdAt: next.createdAt ?? new Date().toISOString(),
+                pictures: [...(next.pictures ?? [])].slice(0, 12),
+                fillColor: next.fillColor,
+                strokeColor: next.strokeColor,
+              };
+              setPlots((prev) => {
+                const without = prev.filter((p) => p.id !== saved.id);
+                const list = [saved, ...without];
+                try {
+                  savePlots(list);
+                } catch {
+                  showToast(
+                    "Storage full — try fewer or smaller pictures.",
+                    "warn",
+                  );
+                }
+                return list;
+              });
+              setDraftPictures(saved.pictures ?? []);
+            }
+          }}
           onSave={persistDetailPlot}
           onEditCoordinates={openPlotForEdit}
           onDuplicate={(d) => {
@@ -2244,8 +2461,90 @@ Addis Ababa`}
         <PlotReportView
           plot={reportPlot}
           onClose={() => setReportPlot(null)}
+          onToast={showToast}
         />
       ) : null}
+
+      {mapColorOpen && mapPopupPlot ? (
+        <PlotColorPicker
+          initial={{
+            fill: mapPopupPlot.fillColor || DEFAULT_PLOT_STYLE.fill,
+            stroke: mapPopupPlot.strokeColor || DEFAULT_PLOT_STYLE.stroke,
+          }}
+          onClose={() => setMapColorOpen(false)}
+          onApply={(style) => {
+            const updated = {
+              ...mapPopupPlot,
+              fillColor: style.fill,
+              strokeColor: style.stroke,
+            };
+            setPlots((prev) => {
+              const next = prev.map((p) =>
+                p.id === updated.id ? updated : p,
+              );
+              savePlots(next);
+              return next;
+            });
+            setMapColorOpen(false);
+            showToast("Plot color updated.", "success");
+          }}
+        />
+      ) : null}
+
+      {exportAskOpen && exportKind ? (
+        <div className="fixed inset-0 z-[10050] bg-black/40 flex items-center justify-center p-3">
+          <div className="w-full max-w-sm rounded-2xl bg-white shadow-xl p-4 space-y-3">
+            <h3 className="font-bold text-[16px]">Export</h3>
+            <p className="text-[13px] opacity-75">
+              Export one saved plot, or every plot on this computer?
+            </p>
+            <label className="block text-[13px]">
+              Which plot
+              <select
+                value={exportPickId}
+                onChange={(e) => setExportPickId(e.target.value)}
+                className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E2DDD4] bg-white text-[14px]"
+              >
+                {plots.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name || "Untitled"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex flex-col gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => runExportChoice("one")}
+                className="h-11 rounded-xl text-white text-[13px] font-semibold"
+                style={{ background: ink }}
+              >
+                Export selected plot
+              </button>
+              <button
+                type="button"
+                onClick={() => runExportChoice("all")}
+                className="h-11 rounded-xl border text-[13px] font-semibold"
+                style={{ borderColor: ink, color: ink }}
+              >
+                Export all {plots.length} plots
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExportAskOpen(false);
+                  setExportKind(null);
+                }}
+                className="h-10 text-[13px] opacity-70"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <AppToast toast={toast} onDismiss={() => setToast(null)} />
 
       {/* Draw save dialog — like PC/Android Save plot */}
       {drawSaveOpen ? (
@@ -2359,3 +2658,4 @@ Addis Ababa`}
     </div>
   );
 }
+
