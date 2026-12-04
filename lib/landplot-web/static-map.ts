@@ -1,6 +1,6 @@
 /**
- * Hybrid report maps (satellite + roads/place labels).
- * Esri World Imagery under Esri reference overlays — labels baked into tiles.
+ * Hybrid-style report maps: clean satellite imagery + text place/road names only.
+ * No drawn road/transportation line overlays.
  */
 
 export type StaticMapPoint = { lat: number; lng: number };
@@ -31,7 +31,7 @@ function cacheKeyFor(opts: StaticHybridMapOpts) {
   return (
     opts.cacheKey ||
     [
-      "hybrid-v2",
+      "sat-text-v1",
       opts.center.lat.toFixed(5),
       opts.center.lng.toFixed(5),
       opts.radiusMeters,
@@ -356,7 +356,7 @@ function drawPlotOverlay(
   ctx.stroke();
 }
 
-/** Hybrid satellite + Esri place/road labels + plot overlay. */
+/** Satellite imagery + OSM text names only (no road/line overlays). */
 async function buildHybridLabeledMap(
   opts: StaticHybridMapOpts,
 ): Promise<string | null> {
@@ -376,19 +376,7 @@ async function buildHybridLabeledMap(
       transparent: false,
     }),
   );
-  const placesPromise = fetchAsImage(
-    esriExportUrl("Reference/World_Boundaries_and_Places", bbox, w, h, {
-      format: "png",
-      transparent: true,
-    }),
-  );
-  const roadsPromise = fetchAsImage(
-    esriExportUrl("Reference/World_Transportation", bbox, w, h, {
-      format: "png",
-      transparent: true,
-    }),
-  );
-  // OSM names as a backup if Esri overlays are sparse.
+  // Text names only — never draw transportation/boundary line layers.
   const labelsPromise = fetchOsmLabels(bbox);
 
   const imagery = await imageryPromise;
@@ -402,20 +390,22 @@ async function buildHybridLabeledMap(
 
   ctx.drawImage(imagery, 0, 0, w, h);
 
-  const [places, roads] = await Promise.all([placesPromise, roadsPromise]);
-  if (roads) ctx.drawImage(roads, 0, 0, w, h);
-  if (places) ctx.drawImage(places, 0, 0, w, h);
-
-  // Extra OSM text if reference layers came back empty / incomplete.
-  if (!places && !roads) {
-    const labels = await Promise.race([
-      labelsPromise,
-      new Promise<MapLabel[]>((resolve) => {
-        window.setTimeout(() => resolve([]), 2500);
-      }),
-    ]);
-    if (labels.length) drawOsmLabels(ctx, labels, bbox, w, h);
-  }
+  const labels = await Promise.race([
+    labelsPromise,
+    new Promise<MapLabel[]>((resolve) => {
+      window.setTimeout(() => resolve([]), 8000);
+    }),
+  ]);
+  const finalLabels =
+    labels.length > 0
+      ? labels
+      : await Promise.race([
+          labelsPromise,
+          new Promise<MapLabel[]>((resolve) => {
+            window.setTimeout(() => resolve([]), 4000);
+          }),
+        ]);
+  if (finalLabels.length) drawOsmLabels(ctx, finalLabels, bbox, w, h);
 
   drawPlotOverlay(ctx, opts, bbox, w, h);
 
