@@ -215,27 +215,36 @@ export async function buildReportPdfBlob(
   const xCols = input.geographic
     ? ["Pt", "Lon", "Lat", "WGS Lat", "WGS Lon"]
     : ["Pt", "East", "North", "Lat", "Lon"];
-  const cW = [10, 20, 20, 20, 20].map((n) => (n / 90) * (colW - 2));
-  let cy = colTop + coordTitleH + 4;
+  const padX = 1;
+  const tableX = leftX + padX;
+  const tableW = colW - padX * 2;
+  const cW = [10, 20, 20, 20, 20].map((n) => (n / 90) * tableW);
+  const tableTop = colTop + coordTitleH;
+  const dataRows = Math.max(shownVerts.length, 1);
+  const gridBottom = tableTop + headH + dataRows * rowH;
+
+  // Header fill
+  pdf.setFillColor(248, 250, 251);
+  pdf.rect(tableX, tableTop, tableW, headH, "F");
+
+  // Header text
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(7);
   pdf.setTextColor(...ink);
-  let cx = leftX + 1.5;
+  let cx = tableX + 1;
   xCols.forEach((h, i) => {
-    pdf.text(h, cx, cy);
+    pdf.text(h, cx, tableTop + headH - 1.8);
     cx += cW[i];
   });
-  cy += 2;
-  pdf.setDrawColor(...line);
-  pdf.line(leftX + 1, cy, leftX + colW - 1, cy);
-  cy += 3.5;
+
+  // Data rows
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(7);
   pdf.setTextColor(30, 30, 30);
   if (!shownVerts.length) {
-    pdf.text("No points", leftX + 2, cy);
+    pdf.text("No points", tableX + 1, tableTop + headH + rowH - 1.8);
   } else {
-    for (const v of shownVerts) {
+    shownVerts.forEach((v, row) => {
       const cells = [
         v.name,
         input.geographic ? fmt(v.enteredX, 5) : fmt(v.enteredX, 2),
@@ -243,13 +252,29 @@ export async function buildReportPdfBlob(
         fmt(v.latitude, 5),
         fmt(v.longitude, 5),
       ];
-      cx = leftX + 1.5;
+      const rowTop = tableTop + headH + row * rowH;
+      cx = tableX + 1;
       cells.forEach((c, i) => {
-        pdf.text(String(c).slice(0, 14), cx, cy);
+        pdf.text(String(c).slice(0, 14), cx, rowTop + rowH - 1.8);
         cx += cW[i];
       });
-      cy += rowH;
-    }
+    });
+  }
+
+  // Full grid: outer box + row lines + column lines
+  pdf.setDrawColor(...line);
+  pdf.setLineWidth(0.25);
+  pdf.rect(tableX, tableTop, tableW, gridBottom - tableTop, "S");
+  // Horizontal lines under header and between rows
+  for (let r = 0; r <= dataRows; r++) {
+    const ly = tableTop + headH + r * rowH;
+    pdf.line(tableX, ly, tableX + tableW, ly);
+  }
+  // Vertical column separators
+  let vx = tableX;
+  for (let i = 0; i < cW.length - 1; i++) {
+    vx += cW[i];
+    pdf.line(vx, tableTop, vx, gridBottom);
   }
   if (input.vertices.length > shownVerts.length) {
     pdf.setFontSize(6.5);
@@ -281,23 +306,51 @@ export async function buildReportPdfBlob(
   pdf.setFontSize(8);
   pdf.setTextColor(...ink);
   pdf.text("Side lengths", rightX + 2, sidesTop + 4.2);
-  let sy = sidesTop + sidesHeaderH + 3.5;
+
+  const sidePadX = 1;
+  const sideTableX = rightX + sidePadX;
+  const sideTableW = colW - sidePadX * 2;
+  const sideLabelW = sideTableW * 0.62;
+  const sideGridTop = sidesTop + sidesHeaderH;
+  const sideCount = Math.max(input.sides.length, 1);
+  const sideGridBottom = sideGridTop + sideCount * sideRowH;
+
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(8);
   pdf.setTextColor(30, 30, 30);
   if (!input.sides.length) {
     pdf.setTextColor(...muted);
-    pdf.text("Need at least two points.", rightX + 2, sy);
+    pdf.text(
+      "Need at least two points.",
+      sideTableX + 1,
+      sideGridTop + sideRowH - 1.6,
+    );
   } else {
-    for (const s of input.sides) {
-      const label = pdf.splitTextToSize(s.label, colW - 28) as string[];
-      pdf.text(label[0], rightX + 2, sy);
-      pdf.text(`${s.meters.toFixed(2)} m`, rightX + colW - 2, sy, {
+    input.sides.forEach((s, row) => {
+      const rowTop = sideGridTop + row * sideRowH;
+      const label = pdf.splitTextToSize(s.label, sideLabelW - 3) as string[];
+      pdf.setTextColor(30, 30, 30);
+      pdf.text(label[0], sideTableX + 1, rowTop + sideRowH - 1.6);
+      pdf.text(`${s.meters.toFixed(2)} m`, sideTableX + sideTableW - 1, rowTop + sideRowH - 1.6, {
         align: "right",
       });
-      sy += sideRowH;
-    }
+    });
   }
+
+  // Side table grid lines (row + column)
+  pdf.setDrawColor(...line);
+  pdf.setLineWidth(0.25);
+  pdf.rect(sideTableX, sideGridTop, sideTableW, sideGridBottom - sideGridTop, "S");
+  for (let r = 1; r < sideCount; r++) {
+    const ly = sideGridTop + r * sideRowH;
+    pdf.line(sideTableX, ly, sideTableX + sideTableW, ly);
+  }
+  pdf.line(
+    sideTableX + sideLabelW,
+    sideGridTop,
+    sideTableX + sideLabelW,
+    sideGridBottom,
+  );
 
   y = colTop + blockH + 5;
 

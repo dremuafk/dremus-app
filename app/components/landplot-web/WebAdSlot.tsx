@@ -210,8 +210,8 @@ function SampleCreative({
 }
 
 /**
- * LandPlot Mapper web ads — sample creatives for layout testing, or live AdSense.
- * Retries push when real slots stay unfilled so inventory can appear later.
+ * LandPlot Mapper web ads — live AdSense by default.
+ * Sample creatives only when NEXT_PUBLIC_ADSENSE_SAMPLE=1 or sample prop.
  */
 export default function WebAdSlot({
   slot = "banner",
@@ -228,7 +228,7 @@ export default function WebAdSlot({
   const client = ADSENSE_CLIENT;
   const unit = unitFor(slot);
   const { width, height } = SIZES[slot];
-  const forceSample = sample || ADSENSE_SAMPLE || !unit;
+  const forceSample = sample || ADSENSE_SAMPLE;
 
   useEffect(() => {
     if (forceSample || !client || !unit) return;
@@ -444,6 +444,7 @@ export default function WebAdSlot({
     );
   }
 
+  // No publisher / slot configured — leave space empty (never show fake ads).
   if (collapseUntilReady) return null;
-  return <SampleCreative slot={slot} label={label} className={className} />;
+  return null;
 }

@@ -14,9 +14,7 @@ export const ADSENSE_SLOT_VERTICAL =
 
 /**
  * Sample / test creatives (no real AdSense fill).
- * Flip to false (or set NEXT_PUBLIC_ADSENSE_SAMPLE=0) when ready for live ads.
- * NEXT_PUBLIC_ADSENSE_SAMPLE=1 forces sample; =0 forces real slots.
+ * Default: live AdSense. Set NEXT_PUBLIC_ADSENSE_SAMPLE=1 only for local layout tests.
  */
 const sampleEnv = process.env.NEXT_PUBLIC_ADSENSE_SAMPLE?.trim();
-export const ADSENSE_SAMPLE =
-  sampleEnv === "0" ? false : sampleEnv === "1" ? true : true;
+export const ADSENSE_SAMPLE = sampleEnv === "1";

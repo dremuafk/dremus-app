@@ -1,7 +1,6 @@
 /**
- * Pure satellite report maps + text labels for roads/places.
- * Basemap is Esri World Imagery only (no hybrid street styling).
- * Names are drawn from OpenStreetMap so hotels, streets, etc. stay readable.
+ * Hybrid report maps (satellite + roads/place labels).
+ * Esri World Imagery under Esri reference overlays — labels baked into tiles.
  */
 
 export type StaticMapPoint = { lat: number; lng: number };
@@ -32,6 +31,7 @@ function cacheKeyFor(opts: StaticHybridMapOpts) {
   return (
     opts.cacheKey ||
     [
+      "hybrid-v2",
       opts.center.lat.toFixed(5),
       opts.center.lng.toFixed(5),
       opts.radiusMeters,
@@ -146,15 +146,18 @@ async function fetchAsImage(url: string): Promise<HTMLImageElement | null> {
   }
 }
 
-function esriImageryUrl(
+function esriExportUrl(
+  service: string,
   bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number },
   w: number,
   h: number,
+  opts: { format: "jpg" | "png"; transparent: boolean },
 ) {
   return (
-    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export" +
+    `https://server.arcgisonline.com/ArcGIS/rest/services/${service}/MapServer/export` +
     `?bbox=${bbox.minLon},${bbox.minLat},${bbox.maxLon},${bbox.maxLat}` +
-    `&bboxSR=4326&imageSR=4326&size=${w},${h}&dpi=96&format=jpg&transparent=false&f=image`
+    `&bboxSR=4326&imageSR=4326&size=${w},${h}&dpi=96` +
+    `&format=${opts.format}&transparent=${opts.transparent ? "true" : "false"}&f=image`
   );
 }
 
@@ -173,81 +176,92 @@ function labelCacheKey(
   ].join(",");
 }
 
-/** Fast OSM names — short timeout; empty array on failure (map still shows). */
+const OVERPASS_ENDPOINTS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+];
+
+/** OSM road/place names — tries mirrors; does not permanently cache empty results. */
 async function fetchOsmLabels(
   bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number },
 ): Promise<MapLabel[]> {
   const key = labelCacheKey(bbox);
   const hit = labelCache.get(key);
-  if (hit) return hit;
+  if (hit && hit.length) return hit;
 
   const south = bbox.minLat.toFixed(5);
   const west = bbox.minLon.toFixed(5);
   const north = bbox.maxLat.toFixed(5);
   const east = bbox.maxLon.toFixed(5);
 
-  // Keep the query small so 1.5 km views stay fast.
   const query = `
-[out:json][timeout:8];
+[out:json][timeout:12];
 (
-  way["highway"~"primary|secondary|tertiary|residential|unclassified"]["name"](${south},${west},${north},${east});
-  node["name"]["tourism"~"hotel|guest_house|motel|hostel"](${south},${west},${north},${east});
-  node["name"]["amenity"~"school|hospital|place_of_worship|restaurant|bank|fuel|college|university"](${south},${west},${north},${east});
+  way["highway"]["name"](${south},${west},${north},${east});
+  node["name"]["tourism"](${south},${west},${north},${east});
+  node["name"]["amenity"](${south},${west},${north},${east});
   node["name"]["shop"](${south},${west},${north},${east});
   node["name"]["building"](${south},${west},${north},${east});
+  node["name"]["leisure"](${south},${west},${north},${east});
+  node["name"]["office"](${south},${west},${north},${east});
+  node["name"]["historic"](${south},${west},${north},${east});
+  node["name"]["place"](${south},${west},${north},${east});
 );
-out center tags 50;
+out center tags 80;
 `.trim();
 
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 9000);
-  try {
-    const res = await fetch("https://overpass-api.de/api/interpreter", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: `data=${encodeURIComponent(query)}`,
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      labelCache.set(key, []);
-      return [];
-    }
-    const json = (await res.json()) as {
-      elements?: Array<{
-        type: string;
-        lat?: number;
-        lon?: number;
-        center?: { lat: number; lon: number };
-        tags?: Record<string, string>;
-      }>;
-    };
-    const out: MapLabel[] = [];
-    const seen = new Set<string>();
-    for (const el of json.elements || []) {
-      const name = el.tags?.name?.trim();
-      if (!name) continue;
-      const lat = el.lat ?? el.center?.lat;
-      const lng = el.lon ?? el.center?.lon;
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-      const sk = `${name.toLowerCase()}|${(lat as number).toFixed(4)}`;
-      if (seen.has(sk)) continue;
-      seen.add(sk);
-      out.push({
-        name,
-        lat: lat as number,
-        lng: lng as number,
-        kind: el.tags?.highway || el.type === "way" ? "road" : "place",
+  const body = `data=${encodeURIComponent(query)}`;
+
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 14000);
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+        signal: controller.signal,
       });
-      if (out.length >= 40) break;
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        elements?: Array<{
+          type: string;
+          lat?: number;
+          lon?: number;
+          center?: { lat: number; lon: number };
+          tags?: Record<string, string>;
+        }>;
+      };
+      const out: MapLabel[] = [];
+      const seen = new Set<string>();
+      for (const el of json.elements || []) {
+        const name = el.tags?.name?.trim();
+        if (!name) continue;
+        const lat = el.lat ?? el.center?.lat;
+        const lng = el.lon ?? el.center?.lon;
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        const sk = `${name.toLowerCase()}|${(lat as number).toFixed(4)}`;
+        if (seen.has(sk)) continue;
+        seen.add(sk);
+        out.push({
+          name,
+          lat: lat as number,
+          lng: lng as number,
+          kind: el.tags?.highway || el.type === "way" ? "road" : "place",
+        });
+        if (out.length >= 55) break;
+      }
+      if (out.length) {
+        labelCache.set(key, out);
+        return out;
+      }
+    } catch {
+      /* try next mirror */
+    } finally {
+      window.clearTimeout(timer);
     }
-    labelCache.set(key, out);
-    return out;
-  } catch {
-    labelCache.set(key, []);
-    return [];
-  } finally {
-    window.clearTimeout(timer);
   }
+  return [];
 }
 
 function drawOsmLabels(
@@ -342,8 +356,8 @@ function drawPlotOverlay(
   ctx.stroke();
 }
 
-/** Pure satellite + OSM text labels + plot overlay. */
-async function buildSatelliteLabeledMap(
+/** Hybrid satellite + Esri place/road labels + plot overlay. */
+async function buildHybridLabeledMap(
   opts: StaticHybridMapOpts,
 ): Promise<string | null> {
   const w = clampSize(opts.widthPx, 200, 900);
@@ -356,8 +370,25 @@ async function buildSatelliteLabeledMap(
     aspect,
   );
 
-  // Satellite first (fast). Labels in parallel; don't block forever.
-  const imageryPromise = fetchAsImage(esriImageryUrl(bbox, w, h));
+  const imageryPromise = fetchAsImage(
+    esriExportUrl("World_Imagery", bbox, w, h, {
+      format: "jpg",
+      transparent: false,
+    }),
+  );
+  const placesPromise = fetchAsImage(
+    esriExportUrl("Reference/World_Boundaries_and_Places", bbox, w, h, {
+      format: "png",
+      transparent: true,
+    }),
+  );
+  const roadsPromise = fetchAsImage(
+    esriExportUrl("Reference/World_Transportation", bbox, w, h, {
+      format: "png",
+      transparent: true,
+    }),
+  );
+  // OSM names as a backup if Esri overlays are sparse.
   const labelsPromise = fetchOsmLabels(bbox);
 
   const imagery = await imageryPromise;
@@ -371,25 +402,21 @@ async function buildSatelliteLabeledMap(
 
   ctx.drawImage(imagery, 0, 0, w, h);
 
-  // Wait briefly for labels; continue without them if Overpass is slow.
-  const labels = await Promise.race([
-    labelsPromise,
-    new Promise<MapLabel[]>((resolve) => {
-      window.setTimeout(() => resolve([]), 3500);
-    }),
-  ]);
-  // If race returned empty but labels are still loading, try the real result once more quickly.
-  const finalLabels =
-    labels.length > 0
-      ? labels
-      : await Promise.race([
-          labelsPromise,
-          new Promise<MapLabel[]>((resolve) => {
-            window.setTimeout(() => resolve([]), 1200);
-          }),
-        ]);
+  const [places, roads] = await Promise.all([placesPromise, roadsPromise]);
+  if (roads) ctx.drawImage(roads, 0, 0, w, h);
+  if (places) ctx.drawImage(places, 0, 0, w, h);
 
-  if (finalLabels.length) drawOsmLabels(ctx, finalLabels, bbox, w, h);
+  // Extra OSM text if reference layers came back empty / incomplete.
+  if (!places && !roads) {
+    const labels = await Promise.race([
+      labelsPromise,
+      new Promise<MapLabel[]>((resolve) => {
+        window.setTimeout(() => resolve([]), 2500);
+      }),
+    ]);
+    if (labels.length) drawOsmLabels(ctx, labels, bbox, w, h);
+  }
+
   drawPlotOverlay(ctx, opts, bbox, w, h);
 
   try {
@@ -400,7 +427,7 @@ async function buildSatelliteLabeledMap(
 }
 
 /**
- * Build (or reuse) a satellite map data URL for panels / PDF.
+ * Build (or reuse) a hybrid map data URL for panels / PDF.
  */
 export async function fetchStaticMapDataUrl(
   opts: StaticHybridMapOpts,
@@ -409,7 +436,7 @@ export async function fetchStaticMapDataUrl(
   const cached = mapCache.get(key);
   if (cached?.dataUrl) return cached.dataUrl;
 
-  const dataUrl = await buildSatelliteLabeledMap(opts);
+  const dataUrl = await buildHybridLabeledMap(opts);
   if (!dataUrl) return null;
 
   const prepared: PreparedMapImage = {

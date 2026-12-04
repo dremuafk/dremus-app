@@ -269,7 +269,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  // Warm all four satellite maps in parallel as soon as the report page opens.
+  // Warm all four hybrid maps in parallel as soon as the report page opens.
   useEffect(() => {
     if (phase !== "report") return;
     const pts = mapPoints
@@ -296,14 +296,14 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
     );
     const t = window.setTimeout(() => {
       setPhase("report");
-      setStatus("Loading satellite map views…");
+      setStatus("Loading hybrid map views…");
     }, 1800);
     return () => window.clearTimeout(t);
   }, []);
 
   useEffect(() => {
     if (phase !== "report") return;
-    setStatus("Loading satellite map views…");
+    setStatus("Loading hybrid map views…");
     const t = window.setTimeout(() => setStatus(""), 6000);
     return () => window.clearTimeout(t);
   }, [phase]);
@@ -394,37 +394,34 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
         Original coordinates
       </p>
       <div className="landplot-report-coords-scroll overflow-x-auto max-h-[280px]">
-        <table className="w-full text-[11px]">
+        <table className="w-full text-[11px] border-collapse">
           <thead style={{ background: `${ink}08` }}>
             <tr>
-              <th className="p-1.5 text-left">Point</th>
-              <th className="p-1.5 text-left">
+              <th className="p-1.5 text-left border border-[#E2DDD4]">Point</th>
+              <th className="p-1.5 text-left border border-[#E2DDD4]">
                 {geographic ? "Longitude" : "Easting"}
               </th>
-              <th className="p-1.5 text-left">
+              <th className="p-1.5 text-left border border-[#E2DDD4]">
                 {geographic ? "Latitude" : "Northing"}
               </th>
-              <th className="p-1.5 text-left">Lat</th>
-              <th className="p-1.5 text-left">Lon</th>
+              <th className="p-1.5 text-left border border-[#E2DDD4]">Lat</th>
+              <th className="p-1.5 text-left border border-[#E2DDD4]">Lon</th>
             </tr>
           </thead>
           <tbody>
             {verts.map((v, i) => (
-              <tr
-                key={plot.points[i]?.id ?? i}
-                className="border-t border-[#E2DDD4]"
-              >
-                <td className="p-1.5">{v.name}</td>
-                <td className="p-1.5">
+              <tr key={plot.points[i]?.id ?? i}>
+                <td className="p-1.5 border border-[#E2DDD4]">{v.name}</td>
+                <td className="p-1.5 border border-[#E2DDD4]">
                   {geographic ? v.enteredX.toFixed(8) : v.enteredX.toFixed(4)}
                 </td>
-                <td className="p-1.5">
+                <td className="p-1.5 border border-[#E2DDD4]">
                   {geographic ? v.enteredY.toFixed(8) : v.enteredY.toFixed(4)}
                 </td>
-                <td className="p-1.5">
+                <td className="p-1.5 border border-[#E2DDD4]">
                   {Number.isFinite(v.latitude) ? v.latitude.toFixed(6) : "—"}
                 </td>
-                <td className="p-1.5">
+                <td className="p-1.5 border border-[#E2DDD4]">
                   {Number.isFinite(v.longitude) ? v.longitude.toFixed(6) : "—"}
                 </td>
               </tr>
@@ -467,12 +464,14 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
       {sides.length === 0 ? (
         <p className="p-2 text-[11px] opacity-70">Need at least two points.</p>
       ) : (
-        <table className="w-full text-[11px]">
+        <table className="w-full text-[11px] border-collapse">
           <tbody>
             {sides.map((s) => (
-              <tr key={s.label} className="border-t border-[#E2DDD4]">
-                <td className="p-1.5">{s.label}</td>
-                <td className="p-1.5 text-right">{s.meters.toFixed(2)} m</td>
+              <tr key={s.label}>
+                <td className="p-1.5 border border-[#E2DDD4]">{s.label}</td>
+                <td className="p-1.5 text-right border border-[#E2DDD4]">
+                  {s.meters.toFixed(2)} m
+                </td>
               </tr>
             ))}
           </tbody>
