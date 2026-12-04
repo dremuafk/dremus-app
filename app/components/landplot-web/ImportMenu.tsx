@@ -33,11 +33,16 @@ const ITEMS: { id: ImportMenuChoice; label: string; accept?: string }[] = [
 type Props = {
   onChoice: (choice: ImportMenuChoice, file: File | null) => void;
   className?: string;
+  onToast?: (text: string, tone?: "success" | "info" | "warn" | "error") => void;
 };
 
 const ink = "#1F4E5F";
 
-export default function ImportMenu({ onChoice, className = "" }: Props) {
+export default function ImportMenu({
+  onChoice,
+  className = "",
+  onToast,
+}: Props) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const cameraRef = useRef<HTMLInputElement | null>(null);
@@ -65,8 +70,9 @@ export default function ImportMenu({ onChoice, className = "" }: Props) {
     if (choice === "photo") {
       const cam = await hasCamera();
       if (!cam) {
-        window.alert(
+        onToast?.(
           "No camera was found. Connect a camera, or use Import from gallery / Import files instead.",
+          "warn",
         );
         pendingChoice.current = null;
         return;

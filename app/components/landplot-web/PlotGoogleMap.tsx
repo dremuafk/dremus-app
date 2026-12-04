@@ -56,6 +56,7 @@ type Props = {
   /** Called with closed ring vertices; parent owns the Save dialog. */
   onDrawComplete?: (vertices: DrawnVertex[]) => void;
   onPickPoint?: (point: DrawnVertex) => void;
+  onToast?: (text: string, tone?: "success" | "info" | "warn" | "error") => void;
 };
 const ink = "#1F4E5F";
 const brass = "#8C6A3D";
@@ -117,6 +118,7 @@ export default function PlotGoogleMap({
   strokeColor = ink,
   onDrawComplete,
   onPickPoint,
+  onToast,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -141,6 +143,8 @@ export default function PlotGoogleMap({
   pickModeRef.current = pickMode;
   const onViewChangeRef = useRef(onViewChange);
   onViewChangeRef.current = onViewChange;
+  const onToastRef = useRef(onToast);
+  onToastRef.current = onToast;
   const skipViewPersistRef = useRef(0);
   const introTargetRef = useRef(introTarget);
   introTargetRef.current = introTarget;
@@ -698,7 +702,10 @@ export default function PlotGoogleMap({
   const finishDraw = () => {
     const verts = draftRef.current;
     if (verts.length < 3) {
-      window.alert("Add at least 3 points, then tap Save plot.");
+      onToastRef.current?.(
+        "Add at least 3 points, then tap Save plot.",
+        "warn",
+      );
       return;
     }
     // Auto-close if user forgot to tap the first point.
@@ -712,8 +719,9 @@ export default function PlotGoogleMap({
     try {
       onDrawCompleteRef.current?.(snapshot);
     } catch (err) {
-      window.alert(
+      onToastRef.current?.(
         err instanceof Error ? err.message : "Could not open save dialog.",
+        "error",
       );
     }
   };

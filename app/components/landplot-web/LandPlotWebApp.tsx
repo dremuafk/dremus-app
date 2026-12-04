@@ -298,7 +298,9 @@ export default function LandPlotWebApp() {
   const [pendingDraw, setPendingDraw] = useState<DrawnVertex[] | null>(null);
   const [drawName, setDrawName] = useState("Drawn plot");
   const [drawNotes, setDrawNotes] = useState("");
-  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [dragPlotId, setDragPlotId] = useState<string | null>(null);
+  const [dragOverPlotId, setDragOverPlotId] = useState<string | null>(null);
+  const dragFromHandleRef = useRef(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [savedQuery, setSavedQuery] = useState("");
   const [crsSearch, setCrsSearch] = useState("");
@@ -325,6 +327,88 @@ export default function LandPlotWebApp() {
     toastIdRef.current += 1;
     setToast({ id: toastIdRef.current, text, tone });
   }, []);
+
+  const askConfirm = useCallback(
+    (
+      text: string,
+      opts?: { confirmLabel?: string; danger?: boolean },
+    ): Promise<boolean> => {
+      return new Promise((resolve) => {
+        toastIdRef.current += 1;
+        setToast({
+          id: toastIdRef.current,
+          text,
+          tone: opts?.danger === false ? "info" : "warn",
+          durationMs: null,
+          actions: [
+            {
+              label: "Cancel",
+              kind: "ghost",
+              onClick: () => {
+                setToast(null);
+                resolve(false);
+              },
+            },
+            {
+              label: opts?.confirmLabel || "Confirm",
+              kind: opts?.danger === false ? "primary" : "danger",
+              onClick: () => {
+                setToast(null);
+                resolve(true);
+              },
+            },
+          ],
+        });
+      });
+    },
+    [],
+  );
+
+  const askName = useCallback(
+    (text: string, defaultValue: string): Promise<string | null> => {
+      return new Promise((resolve) => {
+        toastIdRef.current += 1;
+        setToast({
+          id: toastIdRef.current,
+          text,
+          tone: "info",
+          durationMs: null,
+          input: {
+            defaultValue,
+            placeholder: "Plot name",
+            submitLabel: "Save",
+            onSubmit: (value) => {
+              setToast(null);
+              resolve(value);
+            },
+            onCancel: () => resolve(null),
+          },
+        });
+      });
+    },
+    [],
+  );
+
+  const reorderSavedPlots = useCallback(
+    (fromId: string, toId: string) => {
+      if (!fromId || !toId || fromId === toId) return;
+      setPlots((prev) => {
+        const from = prev.findIndex((p) => p.id === fromId);
+        const to = prev.findIndex((p) => p.id === toId);
+        if (from < 0 || to < 0 || from === to) return prev;
+        const next = [...prev];
+        const [item] = next.splice(from, 1);
+        next.splice(to, 0, item);
+        try {
+          savePlots(next);
+        } catch {
+          /* ignore */
+        }
+        return next;
+      });
+    },
+    [],
+  );
 
   const mode = modeFromCrs(crs);
   const mapRows = useMemo(() => pointsForMap(rows, crs), [rows, crs]);
@@ -560,12 +644,12 @@ export default function LandPlotWebApp() {
       (r) => Number.isFinite(r.x) && Number.isFinite(r.y),
     );
     if (usable.length < 3) {
-      window.alert("A plot needs at least 3 points to open on the map.");
+      showToast("A plot needs at least 3 points to open on the map.", "warn");
       return;
     }
     const result = assessFromCrs(usable, crs);
     if (result.errors.length) {
-      window.alert(result.errors[0]);
+      showToast(result.errors[0], "error");
       return;
     }
     setDetailFromSaved(false);
@@ -648,9 +732,8 @@ export default function LandPlotWebApp() {
     setNotes("");
     setRows([emptyRow(0)]);
     setDraftPictures([]);
-    /* toast cleared by auto-dismiss */
-    setClearConfirmOpen(false);
     setReviewOpen(false);
+    showToast("Draft cleared.", "info");
   };
 
   const buildPlotFromDraft = useCallback(
@@ -686,10 +769,10 @@ export default function LandPlotWebApp() {
   );
 
   /** AppBar Save — persist immediately (like PC/Android). */
-  const savePlot = useCallback(() => {
+  const savePlot = useCallback(async () => {
     let forceName: string | undefined;
     if (!name.trim()) {
-      const typed = window.prompt("Name this plot", "Untitled plot");
+      const typed = await askName("Name this plot", "Untitled plot");
       if (typed == null) return;
       forceName = typed;
     }
@@ -705,7 +788,7 @@ export default function LandPlotWebApp() {
     if (forceName) setName(plot.name);
     showToast("Saved on this computer.", "success");
     setReviewOpen(false);
-  }, [buildPlotFromDraft, name, rememberFocus]);
+  }, [askName, buildPlotFromDraft, name, rememberFocus, showToast]);
 
   /** Review plot — full-screen page like phone/PC PlotPreviewScreen. */
   const reviewPlot = () => {
@@ -713,7 +796,7 @@ export default function LandPlotWebApp() {
       (r) => Number.isFinite(r.x) && Number.isFinite(r.y) && !(r.x === 0 && r.y === 0),
     );
     if (usable.length < 3) {
-      window.alert("A plot needs at least 3 points to review area.");
+      showToast("A plot needs at least 3 points to review area.", "warn");
       return;
     }
     setReviewOpen(true);
@@ -795,6 +878,7 @@ export default function LandPlotWebApp() {
       savePlots(next);
       return next;
     });
+    showToast("Copied to Saved plots.", "success");
   };
 
   const filteredPlots = useMemo(() => {
@@ -910,13 +994,14 @@ export default function LandPlotWebApp() {
       setSelectedId(savedPlots[0].id);
       setDetailFromSaved(true);
       setDetail(toDetailPlot(savedPlots[0]));
-      window.alert(
+      showToast(
         `${savedPlots.length} plots were imported. Showing the first on the map.`,
+        "success",
       );
       return;
     }
     if (parsed.errors.length) {
-      window.alert(parsed.errors[0]);
+      showToast(parsed.errors[0], "error");
       return;
     }
     setRows(parsed.points);
@@ -970,7 +1055,7 @@ export default function LandPlotWebApp() {
       );
       showToast("KML downloaded.", "success");
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : "Export failed.");
+      showToast(err instanceof Error ? err.message : "Export failed.", "error");
     }
   };
 
@@ -1008,7 +1093,7 @@ export default function LandPlotWebApp() {
         "application/vnd.google-earth.kml+xml",
       );
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : "Export failed.");
+      showToast(err instanceof Error ? err.message : "Export failed.", "error");
     }
   };
 
@@ -1080,17 +1165,22 @@ export default function LandPlotWebApp() {
       const text = await readPictureText(file, (p) => setPictureBusy(p.status));
       const parsed = parseCoordinateText(text);
       if (parsed.errors.length && !parsed.points.length) {
-        window.alert(parsed.errors[0] || "No coordinates found in that picture.");
+        showToast(
+          parsed.errors[0] || "No coordinates found in that picture.",
+          "warn",
+        );
         return;
       }
       setRows(parsed.points);
       setReviewOpen(false);
-      window.alert(
+      showToast(
         `Read ${parsed.points.length} points from the picture. Check the table, then Review plot.`,
+        "success",
       );
     } catch (err) {
-      window.alert(
+      showToast(
         err instanceof Error ? err.message : "The picture could not be read.",
+        "error",
       );
     } finally {
       setPictureBusy(null);
@@ -1111,7 +1201,7 @@ export default function LandPlotWebApp() {
       !parsed.points.length &&
       !parsed.records.length
     ) {
-      window.alert(parsed.errors[0]);
+      showToast(parsed.errors[0], "error");
       return;
     }
     if (parsed.records.length > 1) {
@@ -1120,8 +1210,9 @@ export default function LandPlotWebApp() {
     }
     if (parsed.records.length === 1) {
       applyImportedRecord(parsed.records[0]);
-      window.alert(
+      showToast(
         `Imported ${parsed.records[0].points.length} points from ${label}.`,
+        "success",
       );
       return;
     }
@@ -1129,10 +1220,13 @@ export default function LandPlotWebApp() {
       setRows(parsed.points);
       setReviewOpen(false);
       setTab("new");
-      window.alert(`Imported ${parsed.points.length} points from ${label}.`);
+      showToast(`Imported ${parsed.points.length} points from ${label}.`, "success");
       return;
     }
-    window.alert(parsed.errors[0] || `No coordinates found in that ${label}.`);
+    showToast(
+      parsed.errors[0] || `No coordinates found in that ${label}.`,
+      "warn",
+    );
   };
 
   const handleImportChoice = async (
@@ -1187,7 +1281,7 @@ export default function LandPlotWebApp() {
                 : "file";
       applyParsedImport(parsed, label);
     } catch {
-      window.alert("Could not read that file.");
+      showToast("Could not read that file.", "error");
     }
   };
 
@@ -1214,7 +1308,7 @@ export default function LandPlotWebApp() {
   const confirmDrawSave = () => {
     const current = pendingDrawRef.current;
     if (!current || current.length < 3) {
-      window.alert("Nothing to save. Draw at least 3 points first.");
+      showToast("Nothing to save. Draw at least 3 points first.", "warn");
       return;
     }
     try {
@@ -1260,8 +1354,9 @@ export default function LandPlotWebApp() {
         "success",
       );
     } catch (err) {
-      window.alert(
+      showToast(
         err instanceof Error ? err.message : "Could not save the drawn plot.",
+        "error",
       );
     }
   };
@@ -1325,7 +1420,7 @@ export default function LandPlotWebApp() {
 
       {/* Keep home map mounted across tabs so the camera stays where the user left it. */}
       <div
-        className={`flex-1 min-h-0 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] ${
+        className={`flex-1 min-h-0 flex-col pb-[calc(5.25rem+env(safe-area-inset-bottom))] ${
           tab === "home" ? "flex" : "hidden"
         }`}
         aria-hidden={tab !== "home"}
@@ -1369,6 +1464,7 @@ export default function LandPlotWebApp() {
                   persistMapView(next);
                 }}
                 onDrawComplete={onDrawComplete}
+                onToast={showToast}
               />
             ) : (
               <div
@@ -1466,15 +1562,15 @@ export default function LandPlotWebApp() {
                                   exportSaved(p, "kmz");
                                   showToast("KMZ exported.", "success");
                                 } else if (id === "delete") {
-                                  if (
-                                    window.confirm(
-                                      `Delete “${p.name || "plot"}”?`,
-                                    )
-                                  ) {
+                                  void askConfirm(
+                                    `Delete “${p.name || "plot"}”?`,
+                                    { confirmLabel: "Delete" },
+                                  ).then((ok) => {
+                                    if (!ok) return;
                                     deletePlot(p.id);
                                     setMapPopupId(null);
                                     showToast("Plot deleted.", "info");
-                                  }
+                                  });
                                 }
                               }}
                             >
@@ -1510,7 +1606,7 @@ export default function LandPlotWebApp() {
 
       {tab !== "home" ? (
         <div
-          className="flex-1 min-h-0 flex flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))]"
+          className="flex-1 min-h-0 flex flex-col pb-[calc(5.25rem+env(safe-area-inset-bottom))]"
         >
           <div className="flex-1 min-h-0 flex gap-2 px-2 pt-2 overflow-hidden">
           <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
@@ -1539,7 +1635,7 @@ export default function LandPlotWebApp() {
                   </button>
                 </div>
 
-                <ImportMenu onChoice={handleImportChoice} />
+                <ImportMenu onChoice={handleImportChoice} onToast={showToast} />
 
                 <label className="block text-[13px]">
                   Plot name
@@ -1649,12 +1745,18 @@ export default function LandPlotWebApp() {
 
               </section>
               <div
-                className="shrink-0 flex gap-2 pt-2 border-t border-[#E2DDD4]"
+                className="shrink-0 flex gap-2 pt-2 pb-2 border-t border-[#E2DDD4]"
                 style={{ background: paper }}
               >
                 <button
                   type="button"
-                  onClick={() => setClearConfirmOpen(true)}
+                  onClick={() => {
+                    void askConfirm("Clear this form? Saved plots stay.", {
+                      confirmLabel: "Clear",
+                    }).then((ok) => {
+                      if (ok) clearDraft();
+                    });
+                  }}
                   className="h-11 flex-1 rounded-xl border text-[13px] font-semibold"
                   style={{ borderColor: ink, color: ink }}
                 >
@@ -1681,12 +1783,14 @@ export default function LandPlotWebApp() {
                   className="w-full h-11 px-3 rounded-xl border border-[#E2DDD4] bg-white text-[14px]"
                 />
                 <p className="text-[12px] opacity-70">
-                  Tap a plot for details, map, notes, and pictures.
+                  Tap a plot for details. Drag the handle to rearrange
+                  {savedQuery.trim() ? " (clear search first)" : ""}.
                 </p>
                 <div className="flex gap-2 items-start">
                   <ImportMenu
                     className="flex-1"
                     onChoice={handleImportChoice}
+                    onToast={showToast}
                   />
                   <div className="relative flex-1">
                     <details className="group">
@@ -1735,11 +1839,81 @@ export default function LandPlotWebApp() {
                   </div>
                 ) : (
                   <ul className="space-y-2">
-                    {filteredPlots.map((plot) => (
+                    {filteredPlots.map((plot) => {
+                      const canDrag = !savedQuery.trim();
+                      const dragging = dragPlotId === plot.id;
+                      const over = dragOverPlotId === plot.id && dragPlotId !== plot.id;
+                      return (
                       <li
                         key={plot.id}
-                        className="rounded-xl border border-[#E2DDD4] bg-white p-3 flex items-center gap-2"
+                        draggable={canDrag}
+                        onDragStart={(e) => {
+                          if (!canDrag || !dragFromHandleRef.current) {
+                            e.preventDefault();
+                            return;
+                          }
+                          setDragPlotId(plot.id);
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", plot.id);
+                        }}
+                        onDragOver={(e) => {
+                          if (!canDrag || !dragPlotId) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = "move";
+                          if (dragOverPlotId !== plot.id) {
+                            setDragOverPlotId(plot.id);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverPlotId === plot.id) {
+                            setDragOverPlotId(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const fromId =
+                            e.dataTransfer.getData("text/plain") || dragPlotId;
+                          if (fromId) reorderSavedPlots(fromId, plot.id);
+                          setDragPlotId(null);
+                          setDragOverPlotId(null);
+                          dragFromHandleRef.current = false;
+                        }}
+                        onDragEnd={() => {
+                          setDragPlotId(null);
+                          setDragOverPlotId(null);
+                          dragFromHandleRef.current = false;
+                        }}
+                        className={`rounded-xl border bg-white p-3 flex items-center gap-2 transition-shadow select-none ${
+                          dragging
+                            ? "opacity-60 border-[#8C6A3D] shadow-md"
+                            : over
+                              ? "border-[#1F4E5F] shadow-sm ring-2 ring-[#1F4E5F]/20"
+                              : "border-[#E2DDD4]"
+                        }`}
                       >
+                        <button
+                          type="button"
+                          title={
+                            canDrag
+                              ? "Drag to rearrange"
+                              : "Clear search to rearrange"
+                          }
+                          aria-label="Drag to rearrange"
+                          className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                            canDrag
+                              ? "cursor-grab active:cursor-grabbing opacity-70 hover:opacity-100"
+                              : "opacity-30 cursor-not-allowed"
+                          }`}
+                          onClick={(e) => e.preventDefault()}
+                          onPointerDown={() => {
+                            if (canDrag) dragFromHandleRef.current = true;
+                          }}
+                          onPointerUp={() => {
+                            if (!dragPlotId) dragFromHandleRef.current = false;
+                          }}
+                        >
+                          <Icon icon="mdi:drag-vertical" className="w-5 h-5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => openDetailFromSaved(plot)}
@@ -1770,11 +1944,13 @@ export default function LandPlotWebApp() {
                           type="button"
                           title="Delete"
                           onClick={() => {
-                            if (
-                              window.confirm("Delete this coordinate list?")
-                            ) {
+                            void askConfirm("Delete this coordinate list?", {
+                              confirmLabel: "Delete",
+                            }).then((ok) => {
+                              if (!ok) return;
                               deletePlot(plot.id);
-                            }
+                              showToast("Plot deleted.", "info");
+                            });
                           }}
                           className="w-10 h-10 rounded-full flex items-center justify-center text-[#8b2e2e]"
                         >
@@ -1785,7 +1961,8 @@ export default function LandPlotWebApp() {
                           className="w-5 h-5 opacity-40"
                         />
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                 )}
 
@@ -2041,35 +2218,6 @@ Addis Ababa`}
         </div>
       ) : null}
 
-      {clearConfirmOpen ? (
-        <div className="fixed inset-0 z-[9999] bg-black/40 flex items-center justify-center p-3">
-          <div className="w-full max-w-sm rounded-2xl bg-white shadow-xl p-4 space-y-3">
-            <h3 className="font-bold text-[16px]">Clear this form?</h3>
-            <p className="text-[13px] opacity-75">
-              Saved plots on this computer stay. Only the draft fields are
-              cleared.
-            </p>
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setClearConfirmOpen(false)}
-                className="h-10 px-4 text-[13px]"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={clearDraft}
-                className="h-10 px-4 rounded-xl text-white text-[13px]"
-                style={{ background: ink }}
-              >
-                Clear
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       {/* CRS picker modal */}
       {crsPickerOpen ? (
         <div className="fixed inset-0 z-[9999] bg-black/40 flex items-end sm:items-center justify-center p-3">
@@ -2150,7 +2298,7 @@ Addis Ababa`}
                 type="button"
                 onClick={() => {
                   if (!navigator.geolocation) {
-                    window.alert("This browser cannot read GPS.");
+                    showToast("This browser cannot read GPS.", "warn");
                     return;
                   }
                   navigator.geolocation.getCurrentPosition(
@@ -2159,17 +2307,20 @@ Addis Ababa`}
                         pos.coords.longitude,
                         pos.coords.latitude,
                       );
-                      const ok = window.confirm(
+                      void askConfirm(
                         `Use ${describeCrs(next)} for New plot?`,
-                      );
-                      if (!ok) return;
-                      applyCrs(next);
-                      setZoneDetectOpen(false);
-                      setTab("new");
+                        { confirmLabel: "Use", danger: false },
+                      ).then((ok) => {
+                        if (!ok) return;
+                        applyCrs(next);
+                        setZoneDetectOpen(false);
+                        setTab("new");
+                      });
                     },
                     () => {
-                      window.alert(
+                      showToast(
                         "Could not read GPS. Allow location, or choose on map.",
+                        "warn",
                       );
                     },
                     { enableHighAccuracy: true, timeout: 15000 },
@@ -2235,14 +2386,17 @@ Addis Ababa`}
               }
               onPickPoint={(pt) => {
                 const next = utmFromLngLat(pt.lng, pt.lat);
-                const ok = window.confirm(
-                  `Use ${describeCrs(next)} for New plot?`,
-                );
-                if (!ok) return;
-                applyCrs(next);
-                setZonePickMapOpen(false);
-                setTab("new");
+                void askConfirm(`Use ${describeCrs(next)} for New plot?`, {
+                  confirmLabel: "Use",
+                  danger: false,
+                }).then((ok) => {
+                  if (!ok) return;
+                  applyCrs(next);
+                  setZonePickMapOpen(false);
+                  setTab("new");
+                });
               }}
+              onToast={showToast}
             />
           </div>
         </div>
@@ -2370,7 +2524,6 @@ Addis Ababa`}
               fillColor: d.fillColor,
               strokeColor: d.strokeColor,
             });
-            window.alert("Copied to Saved plots.");
           }}
           onGenerateReport={(d) => {
             setReportPlot({
@@ -2387,9 +2540,14 @@ Addis Ababa`}
           onDelete={
             detailFromSaved
               ? (d) => {
-                  if (!window.confirm("Delete this plot?")) return;
-                  deletePlot(d.id);
-                  setDetail(null);
+                  void askConfirm("Delete this plot?", {
+                    confirmLabel: "Delete",
+                  }).then((ok) => {
+                    if (!ok) return;
+                    deletePlot(d.id);
+                    setDetail(null);
+                    showToast("Plot deleted.", "info");
+                  });
                 }
               : undefined
           }
@@ -2433,8 +2591,9 @@ Addis Ababa`}
                 "application/vnd.google-earth.kml+xml",
               );
             } catch (err) {
-              window.alert(
+              showToast(
                 err instanceof Error ? err.message : "Export failed.",
+                "error",
               );
             }
           }}
