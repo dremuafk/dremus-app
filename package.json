@@ -4,9 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
-    "export": "next build"
+    "export": "next build --webpack"
   },
   "dependencies": {
     "@iconify/react": "^6.0.1",
