@@ -296,14 +296,14 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
     );
     const t = window.setTimeout(() => {
       setPhase("report");
-      setStatus("Loading hybrid map views…");
+      setStatus("Loading map views…");
     }, 1800);
     return () => window.clearTimeout(t);
   }, []);
 
   useEffect(() => {
     if (phase !== "report") return;
-    setStatus("Loading hybrid map views…");
+    setStatus("Loading map views…");
     const t = window.setTimeout(() => setStatus(""), 6000);
     return () => window.clearTimeout(t);
   }, [phase]);
@@ -393,7 +393,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
       >
         Original coordinates
       </p>
-      <div className="landplot-report-coords-scroll overflow-x-auto max-h-[280px]">
+      <div className="overflow-x-auto">
         <table className="w-full text-[11px] border-collapse">
           <thead style={{ background: `${ink}08` }}>
             <tr>
@@ -599,12 +599,11 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
                 ) : null}
               </div>
 
+              {/* Full-width coords so every point is visible (PDF cannot scroll). */}
+              <div className="min-w-0">{coordsTable}</div>
               <div className="grid gap-3 md:grid-cols-2 items-start">
-                <div className="space-y-2 min-w-0">{coordsTable}</div>
-                <div className="space-y-2 min-w-0">
-                  {detailsBlock}
-                  {sidesTable}
-                </div>
+                <div className="space-y-2 min-w-0">{detailsBlock}</div>
+                <div className="space-y-2 min-w-0">{sidesTable}</div>
               </div>
 
               <div className="landplot-report-map-grid">

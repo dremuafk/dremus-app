@@ -164,7 +164,7 @@ export default function ReportMapPanel({
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center text-[12px] text-white/70 px-3 text-center">
-            {failed ? "Map image unavailable" : "Loading hybrid map…"}
+            {failed ? "Map image unavailable" : "Loading map…"}
           </div>
         )}
       </div>

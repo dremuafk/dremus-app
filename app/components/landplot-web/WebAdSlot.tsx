@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   ADSENSE_CLIENT,
   ADSENSE_SAMPLE,
@@ -8,61 +8,43 @@ import {
   ADSENSE_SLOT_RECTANGLE,
   ADSENSE_SLOT_VERTICAL,
 } from "@/lib/adsense";
+import { appDetailPath, apps } from "@/lib/apps";
+import { asset } from "@/lib/paths";
 
 export type AdSlotKind = "banner" | "rectangle" | "vertical";
 
 type Props = {
   slot?: AdSlotKind;
-  /** Force sample creatives even if AdSense slot IDs exist. */
+  /** Force layout-test sample creatives (not used in production). */
   sample?: boolean;
   label?: string;
   className?: string;
   /**
-   * When true, the slot takes no vertical space until an ad (or iframe) fills.
-   * Content below stays at the top until then, then is pushed down.
+   * When true, the slot takes no vertical space until an ad fills.
+   * House ads still count as filled so the layout stays stable.
    */
   collapseUntilReady?: boolean;
 };
 
 const SIZES: Record<
   AdSlotKind,
-  { width: number; height: number; short: string; format: string }
+  { width: number; height: number; short: string }
 > = {
-  /** Sticky / mobile leaderboard — standard 320×50, grows to 728×90 on wide. */
-  banner: { width: 728, height: 90, short: "banner", format: "horizontal" },
-  rectangle: {
-    width: 300,
-    height: 250,
-    short: "300×250 rectangle",
-    format: "rectangle",
-  },
-  vertical: {
-    width: 160,
-    height: 600,
-    short: "160×600 vertical",
-    format: "vertical",
-  },
+  banner: { width: 728, height: 90, short: "banner" },
+  rectangle: { width: 300, height: 250, short: "300×250 rectangle" },
+  vertical: { width: 160, height: 600, short: "160×600 vertical" },
 };
 
-const SAMPLE_COPY: Record<
-  AdSlotKind,
-  { brand: string; line: string; cta: string }
-> = {
-  banner: {
-    brand: "FieldTools",
-    line: "Survey-ready gear for every plot",
-    cta: "Shop demo",
-  },
-  rectangle: {
-    brand: "PlotShield",
-    line: "Protect boundaries with clearer maps",
-    cta: "Learn more",
-  },
-  vertical: {
-    brand: "AcreNote",
-    line: "Notes that travel with your parcels",
-    cta: "Try free",
-  },
+/** How long to wait for AdSense before showing a safe house ad. */
+const ADSENSE_WAIT_MS = 4500;
+
+type HouseCreative = {
+  brand: string;
+  line: string;
+  cta: string;
+  href: string;
+  iconSrc?: string;
+  monogram: string;
 };
 
 function unitFor(slot: AdSlotKind): string {
@@ -81,24 +63,104 @@ function alreadyFilled(ins: Element | null): boolean {
   return false;
 }
 
-function SampleCreative({
+function houseCreativesFor(slot: AdSlotKind): HouseCreative[] {
+  const landplot = apps.find((a) => a.id === "landplot-mapper");
+  const smartCv = apps.find((a) => a.id === "smart-cv");
+  const landplotHref =
+    landplot?.playStoreUrl ||
+    landplot?.windowsDownloadUrl ||
+    asset(appDetailPath("landplot-mapper"));
+  const smartHref =
+    smartCv?.playStoreUrl || asset(appDetailPath("smart-cv"));
+  const appsHref = asset("/apps/");
+
+  if (slot === "banner") {
+    return [
+      {
+        brand: "Smart CV",
+        line: "Build a polished resume offline — free on Google Play",
+        cta: "Get app",
+        href: smartHref,
+        iconSrc: smartCv?.icon,
+        monogram: "CV",
+      },
+      {
+        brand: "LandPlot for Windows",
+        line: "Same mapper on your PC — draw, import, export reports",
+        cta: "Download",
+        href: landplot?.windowsDownloadUrl || landplotHref,
+        iconSrc: landplot?.icon,
+        monogram: "LP",
+      },
+    ];
+  }
+  if (slot === "vertical") {
+    return [
+      {
+        brand: "Smart CV",
+        line: "Resume builder that works offline on your phone",
+        cta: "Open Play",
+        href: smartHref,
+        iconSrc: smartCv?.icon,
+        monogram: "CV",
+      },
+      {
+        brand: "More apps",
+        line: "Tools from Dremu’s App — maps, CV, and more",
+        cta: "Browse",
+        href: appsHref,
+        monogram: "DA",
+      },
+    ];
+  }
+  return [
+    {
+      brand: "LandPlot Mapper",
+      line: "Get the Android app for field work with offline plots",
+      cta: "Play Store",
+      href: landplotHref,
+      iconSrc: landplot?.icon,
+      monogram: "LP",
+    },
+    {
+      brand: "Smart CV",
+      line: "Professional resumes & PDF export on your phone",
+      cta: "Try free",
+      href: smartHref,
+      iconSrc: smartCv?.icon,
+      monogram: "CV",
+    },
+  ];
+}
+
+function HouseAd({
   slot,
-  label,
   className,
 }: {
   slot: AdSlotKind;
-  label?: string;
   className: string;
 }) {
-  const { width, height, short } = SIZES[slot];
-  const copy = SAMPLE_COPY[slot];
-  const title = label || short;
+  const { width, height } = SIZES[slot];
+  const list = useMemo(() => houseCreativesFor(slot), [slot]);
+  const [idx, setIdx] = useState(0);
+  const copy = list[idx % list.length];
   const isVertical = slot === "vertical";
   const isBanner = slot === "banner";
 
+  useEffect(() => {
+    if (list.length < 2) return;
+    const t = window.setInterval(() => {
+      setIdx((i) => (i + 1) % list.length);
+    }, 12000);
+    return () => window.clearInterval(t);
+  }, [list.length]);
+
   return (
-    <div
-      className={`mx-auto relative overflow-hidden rounded-md border border-[#d5cbb8] shadow-sm ${className}`}
+    <a
+      href={copy.href}
+      target="_blank"
+      rel="noopener noreferrer sponsored"
+      className={`mx-auto relative overflow-hidden rounded-md border border-[#d5cbb8] shadow-sm block no-underline ${className}`}
       style={{
         width: isVertical ? width : "100%",
         maxWidth: isBanner ? 728 : width,
@@ -110,33 +172,33 @@ function SampleCreative({
             ? "linear-gradient(90deg, #1F4E5F 0%, #2f6a7a 55%, #c4a574 100%)"
             : "linear-gradient(145deg, #1F4E5F 0%, #355f6d 50%, #8C6A3D 100%)",
       }}
-      aria-label={`Sample advertisement · ${title}`}
-      role="complementary"
+      aria-label={`Sponsored · ${copy.brand}`}
       data-lp-ad-slot={slot}
-      data-lp-ad-sample="1"
+      data-lp-ad-house="1"
     >
-      <div
-        className="absolute inset-0 opacity-[0.12] pointer-events-none"
-        style={{
-          backgroundImage:
-            "radial-gradient(circle at 20% 20%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 80% 70%, #fff 0 1px, transparent 1.5px)",
-          backgroundSize: "18px 18px",
-        }}
-      />
       <div className="absolute top-1.5 left-1.5 z-[1]">
         <span className="rounded bg-black/45 px-1.5 py-0.5 text-[8px] font-bold tracking-[0.14em] text-white uppercase">
-          Sample ad · test
+          Ad
         </span>
       </div>
 
       {isBanner ? (
         <div className="relative h-full flex items-center gap-3 px-4 sm:px-5 text-white">
-          <div
-            className="shrink-0 w-12 h-12 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center text-[11px] font-black tracking-wide"
-            aria-hidden
-          >
-            FT
-          </div>
+          {copy.iconSrc ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={copy.iconSrc}
+              alt=""
+              className="shrink-0 w-12 h-12 rounded-lg bg-white/15 object-contain p-1"
+            />
+          ) : (
+            <div
+              className="shrink-0 w-12 h-12 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center text-[11px] font-black tracking-wide"
+              aria-hidden
+            >
+              {copy.monogram}
+            </div>
+          )}
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-bold uppercase tracking-[0.12em] opacity-80">
               {copy.brand}
@@ -152,86 +214,90 @@ function SampleCreative({
       ) : isVertical ? (
         <div className="relative h-full flex flex-col items-center justify-between px-3 py-8 text-white text-center">
           <div className="space-y-3">
-            <div
-              className="mx-auto w-14 h-14 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center text-[13px] font-black"
-              aria-hidden
-            >
-              AN
-            </div>
+            {copy.iconSrc ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={copy.iconSrc}
+                alt=""
+                className="mx-auto w-14 h-14 rounded-xl bg-white/15 object-contain p-1.5"
+              />
+            ) : (
+              <div
+                className="mx-auto w-14 h-14 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center text-[13px] font-black"
+                aria-hidden
+              >
+                {copy.monogram}
+              </div>
+            )}
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] opacity-85">
               {copy.brand}
             </p>
-            <p
-              className="text-[15px] font-semibold leading-snug px-1"
-              style={{
-                writingMode: "horizontal-tb",
-              }}
-            >
+            <p className="text-[15px] font-semibold leading-snug px-1">
               {copy.line}
             </p>
           </div>
-          <div className="space-y-3 w-full">
-            <div className="h-24 rounded-lg bg-white/10 border border-white/20" />
-            <span className="inline-flex w-full justify-center rounded-md bg-white text-[#1F4E5F] text-[11px] font-bold px-2 py-2">
-              {copy.cta}
-            </span>
-            <p className="text-[9px] uppercase tracking-[0.12em] opacity-70">
-              {title}
-            </p>
-          </div>
+          <span className="inline-flex w-full justify-center rounded-md bg-white text-[#1F4E5F] text-[11px] font-bold px-2 py-2">
+            {copy.cta}
+          </span>
         </div>
       ) : (
         <div className="relative h-full flex flex-col p-3.5 text-white">
           <div className="flex-1 flex flex-col justify-center gap-2 pt-4">
-            <div
-              className="w-12 h-12 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center text-[12px] font-black"
-              aria-hidden
-            >
-              PS
-            </div>
+            {copy.iconSrc ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={copy.iconSrc}
+                alt=""
+                className="w-12 h-12 rounded-xl bg-white/15 object-contain p-1"
+              />
+            ) : (
+              <div
+                className="w-12 h-12 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center text-[12px] font-black"
+                aria-hidden
+              >
+                {copy.monogram}
+              </div>
+            )}
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] opacity-85">
               {copy.brand}
             </p>
             <p className="text-[17px] font-semibold leading-snug">{copy.line}</p>
-            <p className="text-[11px] opacity-75">Placeholder creative · layout test</p>
           </div>
-          <div className="flex items-center justify-between gap-2 pt-2">
-            <span className="text-[9px] uppercase tracking-[0.12em] opacity-70">
-              {title}
-            </span>
+          <div className="flex items-center justify-end pt-2">
             <span className="rounded-md bg-white text-[#1F4E5F] text-[11px] font-bold px-3 py-1.5">
               {copy.cta}
             </span>
           </div>
         </div>
       )}
-    </div>
+    </a>
   );
 }
 
 /**
- * LandPlot Mapper web ads — live AdSense by default.
- * Sample creatives only when NEXT_PUBLIC_ADSENSE_SAMPLE=1 or sample prop.
+ * AdSense first; if empty / still Getting ready, fill with safe house ads
+ * (your own apps — no popups, no third-party junk).
  */
 export default function WebAdSlot({
   slot = "banner",
   sample = false,
-  label,
   className = "",
   collapseUntilReady = false,
 }: Props) {
   const reactId = useId();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const pushGeneration = useRef(0);
-  const [filled, setFilled] = useState(!collapseUntilReady);
   const [insKey, setInsKey] = useState(0);
+  const [mode, setMode] = useState<"adsense" | "house">(
+    sample || ADSENSE_SAMPLE ? "house" : "adsense",
+  );
   const client = ADSENSE_CLIENT;
   const unit = unitFor(slot);
   const { width, height } = SIZES[slot];
-  const forceSample = sample || ADSENSE_SAMPLE;
+  const canAdSense = Boolean(client && unit) && !sample && !ADSENSE_SAMPLE;
 
   useEffect(() => {
-    if (forceSample || !client || !unit) return;
+    if (!canAdSense || mode !== "adsense") return;
     const host = hostRef.current;
     if (!host) return;
 
@@ -259,10 +325,10 @@ export default function WebAdSlot({
       if (!ins) return false;
       if (alreadyFilled(ins)) {
         pushedThisIns = true;
-        setFilled(true);
         return true;
       }
       if (ins.getAttribute("data-ad-status") === "unfilled") {
+        setMode("house");
         return false;
       }
       if (!visibleEnough()) return false;
@@ -278,20 +344,9 @@ export default function WebAdSlot({
           {},
         );
       } catch {
-        pushedThisIns = true;
+        /* keep waiting / fall back on timer */
       }
       return true;
-    };
-
-    const remountForRetry = () => {
-      if (cancelled || generation !== pushGeneration.current) return;
-      const ins = currentIns();
-      if (alreadyFilled(ins)) {
-        setFilled(true);
-        return;
-      }
-      pushedThisIns = false;
-      setInsKey((k) => k + 1);
     };
 
     tryPush();
@@ -320,23 +375,36 @@ export default function WebAdSlot({
     if (io) io.observe(host);
 
     const pushTimer = window.setInterval(() => {
+      const ins = currentIns();
+      if (alreadyFilled(ins)) {
+        window.clearInterval(pushTimer);
+        return;
+      }
+      if (ins?.getAttribute("data-ad-status") === "unfilled") {
+        setMode("house");
+        return;
+      }
       tryPush();
-    }, 800);
+    }, 700);
+
+    const fallbackTimer = window.setTimeout(() => {
+      if (cancelled || generation !== pushGeneration.current) return;
+      const ins = currentIns();
+      if (alreadyFilled(ins)) return;
+      setMode("house");
+    }, ADSENSE_WAIT_MS);
 
     const retryTimer = window.setInterval(() => {
       const ins = currentIns();
-      if (alreadyFilled(ins)) {
-        setFilled(true);
+      if (alreadyFilled(ins)) return;
+      if (ins?.getAttribute("data-ad-status") === "unfilled") {
+        setMode("house");
         return;
       }
       if (!visibleEnough()) return;
-      remountForRetry();
-    }, 12000);
-
-    const stopPush = window.setTimeout(
-      () => window.clearInterval(pushTimer),
-      45000,
-    );
+      pushedThisIns = false;
+      setInsKey((k) => k + 1);
+    }, 14000);
 
     return () => {
       cancelled = true;
@@ -344,107 +412,53 @@ export default function WebAdSlot({
       io?.disconnect();
       window.clearInterval(pushTimer);
       window.clearInterval(retryTimer);
-      window.clearTimeout(stopPush);
+      window.clearTimeout(fallbackTimer);
     };
-  }, [forceSample, client, unit, insKey, slot]);
+  }, [canAdSense, mode, unit, insKey, slot]);
 
-  useEffect(() => {
-    if (!collapseUntilReady || forceSample) return;
-    const host = hostRef.current;
-    if (!host) return;
-
-    const check = () => {
-      const ins = host.querySelector("ins.adsbygoogle");
-      if (alreadyFilled(ins)) {
-        setFilled(true);
-        return true;
-      }
-      if (ins?.getAttribute("data-ad-status") === "unfilled") {
-        setFilled(false);
-        return false;
-      }
-      return false;
-    };
-
-    if (check()) return;
-
-    const observer = new MutationObserver(() => {
-      check();
-    });
-    observer.observe(host, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["data-ad-status", "style", "class"],
-    });
-
-    const timer = window.setInterval(() => {
-      check();
-    }, 500);
-    const stop = window.setTimeout(() => window.clearInterval(timer), 60000);
-
-    return () => {
-      observer.disconnect();
-      window.clearInterval(timer);
-      window.clearTimeout(stop);
-    };
-  }, [collapseUntilReady, forceSample, unit, insKey]);
-
-  if (forceSample) {
-    if (collapseUntilReady) return null;
-    return <SampleCreative slot={slot} label={label} className={className} />;
+  if (!canAdSense || mode === "house") {
+    if (collapseUntilReady && !canAdSense && mode === "adsense") return null;
+    return <HouseAd slot={slot} className={className} />;
   }
 
-  if (client && unit) {
-    const show = !collapseUntilReady || filled;
-    const isVertical = slot === "vertical";
-    const isBanner = slot === "banner";
-    return (
+  const isVertical = slot === "vertical";
+  const isBanner = slot === "banner";
+  return (
+    <div
+      ref={hostRef}
+      className={`mx-auto overflow-hidden relative ${className}`}
+      style={{
+        maxWidth: isBanner ? "100%" : width,
+        width: isVertical ? width : "100%",
+        minWidth: isVertical ? width : isBanner ? 320 : undefined,
+        minHeight: isBanner ? 90 : height,
+        height: isVertical ? height : undefined,
+        background: "#f3eee6",
+      }}
+      data-lp-ad-slot={slot}
+      data-lp-ad-unit={unit}
+    >
       <div
-        ref={hostRef}
-        className={`mx-auto overflow-hidden relative transition-[min-height,margin,padding,opacity] duration-300 ${className}`}
-        style={{
-          maxWidth: isBanner ? "100%" : width,
-          width: isVertical ? width : "100%",
-          minWidth: isVertical ? width : isBanner ? 320 : undefined,
-          minHeight: show ? (isBanner ? 90 : height) : 0,
-          height: collapseUntilReady && !filled ? 0 : isVertical ? height : undefined,
-          opacity: show ? 1 : 0,
-          marginBottom: collapseUntilReady && !filled ? 0 : undefined,
-          background: show ? "#f3eee6" : undefined,
-        }}
-        aria-hidden={!show}
-        data-lp-ad-slot={slot}
-        data-lp-ad-unit={unit}
+        className="absolute inset-0 flex items-center justify-center pointer-events-none text-[10px] uppercase tracking-[0.16em] font-bold opacity-40"
+        style={{ color: "#1F4E5F" }}
       >
-        {show && !filled ? (
-          <div
-            className="absolute inset-0 flex items-center justify-center pointer-events-none text-[10px] uppercase tracking-[0.16em] font-bold opacity-40"
-            style={{ color: "#1F4E5F" }}
-          >
-            Advertisement
-          </div>
-        ) : null}
-        <ins
-          key={`${reactId}-${insKey}`}
-          className="adsbygoogle"
-          style={{
-            display: "block",
-            width: isVertical ? `${width}px` : "100%",
-            height: isBanner ? "90px" : `${height}px`,
-            minWidth: isBanner ? "320px" : isVertical ? `${width}px` : "250px",
-            minHeight: isBanner ? "90px" : `${height}px`,
-          }}
-          data-ad-client={client}
-          data-ad-slot={unit}
-          data-ad-format={isVertical ? "vertical" : "auto"}
-          data-full-width-responsive={isVertical ? "false" : "true"}
-        />
+        Advertisement
       </div>
-    );
-  }
-
-  // No publisher / slot configured — leave space empty (never show fake ads).
-  if (collapseUntilReady) return null;
-  return null;
+      <ins
+        key={`${reactId}-${insKey}`}
+        className="adsbygoogle"
+        style={{
+          display: "block",
+          width: isVertical ? `${width}px` : "100%",
+          height: isBanner ? "90px" : `${height}px`,
+          minWidth: isBanner ? "320px" : isVertical ? `${width}px` : "250px",
+          minHeight: isBanner ? "90px" : `${height}px`,
+        }}
+        data-ad-client={client}
+        data-ad-slot={unit}
+        data-ad-format={isVertical ? "vertical" : "auto"}
+        data-full-width-responsive={isVertical ? "false" : "true"}
+      />
+    </div>
+  );
 }

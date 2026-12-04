@@ -132,12 +132,123 @@ export async function buildReportPdfBlob(
   }
   y += 3;
 
-  // —— Two columns: coordinates | details + sides ——
+  // —— Full-width coordinates (every point — PDF cannot scroll) ——
+  const coordTitleH = 6;
+  const headH = 6;
+  const nVerts = Math.max(input.vertices.length, 1);
+  // Shrink rows slightly when there are many points so more fit per page.
+  const rowH = nVerts > 40 ? 3.6 : nVerts > 24 ? 4.2 : 5;
+  const xCols = input.geographic
+    ? ["Pt", "Lon", "Lat", "WGS Lat", "WGS Lon"]
+    : ["Pt", "East", "North", "Lat", "Lon"];
+  const cW = [12, 22, 22, 22, 22].map((n) => (n / 100) * usableW);
+
+  const drawCoordHeader = (tableX: number, tableTop: number, tableW: number) => {
+    pdf.setFillColor(248, 250, 251);
+    pdf.rect(tableX, tableTop, tableW, headH, "F");
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(7);
+    pdf.setTextColor(...ink);
+    let cx = tableX + 1;
+    xCols.forEach((h, i) => {
+      pdf.text(h, cx, tableTop + headH - 1.8);
+      cx += cW[i];
+    });
+  };
+
+  const drawCoordRows = (
+    verts: ReportPdfVertex[],
+    tableX: number,
+    tableTop: number,
+    tableW: number,
+  ) => {
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(7);
+    pdf.setTextColor(30, 30, 30);
+    if (!verts.length) {
+      pdf.text("No points", tableX + 1, tableTop + headH + rowH - 1.8);
+      return;
+    }
+    verts.forEach((v, row) => {
+      const cells = [
+        v.name,
+        input.geographic ? fmt(v.enteredX, 5) : fmt(v.enteredX, 2),
+        input.geographic ? fmt(v.enteredY, 5) : fmt(v.enteredY, 2),
+        fmt(v.latitude, 5),
+        fmt(v.longitude, 5),
+      ];
+      const rowTop = tableTop + headH + row * rowH;
+      let cx = tableX + 1;
+      cells.forEach((c, i) => {
+        pdf.text(String(c).slice(0, 16), cx, rowTop + rowH - 1.5);
+        cx += cW[i];
+      });
+    });
+    const dataRows = Math.max(verts.length, 1);
+    const gridBottom = tableTop + headH + dataRows * rowH;
+    pdf.setDrawColor(...line);
+    pdf.setLineWidth(0.25);
+    pdf.rect(tableX, tableTop, tableW, gridBottom - tableTop, "S");
+    for (let r = 0; r <= dataRows; r++) {
+      const ly = tableTop + headH + r * rowH;
+      pdf.line(tableX, ly, tableX + tableW, ly);
+    }
+    let vx = tableX;
+    for (let i = 0; i < cW.length - 1; i++) {
+      vx += cW[i];
+      pdf.line(vx, tableTop, vx, gridBottom);
+    }
+  };
+
+  const footerReserve = 14;
+  let vertIndex = 0;
+  const allVerts = input.vertices;
+
+  while (vertIndex < allVerts.length || (vertIndex === 0 && !allVerts.length)) {
+    const spaceLeft = pageH - footerReserve - y - coordTitleH - 2;
+    const rowsFit = Math.max(
+      1,
+      Math.floor((spaceLeft - headH) / rowH),
+    );
+    const chunk = allVerts.length
+      ? allVerts.slice(vertIndex, vertIndex + rowsFit)
+      : [];
+    const chunkRows = Math.max(chunk.length, allVerts.length ? 0 : 1);
+    const coordsH = coordTitleH + headH + chunkRows * rowH + 2;
+
+    drawRoundedBox(margin, y, usableW, coordsH);
+    pdf.setFillColor(240, 245, 247);
+    pdf.rect(margin, y, usableW, coordTitleH, "F");
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(9);
+    pdf.setTextColor(...ink);
+    const title =
+      vertIndex === 0
+        ? "Original coordinates"
+        : `Original coordinates (continued)`;
+    pdf.text(title, margin + 2, y + 4.2);
+
+    const tableX = margin + 1;
+    const tableW = usableW - 2;
+    const tableTop = y + coordTitleH;
+    drawCoordHeader(tableX, tableTop, tableW);
+    drawCoordRows(chunk, tableX, tableTop, tableW);
+
+    y += coordsH + 4;
+    vertIndex += chunk.length || 1;
+
+    if (vertIndex < allVerts.length) {
+      stampFooter();
+      pdf.addPage();
+      y = margin;
+    } else {
+      break;
+    }
+  }
+
+  // —— Details | side lengths ——
   const leftX = margin;
   const rightX = margin + colW + gap;
-  const colTop = y;
-
-  // Details (right) first to know height
   const area =
     input.areaSquareMeters != null
       ? `${input.areaSquareMeters.toFixed(2)} m² (${(
@@ -165,11 +276,8 @@ export async function buildReportPdfBlob(
   const detailPad = 3;
   let detailInnerH = 0;
   const wrappedDetails: string[][] = [];
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(9);
   for (let i = 0; i < detailLines.length; i++) {
-    const font = i === 0 ? "bold" : "normal";
-    pdf.setFont("helvetica", font);
+    pdf.setFont("helvetica", i === 0 ? "bold" : "normal");
     const wrapped = pdf.splitTextToSize(
       detailLines[i],
       colW - detailPad * 2,
@@ -185,133 +293,42 @@ export async function buildReportPdfBlob(
     input.sides.length === 0
       ? sidesHeaderH + 8
       : sidesHeaderH + input.sides.length * sideRowH + 1;
+  const metaH = Math.max(detailsH, sidesH);
 
-  const rightBlockH = detailsH + 2 + sidesH;
-
-  // Coordinates table height
-  const rowH = 5;
-  const headH = 6;
-  const coordTitleH = 6;
-  const maxCoordRows = Math.max(
-    3,
-    Math.floor((Math.max(rightBlockH, 55) - coordTitleH - headH - 2) / rowH),
-  );
-  const shownVerts = input.vertices.slice(0, maxCoordRows);
-  const coordsH =
-    coordTitleH + headH + Math.max(shownVerts.length, 1) * rowH + 2;
-
-  const blockH = Math.max(coordsH, rightBlockH);
-
-  // Left: coordinates
-  drawRoundedBox(leftX, colTop, colW, blockH);
-  // Title bar
-  pdf.setFillColor(240, 245, 247);
-  pdf.rect(leftX, colTop, colW, coordTitleH, "F");
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(9);
-  pdf.setTextColor(...ink);
-  pdf.text("Original coordinates", leftX + 2, colTop + 4.2);
-
-  const xCols = input.geographic
-    ? ["Pt", "Lon", "Lat", "WGS Lat", "WGS Lon"]
-    : ["Pt", "East", "North", "Lat", "Lon"];
-  const padX = 1;
-  const tableX = leftX + padX;
-  const tableW = colW - padX * 2;
-  const cW = [10, 20, 20, 20, 20].map((n) => (n / 90) * tableW);
-  const tableTop = colTop + coordTitleH;
-  const dataRows = Math.max(shownVerts.length, 1);
-  const gridBottom = tableTop + headH + dataRows * rowH;
-
-  // Header fill
-  pdf.setFillColor(248, 250, 251);
-  pdf.rect(tableX, tableTop, tableW, headH, "F");
-
-  // Header text
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(7);
-  pdf.setTextColor(...ink);
-  let cx = tableX + 1;
-  xCols.forEach((h, i) => {
-    pdf.text(h, cx, tableTop + headH - 1.8);
-    cx += cW[i];
-  });
-
-  // Data rows
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(7);
-  pdf.setTextColor(30, 30, 30);
-  if (!shownVerts.length) {
-    pdf.text("No points", tableX + 1, tableTop + headH + rowH - 1.8);
-  } else {
-    shownVerts.forEach((v, row) => {
-      const cells = [
-        v.name,
-        input.geographic ? fmt(v.enteredX, 5) : fmt(v.enteredX, 2),
-        input.geographic ? fmt(v.enteredY, 5) : fmt(v.enteredY, 2),
-        fmt(v.latitude, 5),
-        fmt(v.longitude, 5),
-      ];
-      const rowTop = tableTop + headH + row * rowH;
-      cx = tableX + 1;
-      cells.forEach((c, i) => {
-        pdf.text(String(c).slice(0, 14), cx, rowTop + rowH - 1.8);
-        cx += cW[i];
-      });
-    });
+  if (y + metaH + 8 > pageH - footerReserve) {
+    stampFooter();
+    pdf.addPage();
+    y = margin;
   }
 
-  // Full grid: outer box + row lines + column lines
-  pdf.setDrawColor(...line);
-  pdf.setLineWidth(0.25);
-  pdf.rect(tableX, tableTop, tableW, gridBottom - tableTop, "S");
-  // Horizontal lines under header and between rows
-  for (let r = 0; r <= dataRows; r++) {
-    const ly = tableTop + headH + r * rowH;
-    pdf.line(tableX, ly, tableX + tableW, ly);
-  }
-  // Vertical column separators
-  let vx = tableX;
-  for (let i = 0; i < cW.length - 1; i++) {
-    vx += cW[i];
-    pdf.line(vx, tableTop, vx, gridBottom);
-  }
-  if (input.vertices.length > shownVerts.length) {
-    pdf.setFontSize(6.5);
-    pdf.setTextColor(...muted);
-    pdf.text(
-      `+${input.vertices.length - shownVerts.length} more points`,
-      leftX + 2,
-      colTop + blockH - 2.5,
-    );
-  }
-
-  // Right: details
-  drawRoundedBox(rightX, colTop, colW, detailsH);
+  const colTop = y;
+  drawRoundedBox(leftX, colTop, colW, detailsH);
   let dy = colTop + detailPad + 3.5;
   wrappedDetails.forEach((wrapped, i) => {
     pdf.setFont("helvetica", i === 0 ? "bold" : "normal");
     pdf.setFontSize(i === 0 ? 9 : 8);
-    pdf.setTextColor(i === 0 ? ink[0] : 40, i === 0 ? ink[1] : 40, i === 0 ? ink[2] : 40);
-    pdf.text(wrapped, rightX + detailPad, dy);
+    pdf.setTextColor(
+      i === 0 ? ink[0] : 40,
+      i === 0 ? ink[1] : 40,
+      i === 0 ? ink[2] : 40,
+    );
+    pdf.text(wrapped, leftX + detailPad, dy);
     dy += wrapped.length * 4.2 + (i === 0 ? 1 : 0.5);
   });
 
-  // Right: sides under details
-  const sidesTop = colTop + detailsH + 2;
-  drawRoundedBox(rightX, sidesTop, colW, sidesH);
+  drawRoundedBox(rightX, colTop, colW, sidesH);
   pdf.setFillColor(240, 245, 247);
-  pdf.rect(rightX, sidesTop, colW, sidesHeaderH, "F");
+  pdf.rect(rightX, colTop, colW, sidesHeaderH, "F");
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(8);
   pdf.setTextColor(...ink);
-  pdf.text("Side lengths", rightX + 2, sidesTop + 4.2);
+  pdf.text("Side lengths", rightX + 2, colTop + 4.2);
 
   const sidePadX = 1;
   const sideTableX = rightX + sidePadX;
   const sideTableW = colW - sidePadX * 2;
   const sideLabelW = sideTableW * 0.62;
-  const sideGridTop = sidesTop + sidesHeaderH;
+  const sideGridTop = colTop + sidesHeaderH;
   const sideCount = Math.max(input.sides.length, 1);
   const sideGridBottom = sideGridTop + sideCount * sideRowH;
 
@@ -337,7 +354,6 @@ export async function buildReportPdfBlob(
     });
   }
 
-  // Side table grid lines (row + column)
   pdf.setDrawColor(...line);
   pdf.setLineWidth(0.25);
   pdf.rect(sideTableX, sideGridTop, sideTableW, sideGridBottom - sideGridTop, "S");
@@ -352,12 +368,17 @@ export async function buildReportPdfBlob(
     sideGridBottom,
   );
 
-  y = colTop + blockH + 5;
+  y = colTop + metaH + 5;
 
   // —— Map grid (match CSS: 100 left span 2, 500/1k right, 1.5k full × 2 rows) ——
   const maps = input.maps.slice(0, 4);
   if (maps.length) {
-    const footerReserve = 14;
+    // Maps need a solid band — start a new page when little room remains.
+    if (y > pageH - footerReserve - 90) {
+      stampFooter();
+      pdf.addPage();
+      y = margin;
+    }
     const avail = pageH - footerReserve - y;
     const row1 = Math.min(36, avail * 0.22);
     const row2 = row1;
