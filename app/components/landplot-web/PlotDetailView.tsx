@@ -7,6 +7,7 @@ import { sideLengths } from "@/lib/landplot-web/geometry";
 import type { CoordinateSettings } from "@/lib/landplot-web/crs";
 import { describeCrs, isGeographic } from "@/lib/landplot-web/crs";
 import { toWgs84Vertices } from "@/lib/landplot-web/transform";
+import { compressImageFile } from "@/lib/landplot-web/image-compress";
 import PlotMapOverlay from "./PlotMapOverlay";
 import PlotColorPicker, {
   DEFAULT_PLOT_STYLE,
@@ -49,12 +50,17 @@ type Props = {
 };
 
 async function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("Could not read picture."));
-    reader.readAsDataURL(file);
-  });
+  // Compress before storing — localStorage is small (~5MB shared).
+  try {
+    return await compressImageFile(file, { maxEdge: 1280, quality: 0.68 });
+  } catch {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Could not read picture."));
+      reader.readAsDataURL(file);
+    });
+  }
 }
 
 /** Full-screen saved/review detail — matches phone/PC SavedPlotDetailScreen. */

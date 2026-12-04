@@ -250,33 +250,43 @@ export default function WebAdSlot({
     return (
       <div
         ref={hostRef}
-        className={`mx-auto overflow-hidden transition-[min-height,margin,padding,opacity] duration-300 ${className}`}
+        className={`mx-auto overflow-hidden relative transition-[min-height,margin,padding,opacity] duration-300 ${className}`}
         style={{
           maxWidth: isBanner ? "100%" : width,
           width: isVertical ? width : "100%",
           minWidth: isVertical ? width : isBanner ? 320 : undefined,
-          minHeight: show ? (isBanner ? 50 : height) : 0,
+          minHeight: show ? (isBanner ? 90 : height) : 0,
           height: collapseUntilReady && !filled ? 0 : isVertical ? height : undefined,
           opacity: show ? 1 : 0,
           marginBottom: collapseUntilReady && !filled ? 0 : undefined,
+          background: show ? "#f3eee6" : undefined,
         }}
         aria-hidden={!show}
         data-lp-ad-slot={slot}
         data-lp-ad-unit={unit}
       >
+        {/* Reserved space while AdSense decides / retries (new sites often unfilled). */}
+        {show && !filled ? (
+          <div
+            className="absolute inset-0 flex items-center justify-center pointer-events-none text-[10px] uppercase tracking-[0.16em] font-bold opacity-40"
+            style={{ color: "#1F4E5F" }}
+          >
+            Advertisement
+          </div>
+        ) : null}
         <ins
           key={`${reactId}-${insKey}`}
           className="adsbygoogle"
           style={{
-            display: "inline-block",
-            width: isVertical ? width : "100%",
-            height: isBanner ? 90 : height,
-            minWidth: isBanner ? 320 : isVertical ? width : 250,
-            minHeight: isBanner ? 50 : height,
+            display: "block",
+            width: isVertical ? `${width}px` : "100%",
+            height: isBanner ? "90px" : `${height}px`,
+            minWidth: isBanner ? "320px" : isVertical ? `${width}px` : "250px",
+            minHeight: isBanner ? "90px" : `${height}px`,
           }}
           data-ad-client={client}
           data-ad-slot={unit}
-          data-ad-format={format}
+          data-ad-format={isVertical ? "vertical" : "auto"}
           data-full-width-responsive={isVertical ? "false" : "true"}
         />
       </div>

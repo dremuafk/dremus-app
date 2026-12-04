@@ -41,6 +41,11 @@ import {
   type ImportedRecord,
 } from "@/lib/landplot-web/io";
 import { readPictureText } from "@/lib/landplot-web/picture-text";
+import {
+  deletePlotPictures,
+  hydratePlotPictures,
+  persistPicturesSafe,
+} from "@/lib/landplot-web/picture-store";
 import { pointsForMap } from "@/lib/landplot-web/transform";
 import ImportMenu, { type ImportMenuChoice } from "./ImportMenu";
 import PlotDetailView, { type DetailPlot } from "./PlotDetailView";
@@ -175,24 +180,6 @@ function plotMapView(
   return { lat, lng, zoom: 16 };
 }
 
-/** Home destination: focused/newest plot, else saved country (never a stale pan). */
-function resolveHomeMapView(
-  plots: SavedPlot[],
-  country: CountryRegion,
-  crsFor: (p: SavedPlot) => CoordinateSettings,
-  focusId?: string | null,
-): MapView {
-  const plot = focusSavedPlot(plots, focusId);
-  if (plot) {
-    const fromPlot = plotMapView(plot, crsFor);
-    if (fromPlot) return { ...fromPlot, countryCode: country.code };
-  }
-  const c = countryMapView(country);
-  return { ...c, countryCode: country.code };
-}
-
-const WORLD_MAP_VIEW: MapView = { lat: 8, lng: 20, zoom: 2 };
-
 function formatAreaPref(m2: number | null, unit: DisplayPrefs["areaUnit"]): string {
   if (m2 == null || !Number.isFinite(m2)) return "—";
   switch (unit) {
@@ -247,8 +234,19 @@ function loadPlots(): SavedPlot[] {
   }
 }
 
+/** Metadata only in localStorage — pictures go to IndexedDB (local, much larger). */
+function plotsMetaForStorage(plots: SavedPlot[]): SavedPlot[] {
+  return plots.map((p) => ({ ...p, pictures: [] }));
+}
+
 function savePlots(plots: SavedPlot[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(plots));
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify(plotsMetaForStorage(plots)),
+  );
+  void Promise.all(
+    plots.map((p) => persistPicturesSafe(p.id, p.pictures ?? [])),
+  );
 }
 
 function loadCrs(): CoordinateSettings {
@@ -342,13 +340,6 @@ export default function LandPlotWebApp() {
     [crs],
   );
 
-  /** Focused/newest plot, else saved country — used for home intro glide. */
-  const homeIntroTarget = useMemo(
-    () =>
-      resolveHomeMapView(plots, activeCountry, crsForPlotMemo, lastFocusId),
-    [plots, activeCountry, crsForPlotMemo, lastFocusId],
-  );
-
   /** Home map draws the focused/newest saved plot (draft rows stay for New plot). */
   const homeMapPoints = useMemo(() => {
     const focus = focusSavedPlot(plots, lastFocusId);
@@ -438,16 +429,25 @@ export default function LandPlotWebApp() {
     const country =
       COUNTRIES.find((c) => c.code === loadedDisplay.countryCode) ??
       COUNTRIES[0];
-    const crsFor = (plot: SavedPlot) =>
-      plot.crs ??
-      CRS_PRESETS.find((c) => c.id === plot.crsId) ??
-      loadedCrs;
     const focusId = loadLastFocusId();
     setLastFocusId(focusId);
-    const view = resolveHomeMapView(loadedPlots, country, crsFor, focusId);
+    // Always open Home at the Settings country — never auto-zoom into a plot.
+    const view = {
+      ...countryMapView(country),
+      countryCode: country.code,
+    };
     setHomeMapView(view);
     persistMapView(view);
     setPrefsReady(true);
+    void hydratePlotPictures(loadedPlots).then((hydrated) => {
+      setPlots(hydrated);
+      // One-time migration: rewrite localStorage without embedded picture blobs.
+      try {
+        savePlots(hydrated);
+      } catch {
+        /* ignore */
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -461,15 +461,12 @@ export default function LandPlotWebApp() {
       if (patch.countryCode && patch.countryCode !== prev.countryCode) {
         const country =
           COUNTRIES.find((c) => c.code === next.countryCode) ?? COUNTRIES[0];
-        // Only jump the map to the country when there is no saved plot to focus.
-        if (!newestSavedPlot(plots)) {
-          const view = {
-            ...countryMapView(country),
-            countryCode: country.code,
-          };
-          setHomeMapView(view);
-          persistMapView(view);
-        }
+        const view = {
+          ...countryMapView(country),
+          countryCode: country.code,
+        };
+        setHomeMapView(view);
+        persistMapView(view);
         setMapSeed((s) => s + 1);
       }
       return next;
@@ -614,7 +611,7 @@ export default function LandPlotWebApp() {
         savePlots(next);
       } catch {
         showToast(
-          "Could not store all pictures (storage full). Try fewer or smaller photos.",
+          "Could not save plot metadata. Try removing unused plots.",
           "warn",
         );
       }
@@ -726,6 +723,7 @@ export default function LandPlotWebApp() {
     const next = plots.filter((p) => p.id !== id);
     setPlots(next);
     savePlots(next);
+    void deletePlotPictures(id);
     if (selectedId === id) setSelectedId(null);
     if (lastFocusId === id) {
       const fallback = newestSavedPlot(next);
@@ -1325,8 +1323,7 @@ export default function LandPlotWebApp() {
         </header>
       ) : null}
 
-      {/* Keep home map mounted across tabs so the world→plot intro runs only once
-          per page load, and the camera stays where the user left it. */}
+      {/* Keep home map mounted across tabs so the camera stays where the user left it. */}
       <div
         className={`flex-1 min-h-0 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] ${
           tab === "home" ? "flex" : "hidden"
@@ -1334,13 +1331,14 @@ export default function LandPlotWebApp() {
         aria-hidden={tab !== "home"}
       >
         <div className="flex-1 min-h-0 flex gap-2 px-2 pt-2">
-          <aside className="hidden xl:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
+          <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
             <WebAdSlot slot="vertical" />
+            <WebAdSlot slot="rectangle" />
           </aside>
           <div className="flex-1 min-h-0 min-w-0 relative">
             {prefsReady ? (
               <PlotGoogleMap
-                key={`home-map-${mapSeed}`}
+                key={`home-map-${mapSeed}-${activeCountry.code}`}
                 points={homeMapPoints}
                 mode="wgs84"
                 fill
@@ -1354,16 +1352,11 @@ export default function LandPlotWebApp() {
                   rememberFocus(id, plots.find((p) => p.id === id));
                 }}
                 initialCenter={{
-                  lat: WORLD_MAP_VIEW.lat,
-                  lng: WORLD_MAP_VIEW.lng,
+                  lat: homeMapView.lat,
+                  lng: homeMapView.lng,
                 }}
-                initialZoom={WORLD_MAP_VIEW.zoom}
-                introTarget={{
-                  lat: homeIntroTarget.lat,
-                  lng: homeIntroTarget.lng,
-                  zoom: homeIntroTarget.zoom,
-                }}
-                fitAfterIntro
+                initialZoom={homeMapView.zoom}
+                autoFitPoints={false}
                 initialStyle={
                   display.mapType === "normal" ? "roadmap" : display.mapType
                 }
@@ -1508,31 +1501,25 @@ export default function LandPlotWebApp() {
               </div>
             ) : null}
           </div>
-          <aside className="hidden xl:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
+          <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px]">
             <WebAdSlot slot="vertical" />
+            <WebAdSlot slot="rectangle" />
           </aside>
         </div>
-        <div className="xl:hidden shrink-0 px-2 pb-1 pt-1 flex justify-center min-h-0">
-          <WebAdSlot
-            slot="banner"
-            collapseUntilReady
-            className="w-full max-w-[728px]"
-          />
+        <div className="shrink-0 px-2 pb-1 pt-1 flex justify-center min-h-[90px] bg-white/80 border-t border-[#E2DDD4]">
+          <WebAdSlot slot="banner" className="w-full max-w-[728px]" />
         </div>
       </div>
 
       {tab !== "home" ? (
         <div className="flex-1 min-h-0 w-full max-w-[1200px] mx-auto px-3 pt-4 pb-24 flex flex-col gap-2 overflow-hidden">
-          <div className="xl:hidden shrink-0 flex justify-center">
-            <WebAdSlot
-              slot="banner"
-              collapseUntilReady
-              className="w-full max-w-[728px]"
-            />
+          <div className="shrink-0 flex justify-center min-h-[90px]">
+            <WebAdSlot slot="banner" className="w-full max-w-[728px]" />
           </div>
           <div className="flex-1 min-h-0 flex gap-3 items-stretch overflow-hidden">
-          <aside className="hidden xl:flex self-start flex-col gap-3 shrink-0 w-[160px] max-h-full overflow-y-auto">
+          <aside className="hidden lg:flex self-start flex-col gap-3 shrink-0 w-[160px] max-h-full overflow-y-auto">
             <WebAdSlot slot="vertical" />
+            <WebAdSlot slot="rectangle" />
           </aside>
 
           <main className="flex-1 min-w-0 max-w-3xl mx-auto flex flex-col min-h-0 overflow-hidden">
@@ -2050,8 +2037,9 @@ Addis Ababa`}
             )}
           </main>
 
-          <aside className="hidden xl:flex sticky top-20 flex-col gap-3 shrink-0 w-[160px]">
+          <aside className="hidden lg:flex sticky top-20 flex-col gap-3 shrink-0 w-[160px]">
             <WebAdSlot slot="vertical" />
+            <WebAdSlot slot="rectangle" />
           </aside>
           </div>
         </div>
@@ -2358,8 +2346,8 @@ Addis Ababa`}
                   savePlots(list);
                 } catch {
                   showToast(
-                    "Storage full — try fewer or smaller pictures.",
-                    "warn",
+                    "Could not save plot metadata. Try removing unused plots.",
+                    "error",
                   );
                 }
                 return list;

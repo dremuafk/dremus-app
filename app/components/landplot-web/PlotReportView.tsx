@@ -87,19 +87,21 @@ function chunkPictures(pics: string[]): string[][] {
   return pages;
 }
 
-function ReportFooter() {
+function ReportFooter({ logoSrc }: { logoSrc: string }) {
   return (
-    <div className="landplot-report-footer flex items-center justify-between gap-2 pt-2 mt-auto border-t border-[#E2DDD4]">
-      <div className="flex items-center gap-2 min-w-0">
+    <div className="landplot-report-footer flex items-center justify-between gap-2 pt-3 mt-auto border-t border-[#E2DDD4] shrink-0">
+      <div className="flex items-center gap-2.5 min-w-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={LOGO}
-          alt=""
-          width={28}
-          height={28}
-          className="w-7 h-7 object-contain shrink-0"
+          src={logoSrc}
+          alt="LandPlot Mapper"
+          width={40}
+          height={40}
+          crossOrigin="anonymous"
+          className="w-10 h-10 object-contain shrink-0 bg-white"
+          style={{ imageRendering: "auto" }}
         />
-        <span className="text-[12px] font-bold truncate" style={{ color: ink }}>
+        <span className="text-[13px] font-bold truncate" style={{ color: ink }}>
           LandPlot Mapper
         </span>
       </div>
@@ -147,8 +149,46 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
   const pictures = (plot.pictures ?? []).filter(Boolean);
   const photoPages = useMemo(() => chunkPictures(pictures), [pictures]);
 
-  // Put the smaller block (sides vs notes) under the shorter top column.
-  const sidesUnderDetails = sides.length <= 6 && verts.length > 8;
+  const [logoDataUrl, setLogoDataUrl] = useState<string>(LOGO);
+
+  // Rasterize logo onto an opaque canvas so jsPDF/html2canvas never clip transparency.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        const loaded = new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error("logo load failed"));
+        });
+        img.src = LOGO;
+        await loaded;
+        if (cancelled) return;
+        const size = 256;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, size, size);
+        const scale = Math.min(size / img.naturalWidth, size / img.naturalHeight);
+        const w = img.naturalWidth * scale;
+        const h = img.naturalHeight * scale;
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        const dataUrl = canvas.toDataURL("image/png");
+        canvas.width = 0;
+        canvas.height = 0;
+        if (!cancelled && dataUrl.startsWith("data:")) setLogoDataUrl(dataUrl);
+      } catch {
+        /* keep asset path fallback */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -208,8 +248,41 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
       const margin = 8;
+      const footerH = 14;
       const usableW = pageW - margin * 2;
-      const usableH = pageH - margin * 2;
+      const usableH = pageH - margin * 2 - footerH;
+      const logoFmt = logoDataUrl.includes("image/jpeg") ? "JPEG" : "PNG";
+
+      const stampFooter = () => {
+        const logoSize = 9;
+        const y = pageH - margin;
+        try {
+          if (logoDataUrl.startsWith("data:")) {
+            pdf.addImage(
+              logoDataUrl,
+              logoFmt,
+              margin,
+              y - logoSize,
+              logoSize,
+              logoSize,
+              undefined,
+              "FAST",
+            );
+          }
+        } catch {
+          /* logo optional */
+        }
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(10);
+        pdf.setTextColor(31, 78, 95);
+        pdf.text("LandPlot Mapper", margin + logoSize + 2.5, y - 3);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(8);
+        pdf.setTextColor(120, 120, 120);
+        pdf.text("dremuafk.github.io", pageW - margin, y - 3, {
+          align: "right",
+        });
+      };
 
       const addCanvasPage = (
         canvas: HTMLCanvasElement,
@@ -226,6 +299,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
         const y = margin + (usableH - h) / 2;
         if (!first) pdf.addPage();
         pdf.addImage(img, "JPEG", x, y, w, h);
+        stampFooter();
       };
 
       addCanvasPage(coverCanvas, true);
@@ -517,13 +591,10 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
               </div>
 
               <div className="grid gap-3 md:grid-cols-2 items-start">
-                <div className="space-y-2">
-                  {coordsTable}
-                  {!sidesUnderDetails ? sidesTable : null}
-                </div>
-                <div className="space-y-2">
+                <div className="space-y-2 min-w-0">{coordsTable}</div>
+                <div className="space-y-2 min-w-0">
                   {detailsBlock}
-                  {sidesUnderDetails ? sidesTable : null}
+                  {sidesTable}
                 </div>
               </div>
 
@@ -575,7 +646,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
                 </div>
               </div>
 
-              <ReportFooter />
+              <ReportFooter logoSrc={logoDataUrl} />
             </div>
 
             {/* —— PHOTO PAGES —— */}
@@ -619,7 +690,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
                       />
                     ))}
                   </div>
-                  <ReportFooter />
+                  <ReportFooter logoSrc={logoDataUrl} />
                 </div>
               );
             })}

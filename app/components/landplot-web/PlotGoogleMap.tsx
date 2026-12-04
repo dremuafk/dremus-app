@@ -38,6 +38,8 @@ type Props = {
   introTarget?: { lat: number; lng: number; zoom: number };
   /** After intro, fit the camera to the plot polygon when possible. */
   fitAfterIntro?: boolean;
+  /** When false, never auto fitBounds to overlays (home stays on country view). */
+  autoFitPoints?: boolean;
   /** When false, map stays mounted but hidden; used to invalidate size on show. */
   visible?: boolean;
   /** All saved plots to draw (home). Tap fires onPlotTap. */
@@ -106,6 +108,7 @@ export default function PlotGoogleMap({
   initialZoom = 15,
   introTarget,
   fitAfterIntro = false,
+  autoFitPoints = true,
   visible = true,
   plotOverlays,
   onPlotTap,
@@ -588,6 +591,7 @@ export default function PlotGoogleMap({
       overlayRef.current = group;
 
       const mayFit =
+        autoFitPoints &&
         !introBusyRef.current &&
         (!introTargetRef.current || (fitAfterIntro && introDone));
       if (mayFit && allBounds.length) {
@@ -609,6 +613,7 @@ export default function PlotGoogleMap({
     fillColor,
     strokeColor,
     fitAfterIntro,
+    autoFitPoints,
     introDone,
   ]);
 
