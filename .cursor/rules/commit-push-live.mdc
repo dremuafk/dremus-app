@@ -1,0 +1,15 @@
+---
+description: After major website changes, commit and push so GitHub Pages goes live
+alwaysApply: true
+---
+
+# Commit and push for live site
+
+After finishing a major change (features, fixes, ads, map, report, root Pages home), do not stop at a local commit.
+
+1. Commit the relevant files with a clear message.
+2. `git push origin HEAD` so GitHub Pages / the live site updates.
+3. If root site files changed in `dremuafk.github.io`, commit and push that repo too.
+4. Tell the user the commit hash(es) and that live may take a minute; suggest a hard refresh.
+
+Do not wait for the user to ask to push unless they explicitly said not to publish yet.
