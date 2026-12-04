@@ -122,14 +122,38 @@ function fixLeafletTransforms(root: ParentNode) {
   });
 }
 
+function safeCanvasDataUrl(
+  canvas: HTMLCanvasElement,
+  type = "image/png",
+  quality?: number,
+): string | null {
+  try {
+    return canvas.toDataURL(type, quality);
+  } catch {
+    // Tainted canvas (cross-origin tiles without CORS).
+    return null;
+  }
+}
+
+/** Load a tile via CORS so drawing it does not taint the snapshot canvas. */
+function loadCorsImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 /**
- * Snapshot a Leaflet container by drawing the tiles/SVG that are already on
- * screen — matches what the user sees, avoids html2canvas transform bugs.
+ * Snapshot a Leaflet container by redrawing CORS tiles + overlays.
+ * Returns null if the canvas would be tainted / empty of basemap.
  */
 async function snapshotLeafletContainer(
   mapEl: HTMLElement,
   scale = 2,
-): Promise<HTMLCanvasElement> {
+): Promise<HTMLCanvasElement | null> {
   const rect = mapEl.getBoundingClientRect();
   const w = Math.max(1, Math.round(rect.width));
   const h = Math.max(1, Math.round(rect.height));
@@ -137,70 +161,70 @@ async function snapshotLeafletContainer(
   canvas.width = Math.round(w * scale);
   canvas.height = Math.round(h * scale);
   const ctx = canvas.getContext("2d");
-  if (!ctx) return canvas;
+  if (!ctx) return null;
   ctx.scale(scale, scale);
   ctx.fillStyle = "#e8eef1";
   ctx.fillRect(0, 0, w, h);
 
-  const drawNode = async (node: Element) => {
+  let drewTile = false;
+
+  const tiles = Array.from(
+    mapEl.querySelectorAll<HTMLImageElement>(".leaflet-tile-pane img"),
+  );
+  for (const node of tiles) {
     const r = node.getBoundingClientRect();
     const x = r.left - rect.left;
     const y = r.top - rect.top;
-    if (r.width < 1 || r.height < 1) return;
-    if (node instanceof HTMLCanvasElement) {
-      try {
-        ctx.drawImage(node, x, y, r.width, r.height);
-      } catch {
-        /* tainted */
-      }
-      return;
+    if (r.width < 1 || r.height < 1 || !node.src) continue;
+    const corsImg = await loadCorsImage(node.src);
+    if (!corsImg) continue;
+    try {
+      ctx.drawImage(corsImg, x, y, r.width, r.height);
+      drewTile = true;
+    } catch {
+      /* skip */
     }
-    if (node instanceof HTMLImageElement) {
-      if (!node.complete || node.naturalWidth < 1) return;
-      try {
-        ctx.drawImage(node, x, y, r.width, r.height);
-      } catch {
-        /* cors */
-      }
-      return;
-    }
-    if (node instanceof SVGElement) {
-      try {
-        const xml = new XMLSerializer().serializeToString(node);
-        const blob = new Blob([xml], {
-          type: "image/svg+xml;charset=utf-8",
-        });
-        const url = URL.createObjectURL(blob);
-        const img = new Image();
-        await new Promise<void>((resolve, reject) => {
-          img.onload = () => resolve();
-          img.onerror = () => reject(new Error("svg"));
-          img.src = url;
-        });
-        ctx.drawImage(img, x, y, r.width, r.height);
-        URL.revokeObjectURL(url);
-      } catch {
-        /* ignore */
-      }
-    }
-  };
+  }
 
-  // Tiles first, then vector overlays, then markers.
-  const tiles = Array.from(mapEl.querySelectorAll(".leaflet-tile-pane img"));
-  for (const n of tiles) await drawNode(n);
+  // Vector overlays (preferCanvas polygons/markers).
   const canvases = Array.from(
-    mapEl.querySelectorAll(".leaflet-overlay-pane canvas"),
+    mapEl.querySelectorAll<HTMLCanvasElement>(".leaflet-overlay-pane canvas"),
   );
-  for (const n of canvases) await drawNode(n);
-  const svgs = Array.from(mapEl.querySelectorAll(".leaflet-overlay-pane svg"));
-  for (const n of svgs) await drawNode(n);
-  const markers = Array.from(
-    mapEl.querySelectorAll(
-      ".leaflet-marker-pane img, .leaflet-marker-icon, .leaflet-marker-shadow",
-    ),
-  );
-  for (const n of markers) await drawNode(n);
+  for (const node of canvases) {
+    const r = node.getBoundingClientRect();
+    const x = r.left - rect.left;
+    const y = r.top - rect.top;
+    if (r.width < 1 || r.height < 1) continue;
+    try {
+      ctx.drawImage(node, x, y, r.width, r.height);
+    } catch {
+      /* tainted overlay — skip */
+    }
+  }
 
+  const svgs = Array.from(
+    mapEl.querySelectorAll<SVGElement>(".leaflet-overlay-pane svg"),
+  );
+  for (const node of svgs) {
+    const r = node.getBoundingClientRect();
+    const x = r.left - rect.left;
+    const y = r.top - rect.top;
+    if (r.width < 1 || r.height < 1) continue;
+    try {
+      const xml = new XMLSerializer().serializeToString(node);
+      const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const img = await loadCorsImage(url);
+      URL.revokeObjectURL(url);
+      if (img) ctx.drawImage(img, x, y, r.width, r.height);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // Ensure export won't throw later.
+  if (!safeCanvasDataUrl(canvas)) return null;
+  if (!drewTile && canvases.length === 0 && svgs.length === 0) return null;
   return canvas;
 }
 
@@ -218,9 +242,12 @@ async function replaceMapsWithSnapshots(
     const h = mapEl.offsetHeight;
     if (w < 8 || h < 8) continue;
     const snap = await snapshotLeafletContainer(mapEl, 2);
+    const dataUrl = snap ? safeCanvasDataUrl(snap) : null;
+    if (!dataUrl) continue;
+
     const img = document.createElement("img");
     img.alt = "";
-    img.src = snap.toDataURL("image/png");
+    img.src = dataUrl;
     img.width = w;
     img.height = h;
     img.style.cssText = `display:block;width:${w}px;height:${h}px;object-fit:fill;`;
@@ -286,8 +313,17 @@ function addCanvasAsPdfPages(
       sliceH,
     );
     const hMm = (slice.height / canvas.width) * usableW;
+    const dataUrl =
+      safeCanvasDataUrl(slice, "image/jpeg", 0.92) ||
+      safeCanvasDataUrl(slice, "image/png");
+    if (!dataUrl) {
+      throw new Error(
+        "Could not export the report image. Try again after the maps finish loading.",
+      );
+    }
     if (!isFirst) pdf.addPage();
-    pdf.addImage(slice, "PNG", margin, margin, usableW, hMm, undefined, "FAST");
+    const fmt = dataUrl.startsWith("data:image/png") ? "PNG" : "JPEG";
+    pdf.addImage(dataUrl, fmt, margin, margin, usableW, hMm, undefined, "FAST");
     srcY += sliceH;
     isFirst = false;
   }
@@ -430,7 +466,8 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
     return html2canvas(el, {
       scale: 2,
       useCORS: true,
-      allowTaint: true,
+      // Never taint the capture canvas — that breaks toDataURL / Save PDF.
+      allowTaint: false,
       backgroundColor: "#ffffff",
       logging: false,
       imageTimeout: 15000,

@@ -66,15 +66,17 @@ export default function ReportMapPanel({
         touchZoom: false,
         preferCanvas: true,
       });
+      // Esri imagery supports CORS so PDF capture can call toDataURL safely.
+      // (Google tiles taint the canvas and crash Save PDF.)
       const tiles = L.tileLayer(
-        "https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
         {
-          subdomains: ["0", "1", "2", "3"],
-          maxZoom: 20,
-          maxNativeZoom: 20,
-          detectRetina: true,
+          maxZoom: 19,
+          maxNativeZoom: 19,
+          crossOrigin: true,
           updateWhenIdle: true,
           keepBuffer: 2,
+          attribution: "Esri",
         },
       );
       tiles.addTo(map);
