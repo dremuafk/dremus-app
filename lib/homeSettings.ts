@@ -67,17 +67,35 @@ function mapHomeSettings(data: Record<string, unknown> | undefined): HomeSetting
   };
 }
 
+let homeSettingsInflight: Promise<HomeSettings> | null = null;
+let homeSettingsCache: HomeSettings | null = null;
+
 export async function loadHomeSettings(): Promise<HomeSettings> {
-  try {
-    const snap = await getDoc(doc(db, "site_content", "home"));
-    if (!snap.exists()) return { ...defaultHomeSettings };
-    return mapHomeSettings(snap.data() as Record<string, unknown>);
-  } catch {
-    return { ...defaultHomeSettings };
-  }
+  if (homeSettingsCache) return homeSettingsCache;
+  if (homeSettingsInflight) return homeSettingsInflight;
+
+  homeSettingsInflight = (async () => {
+    try {
+      const snap = await getDoc(doc(db, "site_content", "home"));
+      if (!snap.exists()) return { ...defaultHomeSettings };
+      return mapHomeSettings(snap.data() as Record<string, unknown>);
+    } catch {
+      return { ...defaultHomeSettings };
+    }
+  })()
+    .then((settings) => {
+      homeSettingsCache = settings;
+      return settings;
+    })
+    .finally(() => {
+      homeSettingsInflight = null;
+    });
+
+  return homeSettingsInflight;
 }
 
 export async function saveHomeSettings(settings: HomeSettings): Promise<void> {
+  homeSettingsCache = null;
   await setDoc(
     doc(db, "site_content", "home"),
     {

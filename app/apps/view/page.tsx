@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import InnerPageShell from "../../components/InnerPageShell";
 import AppDetailView from "../../components/AppDetailView";
+import { AppDetailSkeleton } from "../../components/Skeleton";
 import { loadPublicAppById, type SiteApp } from "@/lib/catalog";
 import { apps as staticApps } from "@/lib/apps";
 
@@ -50,9 +51,7 @@ function DetailBody() {
   }, [id]);
 
   if (loading && !app) {
-    return (
-      <div className="min-h-[50vh] flex items-center justify-center text-[#152238]">Loading app…</div>
-    );
+    return <AppDetailSkeleton />;
   }
 
   if (missing || !app) {
@@ -72,7 +71,7 @@ function DetailBody() {
 export default function AppViewPage() {
   return (
     <InnerPageShell>
-      <Suspense fallback={<div className="min-h-[50vh] flex items-center justify-center">Loading…</div>}>
+      <Suspense fallback={<AppDetailSkeleton />}>
         <DetailBody />
       </Suspense>
     </InnerPageShell>

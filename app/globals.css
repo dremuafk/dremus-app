@@ -168,3 +168,21 @@ html {
     animation: none;
   }
 }
+
+/* Skeleton placeholders — soft pulse matching cream surfaces */
+@keyframes skeleton-shimmer {
+  0% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+
+.animate-pulse {
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+}

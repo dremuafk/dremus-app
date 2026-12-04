@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import Navbar from "./components/Navbar";
 import MobNavbar from "./components/MobNavbar";
 import Banner from "./components/home/Banner";
 import IntroSection from "./components/home/IntroSection";
 import AppsSection from "./components/home/AppsSection";
-import PlatformsSection from "./components/home/PlatformsSection";
-import PartnersSection from "./components/home/PartnersSection";
+import DeferredHomeSections from "./components/DeferredHomeSections";
 import Footer from "./components/Footer";
-import SmoothScroll from "./components/SmoothScroll";
 import ScrollToTop from "./components/ScrollToTop";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN, SITE_URL } from "@/lib/site";
 import { appDetailPath, apps } from "@/lib/apps";
+
+const SmoothScroll = dynamic(() => import("./components/SmoothScroll"), {
+  ssr: false,
+});
 
 export const metadata: Metadata = {
   title: { absolute: `${SITE_NAME} — Desktop & Android apps` },
@@ -69,8 +72,7 @@ export default function Home() {
       <div className="w-full absolute bg-black mt-[100vh] z-10" data-scroll-extent>
         <IntroSection />
         <AppsSection />
-        <PlatformsSection />
-        <PartnersSection />
+        <DeferredHomeSections />
         <Footer />
       </div>
       <ScrollToTop />

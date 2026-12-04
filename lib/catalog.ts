@@ -319,23 +319,41 @@ export async function loadPublicAppById(id: string): Promise<SiteApp | null> {
 }
 
 /** Public catalog: Firestore when available, else static fallback. */
+let publicAppsInflight: Promise<SiteApp[]> | null = null;
+let publicAppsCache: SiteApp[] | null = null;
+
+/** Shared public catalog fetch — dedupes Banner/AppsSection/AppsCatalog on one visit. */
 export async function loadPublicApps(): Promise<SiteApp[]> {
+  if (publicAppsCache) return publicAppsCache;
+  if (publicAppsInflight) return publicAppsInflight;
+
   const local = staticAsSiteApps();
-  try {
-    const snap = await getDocs(collection(db, "site_apps"));
-    if (snap.empty) {
+  publicAppsInflight = (async () => {
+    try {
+      const snap = await getDocs(collection(db, "site_apps"));
+      if (snap.empty) {
+        return local.filter((a) => a.visible);
+      }
+      return mergeWithLocalMedia(
+        snap.docs
+          .map((d) => mapApp(d.id, d.data()))
+          .filter((a) => a.visible)
+          .sort((a, b) => a.sortOrder - b.sortOrder),
+        local,
+      );
+    } catch {
       return local.filter((a) => a.visible);
     }
-    return mergeWithLocalMedia(
-      snap.docs
-        .map((d) => mapApp(d.id, d.data()))
-        .filter((a) => a.visible)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-      local,
-    );
-  } catch {
-    return local.filter((a) => a.visible);
-  }
+  })()
+    .then((list) => {
+      publicAppsCache = list;
+      return list;
+    })
+    .finally(() => {
+      publicAppsInflight = null;
+    });
+
+  return publicAppsInflight;
 }
 
 export async function loadAllAppsAdmin(): Promise<SiteApp[]> {
@@ -371,6 +389,7 @@ export async function seedAppsFromStatic(): Promise<void> {
 }
 
 export async function saveSiteApp(app: SiteApp): Promise<void> {
+  publicAppsCache = null;
   const { id, updatedAt: _u, ...rest } = app;
   const optionalUrl = (value?: string) => {
     const trimmed = value?.trim() || "";
@@ -429,11 +448,13 @@ export async function saveSiteApp(app: SiteApp): Promise<void> {
 }
 
 export async function deleteSiteApp(id: string): Promise<void> {
+  publicAppsCache = null;
   await deleteDoc(doc(db, "site_apps", id));
 }
 
 /** Persist catalog order. Index in the array becomes sortOrder on the site / home page. */
 export async function saveAppsOrder(orderedIds: string[]): Promise<void> {
+  publicAppsCache = null;
   await Promise.all(
     orderedIds.map((id, index) =>
       setDoc(

@@ -217,35 +217,54 @@ export function getDefaultAbout(): AboutContent {
   };
 }
 
+let aboutInflight: Promise<AboutContent> | null = null;
+let aboutCache: AboutContent | null = null;
+
 export async function loadAboutContent(): Promise<AboutContent> {
-  try {
-    const snap = await getDoc(doc(db, "site_content", "about"));
-    if (!snap.exists()) return getDefaultAbout();
+  if (aboutCache) return aboutCache;
+  if (aboutInflight) return aboutInflight;
 
-    const data = snap.data() as Record<string, unknown>;
-    const mapped = mapAbout(data);
-    const version = typeof data.contentVersion === "number" ? data.contentVersion : 0;
+  aboutInflight = (async () => {
+    try {
+      const snap = await getDoc(doc(db, "site_content", "about"));
+      if (!snap.exists()) return getDefaultAbout();
 
-    // Older personal drafts keep contact details; refresh story + imagery from the packaged studio pack.
-    if (version < ABOUT_CONTENT_VERSION) {
-      const fresh = getDefaultAbout();
-      return {
-        ...fresh,
-        email: mapped.email,
-        phone: mapped.phone,
-        telegram: mapped.telegram,
-        location: mapped.location,
-        slideOverlay: mapped.slideOverlay,
-      };
+      const data = snap.data() as Record<string, unknown>;
+      const mapped = mapAbout(data);
+      const version =
+        typeof data.contentVersion === "number" ? data.contentVersion : 0;
+
+      // Older personal drafts keep contact details; refresh story + imagery from the packaged studio pack.
+      if (version < ABOUT_CONTENT_VERSION) {
+        const fresh = getDefaultAbout();
+        return {
+          ...fresh,
+          email: mapped.email,
+          phone: mapped.phone,
+          telegram: mapped.telegram,
+          location: mapped.location,
+          slideOverlay: mapped.slideOverlay,
+        };
+      }
+
+      return mapped;
+    } catch {
+      return getDefaultAbout();
     }
+  })()
+    .then((content) => {
+      aboutCache = content;
+      return content;
+    })
+    .finally(() => {
+      aboutInflight = null;
+    });
 
-    return mapped;
-  } catch {
-    return getDefaultAbout();
-  }
+  return aboutInflight;
 }
 
 export async function saveAboutContent(content: AboutContent): Promise<void> {
+  aboutCache = null;
   const profile = content.profilePhoto?.url?.trim()
     ? { url: content.profilePhoto.url.trim(), alt: content.profilePhoto.alt || "Studio photo" }
     : null;

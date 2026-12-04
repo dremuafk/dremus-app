@@ -11,6 +11,7 @@ import {
 import { CONTACT_EMAIL, CONTACT_TELEGRAM } from "@/lib/apps";
 import { AuthProvider } from "./components/AuthProvider";
 import DeferredAdSense from "./components/DeferredAdSense";
+import RouteProgressHost from "./components/RouteProgressHost";
 import "./globals.css";
 
 const montserrat = Montserrat({
@@ -130,6 +131,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className={`${montserrat.variable} antialiased`}>
         <DeferredAdSense />
+        <RouteProgressHost />
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
