@@ -75,6 +75,7 @@ const STORAGE_KEY = "landplot-web-plots-v1";
 const CRS_KEY = "landplot-web-crs-v1";
 const DISPLAY_KEY = "landplot-web-display-v1";
 const MAP_VIEW_KEY = "landplot-web-map-view-v1";
+const LAST_FOCUS_KEY = "landplot-web-last-focus-v1";
 const ink = "#1F4E5F";
 const brass = "#8C6A3D";
 const paper = "#F7F5F2";
@@ -122,6 +123,19 @@ function persistMapView(view: MapView) {
   localStorage.setItem(MAP_VIEW_KEY, JSON.stringify(view));
 }
 
+function loadLastFocusId(): string | null {
+  try {
+    const id = localStorage.getItem(LAST_FOCUS_KEY);
+    return id && id.trim() ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistLastFocusId(id: string) {
+  localStorage.setItem(LAST_FOCUS_KEY, id);
+}
+
 function newestSavedPlot(plots: SavedPlot[]): SavedPlot | null {
   let newest: SavedPlot | null = null;
   for (const plot of plots) {
@@ -131,28 +145,44 @@ function newestSavedPlot(plots: SavedPlot[]): SavedPlot | null {
   return newest;
 }
 
-function newestPlotCentroid(
+/** Prefer last opened/saved plot, else newest by createdAt. */
+function focusSavedPlot(
   plots: SavedPlot[],
+  focusId?: string | null,
+): SavedPlot | null {
+  if (focusId) {
+    const hit = plots.find((p) => p.id === focusId && p.points.length > 0);
+    if (hit) return hit;
+  }
+  return newestSavedPlot(plots);
+}
+
+function plotMapView(
+  plot: SavedPlot,
   crsFor: (p: SavedPlot) => CoordinateSettings,
 ): MapView | null {
-  const newest = newestSavedPlot(plots);
-  if (!newest) return null;
-  const geo = pointsForMap(newest.points, crsFor(newest));
+  const geo = pointsForMap(plot.points, crsFor(plot));
   if (!geo.length) return null;
   const lat = geo.reduce((s, p) => s + p.y, 0) / geo.length;
   const lng = geo.reduce((s, p) => s + p.x, 0) / geo.length;
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  // Reject absurd / failed transforms so we fall back to country instead.
+  if (Math.abs(lat) < 1e-8 && Math.abs(lng) < 1e-8) return null;
   return { lat, lng, zoom: 16 };
 }
 
-/** Home destination: newest plot, else saved country (never a stale pan). */
+/** Home destination: focused/newest plot, else saved country (never a stale pan). */
 function resolveHomeMapView(
   plots: SavedPlot[],
   country: CountryRegion,
   crsFor: (p: SavedPlot) => CoordinateSettings,
+  focusId?: string | null,
 ): MapView {
-  const fromPlot = newestPlotCentroid(plots, crsFor);
-  if (fromPlot) return { ...fromPlot, countryCode: country.code };
+  const plot = focusSavedPlot(plots, focusId);
+  if (plot) {
+    const fromPlot = plotMapView(plot, crsFor);
+    if (fromPlot) return { ...fromPlot, countryCode: country.code };
+  }
   const c = countryMapView(country);
   return { ...c, countryCode: country.code };
 }
@@ -274,6 +304,7 @@ export default function LandPlotWebApp() {
   );
   const [mapSeed, setMapSeed] = useState(0);
   const [reportPlot, setReportPlot] = useState<ReportInput | null>(null);
+  const [lastFocusId, setLastFocusId] = useState<string | null>(null);
   const pendingDrawRef = useRef<DrawnVertex[] | null>(null);
   const newPlotScrollRef = useRef<HTMLElement | null>(null);
   const lastRowXRef = useRef<HTMLInputElement | null>(null);
@@ -293,19 +324,35 @@ export default function LandPlotWebApp() {
     [crs],
   );
 
-  /** Always newest plot, else saved country — used for home intro glide. */
+  /** Focused/newest plot, else saved country — used for home intro glide. */
   const homeIntroTarget = useMemo(
-    () => resolveHomeMapView(plots, activeCountry, crsForPlotMemo),
-    [plots, activeCountry, crsForPlotMemo],
+    () =>
+      resolveHomeMapView(plots, activeCountry, crsForPlotMemo, lastFocusId),
+    [plots, activeCountry, crsForPlotMemo, lastFocusId],
   );
 
-  /** Home map draws the newest saved plot (draft rows stay for New plot). */
+  /** Home map draws the focused/newest saved plot (draft rows stay for New plot). */
   const homeMapPoints = useMemo(() => {
-    const newest = newestSavedPlot(plots);
-    if (!newest) return mapRows;
-    const geo = pointsForMap(newest.points, crsForPlotMemo(newest));
+    const focus = focusSavedPlot(plots, lastFocusId);
+    if (!focus) return mapRows;
+    const geo = pointsForMap(focus.points, crsForPlotMemo(focus));
     return geo.length ? geo : mapRows;
-  }, [plots, crsForPlotMemo, mapRows]);
+  }, [plots, crsForPlotMemo, mapRows, lastFocusId]);
+
+  const rememberFocus = useCallback((plotId: string, plot?: SavedPlot) => {
+    setLastFocusId(plotId);
+    persistLastFocusId(plotId);
+    if (!plot) return;
+    const view = plotMapView(plot, (p) =>
+      p.crs ??
+      CRS_PRESETS.find((c) => c.id === p.crsId) ??
+      DEFAULT_CRS,
+    );
+    if (!view) return;
+    const next = { ...view, countryCode: display.countryCode };
+    setHomeMapView(next);
+    persistMapView(next);
+  }, [display.countryCode]);
   /** Search alone drives country + system list (no separate country dropdown). */
   const filteredSystems = useMemo(() => {
     const q = crsSearch.trim().toLowerCase();
@@ -356,7 +403,9 @@ export default function LandPlotWebApp() {
       plot.crs ??
       CRS_PRESETS.find((c) => c.id === plot.crsId) ??
       loadedCrs;
-    const view = resolveHomeMapView(loadedPlots, country, crsFor);
+    const focusId = loadLastFocusId();
+    setLastFocusId(focusId);
+    const view = resolveHomeMapView(loadedPlots, country, crsFor, focusId);
     setHomeMapView(view);
     persistMapView(view);
     setPrefsReady(true);
@@ -467,15 +516,7 @@ export default function LandPlotWebApp() {
     setSelectedId(plot.id);
     setDetailFromSaved(true);
     setDetail(toDetailPlot(plot));
-    // Remember this plot's location for the next home refresh.
-    const geo = pointsForMap(plot.points, crsForPlot(plot));
-    if (geo.length) {
-      const lat = geo.reduce((s, p) => s + p.y, 0) / geo.length;
-      const lng = geo.reduce((s, p) => s + p.x, 0) / geo.length;
-      const view = { lat, lng, zoom: 16, countryCode: display.countryCode };
-      setHomeMapView(view);
-      persistMapView(view);
-    }
+    rememberFocus(plot.id, plot);
   };
 
   const openDetailFromReview = () => {
@@ -623,10 +664,11 @@ export default function LandPlotWebApp() {
       return next;
     });
     setSelectedId(plot.id);
+    rememberFocus(plot.id, plot);
     if (forceName) setName(plot.name);
     setMessage("Saved on this computer.");
     setReviewOpen(false);
-  }, [buildPlotFromDraft, name]);
+  }, [buildPlotFromDraft, name, rememberFocus]);
 
   /** Review plot — full-screen page like phone/PC PlotPreviewScreen. */
   const reviewPlot = () => {
@@ -645,6 +687,18 @@ export default function LandPlotWebApp() {
     setPlots(next);
     savePlots(next);
     if (selectedId === id) setSelectedId(null);
+    if (lastFocusId === id) {
+      const fallback = newestSavedPlot(next);
+      if (fallback) rememberFocus(fallback.id, fallback);
+      else {
+        setLastFocusId(null);
+        try {
+          localStorage.removeItem(LAST_FOCUS_KEY);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
   };
 
   const openPlotForEdit = (plot: SavedPlot | DetailPlot) => {
@@ -1239,6 +1293,7 @@ export default function LandPlotWebApp() {
                     lng: homeIntroTarget.lng,
                     zoom: homeIntroTarget.zoom,
                   }}
+                  fitAfterIntro
                   initialStyle={
                     display.mapType === "normal" ? "roadmap" : display.mapType
                   }

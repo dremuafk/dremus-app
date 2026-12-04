@@ -27,6 +27,8 @@ type Props = {
    * (phone/PC home: world → newest plot or country).
    */
   introTarget?: { lat: number; lng: number; zoom: number };
+  /** After intro, fit the camera to the plot polygon when possible. */
+  fitAfterIntro?: boolean;
   /** Persist pan/zoom (debounced by parent). */
   onViewChange?: (view: {
     lat: number;
@@ -89,6 +91,7 @@ export default function PlotGoogleMap({
   initialCenter,
   initialZoom = 15,
   introTarget,
+  fitAfterIntro = false,
   onViewChange,
   fillColor = "rgba(31, 78, 95, 0.4)",
   strokeColor = ink,
@@ -122,6 +125,7 @@ export default function PlotGoogleMap({
   const introBusyRef = useRef(false);
   const userTookMapRef = useRef(false);
   const glideTokenRef = useRef(0);
+  const [introDone, setIntroDone] = useState(!introTarget);
 
   const [style, setStyle] = useState<MapStyle>(initialStyle);
   const [error, setError] = useState("");
@@ -324,6 +328,7 @@ export default function PlotGoogleMap({
     const token = ++glideTokenRef.current;
     userTookMapRef.current = false;
     introBusyRef.current = true;
+    setIntroDone(false);
     skipViewPersistRef.current = 8;
 
     const easeInOut = (t: number) =>
@@ -409,11 +414,14 @@ export default function PlotGoogleMap({
 
       introBusyRef.current = false;
       if (stillActive()) {
+        setIntroDone(true);
         onViewChangeRef.current?.({
           lat: target.lat,
           lng: target.lng,
           zoom: endZoom,
         });
+      } else if (!cancelled && token === glideTokenRef.current) {
+        setIntroDone(true);
       }
     })();
 
@@ -501,8 +509,11 @@ export default function PlotGoogleMap({
       }
       group.addTo(map);
       overlayRef.current = group;
-      // Home intro owns the camera; do not jump to draft points.
-      if (!introTargetRef.current && !introBusyRef.current) {
+      // Home intro owns the camera until it finishes; then fit the plot.
+      const mayFit =
+        !introBusyRef.current &&
+        (!introTargetRef.current || (fitAfterIntro && introDone));
+      if (mayFit) {
         if (latLngs.length === 1) map.setView(latLngs[0], 17);
         else map.fitBounds(L.latLngBounds(latLngs).pad(0.18));
       }
@@ -512,7 +523,16 @@ export default function PlotGoogleMap({
     return () => {
       cancelled = true;
     };
-  }, [points, mapReady, mode, drawing, fillColor, strokeColor]);
+  }, [
+    points,
+    mapReady,
+    mode,
+    drawing,
+    fillColor,
+    strokeColor,
+    fitAfterIntro,
+    introDone,
+  ]);
 
   // Map click for drawing or single-point pick (stable listener via refs).
   useEffect(() => {
