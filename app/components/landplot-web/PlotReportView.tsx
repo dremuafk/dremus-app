@@ -7,6 +7,7 @@ import { describeCrs, isGeographic } from "@/lib/landplot-web/crs";
 import type { PlotPoint } from "@/lib/landplot-web/geometry";
 import { assessFromCrs, sideLengths } from "@/lib/landplot-web/geometry";
 import { pointsForMap, toWgs84Vertices } from "@/lib/landplot-web/transform";
+import { saveBlobToDownloadFolder } from "@/lib/landplot-web/download-folder";
 import { asset } from "@/lib/paths";
 import PlotGoogleMap from "./PlotGoogleMap";
 import ReportMapPanel from "./ReportMapPanel";
@@ -542,33 +543,21 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
       const fileName = `${safeFileBase(title)}-report.pdf`;
       const blob = pdf.output("blob");
 
-      const w = window as Window & {
-        showSaveFilePicker?: (opts: unknown) => Promise<FileSystemFileHandle>;
-      };
-      if (typeof w.showSaveFilePicker === "function") {
-        try {
-          const handle = await w.showSaveFilePicker({
-            suggestedName: fileName,
-            types: [
-              {
-                description: "PDF",
-                accept: { "application/pdf": [".pdf"] },
-              },
-            ],
-          });
-          const writable = await handle.createWritable();
-          await writable.write(blob);
-          await writable.close();
-          onToast?.("PDF saved.", "success");
-          return;
-        } catch (err) {
-          if (err instanceof DOMException && err.name === "AbortError") {
-            onToast?.("Save cancelled.", "info");
-            return;
-          }
-        }
+      // Ask once for a default folder, then always save reports there.
+      const folderResult = await saveBlobToDownloadFolder(blob, fileName);
+      if (folderResult.status === "saved") {
+        onToast?.(
+          `PDF saved to “${folderResult.folderName}”.`,
+          "success",
+        );
+        return;
+      }
+      if (folderResult.status === "cancelled") {
+        onToast?.("Save cancelled.", "info");
+        return;
       }
 
+      // Browsers without a folder picker — normal download.
       pdf.save(fileName);
       onToast?.("PDF downloaded.", "success");
     } catch (err) {
