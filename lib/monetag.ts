@@ -10,12 +10,12 @@
  */
 
 export const MONETAG_VIGNETTE_ZONE =
-  process.env.NEXT_PUBLIC_MONETAG_VIGNETTE_ZONE?.trim() || "";
+  process.env.NEXT_PUBLIC_MONETAG_VIGNETTE_ZONE?.trim() || "12421698";
 
 /** Script host from Monetag’s Get tag snippet (domains rotate). */
 export const MONETAG_SCRIPT_SRC =
   process.env.NEXT_PUBLIC_MONETAG_SCRIPT_SRC?.trim() ||
-  "https://inklinkor.com/tag.min.js";
+  "https://n6wxm.com/vignette.min.js";
 
 export function hasMonetagVignette(): boolean {
   return /^\d{4,}$/.test(MONETAG_VIGNETTE_ZONE);
