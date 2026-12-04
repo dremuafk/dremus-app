@@ -87,6 +87,125 @@ function chunkPictures(pics: string[]): string[][] {
   return pages;
 }
 
+function captureScale() {
+  const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+  return Math.min(3, Math.max(2, Math.round(dpr * 2)));
+}
+
+/** Leaflet uses translate3d; html2canvas often misplaces tiles unless converted. */
+function fixLeafletTransforms(root: ParentNode) {
+  const nodes = root.querySelectorAll<HTMLElement>(
+    ".leaflet-tile-container, .leaflet-tile, .leaflet-marker-icon, .leaflet-marker-shadow, .leaflet-overlay-pane svg, .leaflet-zoom-animated",
+  );
+  nodes.forEach((el) => {
+    const transform = el.style.transform || "";
+    if (!transform || transform === "none") return;
+    const m3 = transform.match(
+      /translate3d\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/i,
+    );
+    const m2 = transform.match(
+      /translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/i,
+    );
+    const match = m3 || m2;
+    if (!match) return;
+    const dx = parseFloat(match[1]);
+    const dy = parseFloat(match[2]);
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    const left = parseFloat(el.style.left || "0") || 0;
+    const top = parseFloat(el.style.top || "0") || 0;
+    el.style.transform = "none";
+    el.style.left = `${left + dx}px`;
+    el.style.top = `${top + dy}px`;
+  });
+}
+
+async function waitForReportMaps(root: HTMLElement, maxMs = 8000) {
+  const hosts = Array.from(
+    root.querySelectorAll<HTMLElement>(".landplot-report-map-host"),
+  );
+  if (!hosts.length) {
+    await new Promise((r) => window.setTimeout(r, 400));
+    return;
+  }
+  const start = Date.now();
+  while (Date.now() - start < maxMs) {
+    const ready = hosts.every((h) => h.dataset.lpMapReady === "1");
+    const tiles = root.querySelectorAll(".leaflet-tile-loaded");
+    if (ready && tiles.length > 0) break;
+    await new Promise((r) => window.setTimeout(r, 200));
+  }
+  // One more paint after invalidate cycles.
+  await new Promise((r) => window.setTimeout(r, 500));
+}
+
+/**
+ * Replace live Leaflet maps with crisp static PNG snapshots so the page
+ * capture never fights CSS transforms.
+ */
+async function freezeLeafletMaps(
+  root: HTMLElement,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  html2canvas: (el: HTMLElement, opts?: any) => Promise<HTMLCanvasElement>,
+): Promise<() => void> {
+  const maps = Array.from(
+    root.querySelectorAll<HTMLElement>(".leaflet-container"),
+  );
+  const undo: Array<() => void> = [];
+  const scale = captureScale();
+
+  for (const mapEl of maps) {
+    const w = mapEl.offsetWidth;
+    const h = mapEl.offsetHeight;
+    if (w < 8 || h < 8) continue;
+
+    const snap = await html2canvas(mapEl, {
+      scale,
+      useCORS: true,
+      allowTaint: false,
+      backgroundColor: "#e8eef1",
+      logging: false,
+      imageTimeout: 20000,
+      foreignObjectRendering: false,
+      onclone: (_doc: Document, cloned: HTMLElement) => {
+        fixLeafletTransforms(cloned);
+      },
+    });
+
+    const img = document.createElement("img");
+    img.alt = "";
+    img.decoding = "sync";
+    img.src = snap.toDataURL("image/png");
+    img.width = w;
+    img.height = h;
+    img.style.cssText = `display:block;width:${w}px;height:${h}px;object-fit:fill;image-rendering:auto;`;
+    try {
+      await img.decode();
+    } catch {
+      /* continue */
+    }
+
+    const holder = document.createElement("div");
+    holder.className = "landplot-map-freeze";
+    holder.style.cssText = `width:${w}px;height:${h}px;overflow:hidden;position:relative;background:#e8eef1;`;
+    holder.appendChild(img);
+
+    const parent = mapEl.parentElement;
+    if (!parent) continue;
+    parent.replaceChild(holder, mapEl);
+    undo.push(() => {
+      try {
+        parent.replaceChild(mapEl, holder);
+      } catch {
+        /* ignore */
+      }
+    });
+  }
+
+  return () => {
+    for (let i = undo.length - 1; i >= 0; i--) undo[i]();
+  };
+}
+
 function ReportFooter({ logoSrc }: { logoSrc: string }) {
   return (
     <div className="landplot-report-footer flex items-center justify-between gap-2 pt-3 mt-auto border-t border-[#E2DDD4] shrink-0">
@@ -216,79 +335,84 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
     return () => window.clearTimeout(t);
   }, [phase]);
 
-  const captureElement = async (el: HTMLElement) => {
-    const html2canvas = (await import("html2canvas")).default;
-    return html2canvas(el, {
-      scale: 2,
-      useCORS: true,
-      allowTaint: true,
-      backgroundColor: "#ffffff",
-      logging: false,
+  const captureElement = async (
+    el: HTMLElement,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    html2canvas: (node: HTMLElement, opts?: any) => Promise<HTMLCanvasElement>,
+  ) => {
+    // Expand clipped tables so the full coordinate list is in the capture.
+    const clipped = Array.from(
+      el.querySelectorAll<HTMLElement>(".landplot-report-coords-scroll"),
+    );
+    const restoreClip: Array<() => void> = [];
+    clipped.forEach((node) => {
+      const prev = node.style.maxHeight;
+      const prevOverflow = node.style.overflow;
+      node.style.maxHeight = "none";
+      node.style.overflow = "visible";
+      restoreClip.push(() => {
+        node.style.maxHeight = prev;
+        node.style.overflow = prevOverflow;
+      });
     });
+
+    try {
+      return await html2canvas(el, {
+        scale: captureScale(),
+        useCORS: true,
+        allowTaint: false,
+        backgroundColor: "#ffffff",
+        logging: false,
+        imageTimeout: 20000,
+        foreignObjectRendering: false,
+        onclone: (_doc: Document, cloned: HTMLElement) => {
+          fixLeafletTransforms(cloned);
+          cloned.querySelectorAll<HTMLElement>(".landplot-report-page").forEach((page) => {
+            page.style.boxShadow = "none";
+            page.style.borderRadius = "0";
+          });
+        },
+      });
+    } finally {
+      restoreClip.forEach((fn) => fn());
+    }
   };
 
   const savePdf = async () => {
     if (pdfBusy || status) return;
     setPdfBusy(true);
+    let unfreeze: (() => void) | null = null;
     try {
+      const html2canvas = (await import("html2canvas")).default;
       const { jsPDF } = await import("jspdf");
       const cover = coverRef.current;
       if (!cover) throw new Error("Report cover is not ready.");
 
-      // Let Leaflet settle one more frame before capture.
-      await new Promise((r) => window.setTimeout(r, 400));
+      onToast?.("Preparing a sharp PDF…", "info");
+      await waitForReportMaps(cover);
+      // Freeze Leaflet maps to static PNGs (avoids blur / tile misplacement).
+      unfreeze = await freezeLeafletMaps(cover, html2canvas);
 
-      const coverCanvas = await captureElement(cover);
+      const coverCanvas = await captureElement(cover, html2canvas);
       const pdf = new jsPDF({
         orientation: "portrait",
         unit: "mm",
         format: "a4",
-        compress: true,
+        compress: false,
       });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 8;
-      const footerH = 14;
+      const margin = 6;
+      // Page already includes ReportFooter in the capture — do not stamp a second one.
       const usableW = pageW - margin * 2;
-      const usableH = pageH - margin * 2 - footerH;
-      const logoFmt = logoDataUrl.includes("image/jpeg") ? "JPEG" : "PNG";
-
-      const stampFooter = () => {
-        const logoSize = 9;
-        const y = pageH - margin;
-        try {
-          if (logoDataUrl.startsWith("data:")) {
-            pdf.addImage(
-              logoDataUrl,
-              logoFmt,
-              margin,
-              y - logoSize,
-              logoSize,
-              logoSize,
-              undefined,
-              "FAST",
-            );
-          }
-        } catch {
-          /* logo optional */
-        }
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(10);
-        pdf.setTextColor(31, 78, 95);
-        pdf.text("LandPlot Mapper", margin + logoSize + 2.5, y - 3);
-        pdf.setFont("helvetica", "normal");
-        pdf.setFontSize(8);
-        pdf.setTextColor(120, 120, 120);
-        pdf.text("dremuafk.github.io", pageW - margin, y - 3, {
-          align: "right",
-        });
-      };
+      const usableH = pageH - margin * 2;
 
       const addCanvasPage = (
         canvas: HTMLCanvasElement,
         first: boolean,
       ) => {
-        const img = canvas.toDataURL("image/jpeg", 0.92);
+        // PNG keeps text/maps sharp; avoid a second footer stamp.
+        const img = canvas.toDataURL("image/png");
         const ratio = Math.min(
           usableW / canvas.width,
           usableH / canvas.height,
@@ -296,10 +420,9 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
         const w = canvas.width * ratio;
         const h = canvas.height * ratio;
         const x = margin + (usableW - w) / 2;
-        const y = margin + (usableH - h) / 2;
+        const y = margin;
         if (!first) pdf.addPage();
-        pdf.addImage(img, "JPEG", x, y, w, h);
-        stampFooter();
+        pdf.addImage(img, "PNG", x, y, w, h, undefined, "NONE");
       };
 
       addCanvasPage(coverCanvas, true);
@@ -307,7 +430,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
       for (let i = 0; i < photoPages.length; i++) {
         const el = photoPageRefs.current[i];
         if (!el) continue;
-        const canvas = await captureElement(el);
+        const canvas = await captureElement(el, html2canvas);
         addCanvasPage(canvas, false);
       }
 
@@ -350,6 +473,11 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
         "error",
       );
     } finally {
+      try {
+        unfreeze?.();
+      } catch {
+        /* ignore */
+      }
       setPdfBusy(false);
     }
   };
@@ -392,7 +520,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
       >
         Original coordinates
       </p>
-      <div className="overflow-x-auto max-h-[280px]">
+      <div className="landplot-report-coords-scroll overflow-x-auto max-h-[280px]">
         <table className="w-full text-[11px]">
           <thead style={{ background: `${ink}08` }}>
             <tr>

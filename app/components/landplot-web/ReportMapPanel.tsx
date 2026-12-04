@@ -19,10 +19,9 @@ type Props = {
 
 function zoomForRadius(lat: number, radiusMeters: number, sizePx: number) {
   const metersPerPixel = (radiusMeters * 2) / Math.max(80, sizePx);
-  const zoom =
-    Math.log2(
-      (156543.03392 * Math.cos((lat * Math.PI) / 180)) / metersPerPixel,
-    );
+  const zoom = Math.log2(
+    (156543.03392 * Math.cos((lat * Math.PI) / 180)) / metersPerPixel,
+  );
   return Math.min(20, Math.max(3, zoom));
 }
 
@@ -64,12 +63,17 @@ export default function ReportMapPanel({
         boxZoom: false,
         keyboard: false,
         touchZoom: false,
+        preferCanvas: true,
       });
       const tiles = L.tileLayer(
         "https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
         {
           subdomains: ["0", "1", "2", "3"],
           maxZoom: 20,
+          maxNativeZoom: 20,
+          detectRetina: true,
+          updateWhenIdle: true,
+          keepBuffer: 2,
         },
       );
       tiles.addTo(map);
@@ -78,40 +82,51 @@ export default function ReportMapPanel({
       if (latLngs.length >= 2) {
         L.polygon(latLngs, {
           color: strokeColor,
-          weight: 2,
+          weight: 3,
           fillColor,
           fillOpacity: 1,
         }).addTo(map);
       }
       latLngs.forEach((ll: { lat: number; lng: number }) => {
         L.circleMarker(ll, {
-          radius: 4,
+          radius: 5,
           color: "#fff",
-          weight: 1,
+          weight: 1.5,
           fillColor: strokeColor,
           fillOpacity: 1,
         }).addTo(map);
       });
       L.circleMarker([center.lat, center.lng], {
-        radius: 6,
+        radius: 7,
         color: "#fff",
         weight: 2,
         fillColor: "#E53935",
         fillOpacity: 1,
       }).addTo(map);
 
-      // Give tiles time to paint before print/share (phone waits for a clear map).
+      const markReady = () => {
+        if (cancelled || !hostRef.current) return;
+        hostRef.current.dataset.lpMapReady = "1";
+      };
+
+      // Give tiles time to paint before print/share.
       requestAnimationFrame(() => map.invalidateSize());
       window.setTimeout(() => map.invalidateSize(), 200);
-      window.setTimeout(() => map.invalidateSize(), 1200);
-      window.setTimeout(() => map.invalidateSize(), 2500);
+      window.setTimeout(() => map.invalidateSize(), 800);
+      window.setTimeout(() => {
+        map.invalidateSize();
+        markReady();
+      }, 1800);
       tiles.on("load", () => {
-        if (!cancelled) map.invalidateSize();
+        if (cancelled) return;
+        map.invalidateSize();
+        markReady();
       });
     })();
 
     return () => {
       cancelled = true;
+      if (hostRef.current) delete hostRef.current.dataset.lpMapReady;
       if (map) map.remove();
     };
   }, [points, center.lat, center.lng, radiusMeters, fillColor, strokeColor]);
@@ -122,13 +137,19 @@ export default function ReportMapPanel({
     <div
       className={`rounded-xl overflow-hidden border border-[#E2DDD4] bg-white flex flex-col min-h-0 h-full ${className}`}
     >
-      <p className="px-3 py-1.5 text-[12px] font-semibold shrink-0" style={{ color: "#1F4E5F" }}>
+      <p
+        className="px-3 py-1.5 text-[12px] font-semibold shrink-0"
+        style={{ color: "#1F4E5F" }}
+      >
         {label}
       </p>
       <div
         ref={hostRef}
-        className="w-full flex-1 min-h-0 bg-[#e8eef1]"
-        style={fillParent ? undefined : { height: mapHeight, minHeight: mapHeight }}
+        className="w-full flex-1 min-h-0 bg-[#e8eef1] landplot-report-map-host"
+        data-lp-map-ready="0"
+        style={
+          fillParent ? undefined : { height: mapHeight, minHeight: mapHeight }
+        }
       />
     </div>
   );
