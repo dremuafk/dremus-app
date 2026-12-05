@@ -28,16 +28,16 @@ function fallbackApps(): SiteApp[] {
 const fallbackBase: HeroSlide[] = [
   {
     id: "fallback-1",
-    image: asset("/apps/landplot-mapper/promo-landscape.jpg"),
-    icon: asset("/apps/landplot-mapper/icon-transparent.png"),
+    image: asset("/apps/landplot-mapper/promo-landscape.webp"),
+    icon: asset("/apps/landplot-mapper/icon-transparent.webp"),
     gradient: "linear-gradient(145deg, #0b1220 0%, #0f1a2a 40%, #1a2d45 70%, #3d7ea6 120%)",
     position: "center",
     appName: "LandPlot Mapper",
   },
   {
     id: "fallback-2",
-    image: asset("/apps/smart-cv/screenshot-2.jpg"),
-    icon: asset("/apps/smart-cv/icon-transparent.png"),
+    image: asset("/apps/smart-cv/screenshot-2.webp"),
+    icon: asset("/apps/smart-cv/icon-transparent.webp"),
     gradient: "linear-gradient(160deg, #0f1a2a 0%, #243b5c 45%, #4a90c8 110%)",
     position: "top",
     appName: "Smart CV",

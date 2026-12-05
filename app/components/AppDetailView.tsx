@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Icon } from "@iconify/react";
 import AppDownloadActions from "./AppDownloadActions";
+import SiteImg from "./SiteImg";
 import { formatAppLastUpdated, type SiteApp } from "@/lib/catalog";
 
 function youtubeEmbed(url: string): string | null {
@@ -59,14 +60,12 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
           </Link>
           <div className="mt-8 flex flex-wrap items-center gap-4">
             {app.icon && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <SiteImg
                 src={app.icon}
                 alt=""
                 width={72}
                 height={72}
                 loading="eager"
-                decoding="async"
                 fetchPriority="high"
                 className="w-[72px] h-[72px] rounded-2xl object-cover bg-white/10"
               />
@@ -112,8 +111,15 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
       <section className="lg:px-[80px] px-[24px] lg:py-[90px] py-[60px] max-w-[1100px]">
         {app.cover && (
           <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#0f1a2a] mb-12">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={app.cover} alt={`${app.name} cover`} className="absolute inset-0 w-full h-full object-cover" />
+            <SiteImg
+              src={app.cover}
+              alt={`${app.name} cover`}
+              width={1280}
+              height={720}
+              loading="lazy"
+              sizes="(max-width: 1100px) 100vw, 1100px"
+              className="absolute inset-0 w-full h-full object-cover"
+            />
           </div>
         )}
 
@@ -177,10 +183,21 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
           <div className="mt-14">
             <h2 className="text-[24px] font-medium">Pictures</h2>
             <div className="mt-6 grid grid-cols-2 md:grid-cols-3 gap-4">
-              {pictures.map((src) => (
-                <div key={src} className="relative aspect-[9/16] overflow-hidden bg-[#0f1a2a]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt={`${app.name} screenshot`} className="absolute inset-0 w-full h-full object-cover" />
+              {pictures.map((src, i) => (
+                <div
+                  key={src}
+                  className="relative aspect-[9/16] overflow-hidden bg-[#0f1a2a] [content-visibility:auto]"
+                >
+                  <SiteImg
+                    src={src}
+                    alt={`${app.name} screenshot`}
+                    width={420}
+                    height={747}
+                    loading={i < 2 ? "eager" : "lazy"}
+                    fetchPriority={i < 2 ? "high" : "low"}
+                    sizes="(max-width: 768px) 45vw, 220px"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
                 </div>
               ))}
             </div>

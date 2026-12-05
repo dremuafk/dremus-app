@@ -84,13 +84,13 @@ export const defaultAbout: AboutContent = {
     "By holding high standards and staying close to how people actually work, Dremu's App continues to serve public and private users across Ethiopia with software they can trust.",
   ],
   profilePhoto: {
-    url: "/about/profile.jpg",
+    url: "/about/profile.webp",
     alt: "Dremu's App studio workspace",
   },
   photos: [
-    { url: "/about/slide-1.jpg", alt: "Software development office" },
-    { url: "/about/slide-2.jpg", alt: "Team collaborating in the studio" },
-    { url: "/about/slide-3.jpg", alt: "Evening view of the product workspace" },
+    { url: "/about/slide-1.webp", alt: "Software development office" },
+    { url: "/about/slide-2.webp", alt: "Team collaborating in the studio" },
+    { url: "/about/slide-3.webp", alt: "Evening view of the product workspace" },
   ],
   team: [
     {
@@ -99,7 +99,7 @@ export const defaultAbout: AboutContent = {
       title: "Founder & Lead Engineer",
       description:
         "Guides product direction and builds the core Android and Windows releases that ship on Dremu's App.",
-      photoUrl: "/about/team/member-1.jpg",
+      photoUrl: "/about/team/member-1.webp",
     },
     {
       id: "member-2",
@@ -107,7 +107,7 @@ export const defaultAbout: AboutContent = {
       title: "Product Designer",
       description:
         "Shapes clear interfaces and flows so field tools and everyday apps feel simple under real use.",
-      photoUrl: "/about/team/member-2.jpg",
+      photoUrl: "/about/team/member-2.webp",
     },
     {
       id: "member-3",
@@ -115,7 +115,7 @@ export const defaultAbout: AboutContent = {
       title: "Delivery Lead",
       description:
         "Keeps releases on track — packaging, store updates, and support so clients get dependable handoffs.",
-      photoUrl: "/about/team/member-3.jpg",
+      photoUrl: "/about/team/member-3.webp",
     },
     {
       id: "member-4",
@@ -123,7 +123,7 @@ export const defaultAbout: AboutContent = {
       title: "Quality Engineer",
       description:
         "Tests installs, edge cases, and regressions so each build is stable before it reaches users.",
-      photoUrl: "/about/team/member-4.jpg",
+      photoUrl: "/about/team/member-4.webp",
     },
   ],
   slideOverlay: 42,

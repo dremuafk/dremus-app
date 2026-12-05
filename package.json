@@ -6,7 +6,8 @@
     "dev": "next dev --turbopack",
     "build": "next build --webpack",
     "start": "next start",
-    "export": "next build --webpack"
+    "export": "next build --webpack",
+    "optimize-images": "node scripts/optimize-images.mjs"
   },
   "dependencies": {
     "@iconify/react": "^6.0.1",

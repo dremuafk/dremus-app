@@ -10,6 +10,7 @@ import Footer from "./components/Footer";
 import ScrollToTop from "./components/ScrollToTop";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN, SITE_URL } from "@/lib/site";
 import { appDetailPath, apps } from "@/lib/apps";
+import { asset } from "@/lib/paths";
 
 export const metadata: Metadata = {
   title: { absolute: `${SITE_NAME} — Desktop & Android apps` },
@@ -53,8 +54,12 @@ const softwareJsonLd = {
 };
 
 export default function Home() {
+  const heroPreload = asset("/apps/landplot-mapper/promo-landscape.webp");
+  const iconPreload = asset("/apps/landplot-mapper/icon-transparent.webp");
   return (
     <>
+      <link rel="preload" as="image" href={heroPreload} type="image/webp" />
+      <link rel="preload" as="image" href={iconPreload} type="image/webp" />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareJsonLd) }}

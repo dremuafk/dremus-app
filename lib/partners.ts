@@ -27,12 +27,12 @@ export const defaultPartners: PartnersContent = {
   tileHeight: 180,
   speedSeconds: 42,
   logos: [
-    { id: "nova-grid", name: "Nova Grid", logo: "/partners/logo-1.jpg" },
-    { id: "orbit-labs", name: "Orbit Labs", logo: "/partners/logo-2.jpg" },
-    { id: "ribbon-soft", name: "Ribbon Soft", logo: "/partners/logo-3.jpg" },
-    { id: "field-pin", name: "Field Pin", logo: "/partners/logo-4.jpg" },
-    { id: "shield-rise", name: "Shield Rise", logo: "/partners/logo-5.jpg" },
-    { id: "node-arc", name: "Node Arc", logo: "/partners/logo-6.jpg" },
+    { id: "nova-grid", name: "Nova Grid", logo: "/partners/logo-1.webp" },
+    { id: "orbit-labs", name: "Orbit Labs", logo: "/partners/logo-2.webp" },
+    { id: "ribbon-soft", name: "Ribbon Soft", logo: "/partners/logo-3.webp" },
+    { id: "field-pin", name: "Field Pin", logo: "/partners/logo-4.webp" },
+    { id: "shield-rise", name: "Shield Rise", logo: "/partners/logo-5.webp" },
+    { id: "node-arc", name: "Node Arc", logo: "/partners/logo-6.webp" },
   ],
 };
 

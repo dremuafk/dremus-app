@@ -16,6 +16,7 @@ import {
   loadHomeSettings,
 } from "@/lib/homeSettings";
 import AppDownloadActions from "./AppDownloadActions";
+import SiteImg from "./SiteImg";
 
 function fallbackApps(): SiteApp[] {
   return staticApps.map((app, index) => ({
@@ -39,15 +40,13 @@ function Shot({
 }) {
   return (
     <div className="relative aspect-[9/16] overflow-hidden bg-[#0f1a2a] [content-visibility:auto]">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <SiteImg
         src={src}
         alt={alt}
         width={420}
         height={747}
         sizes="(max-width: 1024px) 30vw, 220px"
         loading={priority ? "eager" : "lazy"}
-        decoding="async"
         fetchPriority={priority ? "high" : "low"}
         className="absolute inset-0 w-full h-full object-cover"
       />
@@ -93,14 +92,12 @@ export default function AppsCatalog({ mode = "page" }: Props) {
             <div className="lg:w-[42%] w-full">
               <div className="flex items-center gap-4 mb-4">
                 {app.icon && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <SiteImg
                     src={app.icon}
                     alt={`${app.name} icon`}
                     width={56}
                     height={56}
                     loading={index === 0 ? "eager" : "lazy"}
-                    decoding="async"
                     fetchPriority={index === 0 ? "high" : "auto"}
                     className="rounded-[14px] w-14 h-14 object-cover"
                   />
@@ -162,20 +159,19 @@ export default function AppsCatalog({ mode = "page" }: Props) {
                       key={src}
                       src={src}
                       alt={`${app.name} screenshot`}
-                      priority={index === 0 && shotIndex < 2}
+                      priority={index === 0 && shotIndex === 0}
                     />
                   ))}
                 </div>
               ) : app.cover ? (
                 <div className="relative w-full aspect-[16/10] overflow-hidden bg-[#0f1a2a]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <SiteImg
                     src={app.cover}
                     alt={app.name}
                     width={960}
                     height={600}
                     loading={index === 0 ? "eager" : "lazy"}
-                    decoding="async"
+                    sizes="(max-width: 1024px) 100vw, 50vw"
                     className="absolute inset-0 w-full h-full object-cover"
                   />
                 </div>
@@ -198,14 +194,12 @@ export default function AppsCatalog({ mode = "page" }: Props) {
           <div>
             <div className="flex items-center gap-4 mb-3">
               {app.icon && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <SiteImg
                   src={app.icon}
                   alt={`${app.name} icon`}
                   width={48}
                   height={48}
                   loading={index === 0 ? "eager" : "lazy"}
-                  decoding="async"
                   className="rounded-[12px] w-12 h-12 object-cover"
                 />
               )}
