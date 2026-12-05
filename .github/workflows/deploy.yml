@@ -32,6 +32,8 @@ jobs:
           NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: ${{ secrets.GOOGLE_SITE_VERIFICATION }}
           # Picture OCR (same Gemini reader as PC/phone). Add repo secret NEXT_PUBLIC_GEMINI_API_KEY.
           NEXT_PUBLIC_GEMINI_API_KEY: ${{ secrets.NEXT_PUBLIC_GEMINI_API_KEY }}
+          # Google Maps (LandPlot web). Repo secret NEXT_PUBLIC_GOOGLE_MAPS_API_KEY — do not commit the key.
+          NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY }}
           # Adsterra banner keys (optional overrides; defaults ship in lib/adsterra.ts).
           NEXT_PUBLIC_ADSTERRA_KEY_BANNER: ${{ secrets.NEXT_PUBLIC_ADSTERRA_KEY_BANNER }}
           NEXT_PUBLIC_ADSTERRA_KEY_RECTANGLE: ${{ secrets.NEXT_PUBLIC_ADSTERRA_KEY_RECTANGLE }}
