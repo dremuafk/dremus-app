@@ -50,6 +50,10 @@ import {
   type SiteApp,
 } from "@/lib/catalog";
 import {
+  loadAppInterestCounts,
+  type AppInterestCounts,
+} from "@/lib/waitlist";
+import {
   defaultAbout,
   loadAboutContent,
   saveAboutContent,
@@ -68,7 +72,14 @@ import {
   type HomeSettings,
 } from "@/lib/homeSettings";
 
-type Tab = "phrases" | "downloads" | "activations" | "apps" | "about" | "partners";
+type Tab =
+  | "phrases"
+  | "downloads"
+  | "activations"
+  | "apps"
+  | "interest"
+  | "about"
+  | "partners";
 
 export default function AdminPage() {
   const { user, ready, isAdmin, logout } = useAuth();
@@ -86,6 +97,7 @@ export default function AdminPage() {
   const [batchIntervalUnit, setBatchIntervalUnit] =
     useState<LicenseIntervalUnit>("day");
   const [apps, setApps] = useState<SiteApp[]>([]);
+  const [interestCounts, setInterestCounts] = useState<AppInterestCounts[]>([]);
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState("Working…");
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -383,15 +395,17 @@ export default function AdminPage() {
     setError("");
     try {
       await seedAppsFromStatic();
-      const [p, d, a, appsList, about, partners, home] = await Promise.all([
-        listPhrases(),
-        listDownloads(500),
-        listActivations(150),
-        loadAllAppsAdmin(),
-        loadAboutContent(),
-        loadPartnersContent(),
-        loadHomeSettings(),
-      ]);
+      const [p, d, a, appsList, about, partners, home, interest] =
+        await Promise.all([
+          listPhrases(),
+          listDownloads(500),
+          listActivations(150),
+          loadAllAppsAdmin(),
+          loadAboutContent(),
+          loadPartnersContent(),
+          loadHomeSettings(),
+          loadAppInterestCounts().catch(() => [] as AppInterestCounts[]),
+        ]);
       setPhrases(p);
       setDownloads(d);
       setActivations(a);
@@ -399,6 +413,7 @@ export default function AdminPage() {
       setAboutForm(about);
       setPartnersForm(partners);
       setHomeForm(home);
+      setInterestCounts(interest);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load admin data.");
     } finally {
@@ -674,6 +689,7 @@ export default function AdminPage() {
             ["downloads", "Downloads"],
             ["activations", "PC activations"],
             ["apps", "Apps"],
+            ["interest", "Waitlist"],
             ["about", "About page"],
             ["partners", "Partners"],
           ] as const
@@ -1478,6 +1494,57 @@ export default function AdminPage() {
                 })}
               </tbody>
             </table>
+          </section>
+        )}
+
+        {tab === "interest" && (
+          <section className="bg-white rounded-2xl p-5 shadow-sm max-w-3xl">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg font-medium">Waitlist & interest (private)</h2>
+              <button
+                type="button"
+                className="text-sm underline"
+                onClick={() => void refresh({ quiet: true })}
+              >
+                Refresh
+              </button>
+            </div>
+            <p className="mt-2 text-sm opacity-70">
+              Visitors can optionally tap that they are waiting for an in-progress
+              product. Counts stay here only — never shown on the public site.
+            </p>
+            {interestCounts.length === 0 ? (
+              <p className="mt-6 text-sm opacity-60">No interest taps yet.</p>
+            ) : (
+              <div className="mt-5 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left border-b opacity-60">
+                      <th className="py-2 pr-3">App</th>
+                      <th className="py-2 pr-3">Waiting</th>
+                      <th className="py-2 pr-3">Interested</th>
+                      <th className="py-2 pr-3">Not for me</th>
+                      <th className="py-2">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {interestCounts.map((row) => {
+                      const appName =
+                        apps.find((a) => a.id === row.appId)?.name || row.appId;
+                      return (
+                        <tr key={row.appId} className="border-b border-black/5">
+                          <td className="py-3 pr-3 font-medium">{appName}</td>
+                          <td className="py-3 pr-3">{row.waiting}</td>
+                          <td className="py-3 pr-3">{row.interested}</td>
+                          <td className="py-3 pr-3">{row.notNow}</td>
+                          <td className="py-3 font-medium">{row.total}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
         )}
 

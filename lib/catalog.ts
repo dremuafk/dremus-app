@@ -248,6 +248,8 @@ function mapApp(id: string, data: DocumentData): SiteApp {
     inProgress: data.inProgress === true,
     // LandPlot Mapper Windows builds always need an admin phrase seat.
     requiresPhrase: id === "landplot-mapper" ? true : data.requiresPhrase === true,
+    storyRevision:
+      typeof data.storyRevision === "number" ? data.storyRevision : 0,
     sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 0,
     licenseCheckIntervalMinutes: readLicenseCheckIntervalMinutes(data),
     licenseCheckDays:
@@ -276,8 +278,23 @@ export function mergeWithLocalMedia(
   }
   const base = (local as SiteApp | null | undefined) || null;
   if (!base) return remote;
+  const preferLocalStory =
+    (base.storyRevision || 0) > (remote.storyRevision || 0);
   return {
     ...remote,
+    ...(preferLocalStory
+      ? {
+          name: base.name,
+          tagline: base.tagline,
+          description: base.description,
+          version: base.version,
+          category: base.category,
+          platforms: base.platforms,
+          features: base.features,
+          notes: base.notes,
+          storyRevision: base.storyRevision,
+        }
+      : {}),
     icon: base.icon || remote.icon,
     cover: base.cover || remote.cover,
     screenshots: base.screenshots?.length ? base.screenshots : remote.screenshots,
@@ -375,13 +392,41 @@ export async function seedAppsFromStatic(): Promise<void> {
     const app = staticApps[i];
     const ref = doc(db, "site_apps", app.id);
     const existing = await getDoc(ref);
-    if (existing.exists()) continue;
+    if (existing.exists()) {
+      const remoteRev =
+        typeof existing.data()?.storyRevision === "number"
+          ? existing.data()!.storyRevision
+          : 0;
+      const localRev = app.storyRevision || 0;
+      // Push newer static story copy (e.g. plugin framing) without wiping admin flags.
+      if (localRev > remoteRev) {
+        await setDoc(
+          ref,
+          {
+            name: app.name,
+            tagline: app.tagline,
+            description: app.description,
+            version: app.version,
+            category: app.category,
+            platforms: app.platforms,
+            features: app.features || [],
+            notes: app.notes || [],
+            storyRevision: localRev,
+            inProgress: app.id === "building-boq" ? true : existing.data()?.inProgress === true,
+            updatedAt: Timestamp.now(),
+          },
+          { merge: true },
+        );
+      }
+      continue;
+    }
     await setDoc(ref, {
       ...app,
       visible: true,
       downloadsPaused: false,
       inProgress: app.id === "building-boq",
       requiresPhrase: app.id === "landplot-mapper",
+      storyRevision: app.storyRevision || 0,
       sortOrder: i,
       updatedAt: Timestamp.now(),
     });
@@ -435,6 +480,8 @@ export async function saveSiteApp(app: SiteApp): Promise<void> {
     downloadsPaused: !!rest.downloadsPaused,
     inProgress: !!rest.inProgress,
     requiresPhrase: id === "landplot-mapper" ? true : !!rest.requiresPhrase,
+    storyRevision:
+      typeof rest.storyRevision === "number" ? rest.storyRevision : 0,
     sortOrder: typeof rest.sortOrder === "number" ? rest.sortOrder : 0,
     licenseCheckIntervalMinutes: normalizeLicenseCheckIntervalMinutes(
       rest.licenseCheckIntervalMinutes ??

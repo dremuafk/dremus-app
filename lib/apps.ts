@@ -34,6 +34,8 @@ export interface AppItem {
   promoVideos?: AppPromoVideo[];
   /** Extra buttons / resource links on the detail page. */
   extraLinks?: AppExtraLink[];
+  /** Bump when static story copy should override older Firestore drafts. */
+  storyRevision?: number;
 }
 
 /** Public detail URL for an app (works with static GitHub Pages export). */
@@ -111,13 +113,15 @@ export const apps: AppItem[] = [
   {
     id: "building-boq",
     name: "Building & BOQ",
-    tagline: "Draw the structure, set materials, and generate a bill of quantities.",
+    tagline:
+      "A plugin for ETABS, Revit, and more — quantities from the model you already use.",
     description:
-      "A Windows desktop studio for building projects: set up grids and levels, draw plan components (walls, beams, columns, slabs), assign materials, inspect a 3D view, and generate a Bill of Quantities from the model. Built for estimators and site teams who need a clear path from drawing to quantities. This listing is in progress — download opens when the first release is ready.",
+      "Building & BOQ is not a standalone app. It is a plugin that plugs into the tools you already work in — starting with ETABS and Revit, with more hosts planned — so estimators and site teams can pull materials and generate a Bill of Quantities without redrawing the building elsewhere. Still in progress; we will open access when the first host plugins are ready.",
     version: "In progress",
     category: "Construction & Estimating",
     platforms: ["windows"],
     accent: "#C56A2D",
+    storyRevision: 2,
     icon: asset("/apps/building-boq/icon.webp"),
     cover: asset("/apps/building-boq/cover.webp"),
     screenshots: [
@@ -127,15 +131,16 @@ export const apps: AppItem[] = [
       asset("/apps/building-boq/screenshot-materials.webp"),
     ],
     features: [
-      "Grid and axis setup for building plans",
-      "Draw walls, beams, columns, and slabs",
-      "Materials and component libraries",
-      "3D viewport of the structural model",
+      "Plugin for ETABS (not a separate standalone suite)",
+      "Plugin for Autodesk Revit",
+      "More host apps planned after the first releases",
+      "Materials and component mapping from your model",
       "Auto-generated Bill of Quantities (BOQ)",
-      "Save and reopen project files on Windows",
+      "Built for estimators and site teams who stay in their host software",
     ],
     notes: [
-      "Currently listed as in progress so visitors can preview what is coming. Windows download will unlock when the installer is published.",
+      "This is a host plugin (ETABS, Revit, and more) — not a standalone Windows installer.",
+      "Listed early so you can preview the direction. Tell us if you are waiting for it; counts stay private to our team.",
     ],
   },
 ];

@@ -87,8 +87,18 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
           </p>
           <div className="mt-4 flex flex-wrap gap-2 text-[11px] tracking-[0.14em] uppercase text-[#f4f7fb]/70">
             {app.inProgress && <span className="text-[#E29A5C]">In progress</span>}
-            {app.platforms.includes("windows") && <span>Windows</span>}
-            {app.platforms.includes("android") && <span>Android</span>}
+            {app.id === "building-boq" ? (
+              <>
+                <span>ETABS plugin</span>
+                <span>Revit plugin</span>
+                <span>More hosts</span>
+              </>
+            ) : (
+              <>
+                {app.platforms.includes("windows") && <span>Windows</span>}
+                {app.platforms.includes("android") && <span>Android</span>}
+              </>
+            )}
           </div>
           <div className="mt-8 flex flex-wrap gap-3 items-center">
             <AppDownloadActions app={app} />

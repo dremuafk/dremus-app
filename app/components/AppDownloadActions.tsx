@@ -4,12 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import type { SiteApp } from "@/lib/catalog";
 import { asset } from "@/lib/paths";
+import AppInterestPrompt from "./AppInterestPrompt";
 import PhraseDownloadButton from "./PhraseDownloadButton";
 
 type Props = {
   app: SiteApp;
   windowsLabel?: string;
   playLabel?: string;
+  /** Show the optional “waiting for it” prompt under actions (in-progress apps). */
+  showInterestPrompt?: boolean;
 };
 
 const WEB_APP_PATHS: Record<string, string> = {
@@ -31,6 +34,7 @@ export default function AppDownloadActions({
   app,
   windowsLabel = "Download for Windows",
   playLabel = "Google Play",
+  showInterestPrompt = true,
 }: Props) {
   const [notice, setNotice] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -43,13 +47,18 @@ export default function AppDownloadActions({
 
   function showInProgress() {
     if (timer.current) clearTimeout(timer.current);
-    setNotice("In progress — download coming soon");
+    setNotice(
+      app.id === "building-boq"
+        ? "Plugin in progress — ETABS, Revit & more"
+        : "In progress — download coming soon",
+    );
     timer.current = setTimeout(() => setNotice(""), 2600);
   }
 
   const wantsWindows = app.platforms.includes("windows");
   const wantsAndroid = app.platforms.includes("android");
   const inProgress = app.inProgress === true;
+  const isPlugin = app.id === "building-boq";
   const webPath = WEB_APP_PATHS[app.id];
   const webHref = webPath ? asset(webPath) : "";
 
@@ -62,38 +71,17 @@ export default function AppDownloadActions({
     <>
       <div className="flex flex-wrap gap-3">
         {inProgress ? (
-          <>
-            {wantsWindows && (
-              <button
-                type="button"
-                onClick={showInProgress}
-                className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#152238]/35 text-[#f4f7fb]/80 text-[12px] tracking-[0.15em] uppercase"
-              >
-                <Icon icon="mdi:microsoft-windows" className="w-5 h-5" />
-                {windowsLabel}
-              </button>
-            )}
-            {wantsAndroid && (
-              <button
-                type="button"
-                onClick={showInProgress}
-                className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#3d7ea6]/35 text-[#f4f7fb]/80 text-[12px] tracking-[0.15em] uppercase"
-              >
-                <Icon icon="mdi:google-play" className="w-5 h-5" />
-                {playLabel}
-              </button>
-            )}
-            {!wantsWindows && !wantsAndroid && (
-              <button
-                type="button"
-                onClick={showInProgress}
-                className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#152238]/35 text-[#f4f7fb]/80 text-[12px] tracking-[0.15em] uppercase"
-              >
-                <Icon icon="mdi:progress-clock" className="w-5 h-5" />
-                In progress
-              </button>
-            )}
-          </>
+          <button
+            type="button"
+            onClick={showInProgress}
+            className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#152238]/35 text-[#f4f7fb]/80 text-[12px] tracking-[0.15em] uppercase"
+          >
+            <Icon
+              icon={isPlugin ? "mdi:puzzle-outline" : "mdi:progress-clock"}
+              className="w-5 h-5"
+            />
+            {isPlugin ? "Plugin coming soon" : "In progress"}
+          </button>
         ) : (
           <>
             {wantsWindows && <PhraseDownloadButton app={app} label={windowsLabel} />}
@@ -121,6 +109,13 @@ export default function AppDownloadActions({
           </>
         )}
       </div>
+      {inProgress && showInterestPrompt ? (
+        <AppInterestPrompt
+          appId={app.id}
+          appName={app.name}
+          className="mt-4 max-w-[36rem]"
+        />
+      ) : null}
       {notice ? <InProgressNotice message={notice} /> : null}
     </>
   );

@@ -130,16 +130,27 @@ export default function AppsCatalog({ mode = "page" }: Props) {
               )}
               <div className="mt-5 flex flex-wrap gap-2 text-[11px] tracking-[0.14em] uppercase text-[#152238]/70">
                 {app.inProgress && <span className="text-[#C56A2D]">In progress</span>}
-                {app.platforms.includes("windows") && <span>Windows</span>}
-                {app.platforms.includes("android") && <span>Android</span>}
+                {app.id === "building-boq" ? (
+                  <>
+                    <span>ETABS plugin</span>
+                    <span>Revit plugin</span>
+                    <span>More hosts</span>
+                  </>
+                ) : (
+                  <>
+                    {app.platforms.includes("windows") && <span>Windows</span>}
+                    {app.platforms.includes("android") && <span>Android</span>}
+                  </>
+                )}
               </div>
               <div className="mt-8">
                 <AppDownloadActions app={app} windowsLabel="Windows PC" playLabel="Google Play" />
               </div>
               {app.inProgress ? (
                 <p className="mt-5 text-[12px] leading-[18px] text-[#152238]/65 max-w-[42ch]">
-                  This app is listed early so you can see what is coming. Download unlocks when the
-                  release is ready.
+                  {app.id === "building-boq"
+                    ? "A host plugin for ETABS, Revit, and more — not a standalone app. Listed early so you can preview what’s coming."
+                    : "This app is listed early so you can see what is coming. Download unlocks when the release is ready."}
                 </p>
               ) : (
                 app.platforms.includes("windows") && (
@@ -229,8 +240,18 @@ export default function AppsCatalog({ mode = "page" }: Props) {
             )}
             <div className="mt-5 flex flex-wrap gap-2 text-[11px] tracking-[0.14em] uppercase text-[#152238]/70">
               {app.inProgress && <span className="text-[#C56A2D]">In progress</span>}
-              {app.platforms.includes("windows") && <span>Windows</span>}
-              {app.platforms.includes("android") && <span>Android</span>}
+              {app.id === "building-boq" ? (
+                <>
+                  <span>ETABS plugin</span>
+                  <span>Revit plugin</span>
+                  <span>More hosts</span>
+                </>
+              ) : (
+                <>
+                  {app.platforms.includes("windows") && <span>Windows</span>}
+                  {app.platforms.includes("android") && <span>Android</span>}
+                </>
+              )}
             </div>
             <div className="mt-8">
               <AppDownloadActions
