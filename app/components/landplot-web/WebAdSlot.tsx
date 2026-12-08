@@ -597,18 +597,20 @@ export default function WebAdSlot({
       {showAdSense ? (
         <ins
           key={`${reactId}-${insKey}`}
-          className="adsbygoogle absolute inset-0 z-[1] m-0"
+          className="adsbygoogle absolute inset-0 z-[1] m-0 max-h-full max-w-full overflow-hidden"
           style={{
             display: "block",
             width: isVertical ? `${width}px` : "100%",
-            height: isBanner ? "90px" : stretch ? "100%" : `${height}px`,
+            // Fixed pixel height only — never % — so AdSense cannot resize the rail/map.
+            height: isBanner ? "90px" : `${height}px`,
             minWidth: isBanner ? "320px" : isVertical ? `${width}px` : "250px",
             minHeight: isBanner ? "90px" : `${height}px`,
+            maxHeight: isBanner ? "90px" : `${height}px`,
           }}
           data-ad-client={client}
           data-ad-slot={unit}
-          data-ad-format={isVertical ? "vertical" : "auto"}
-          data-full-width-responsive={isVertical ? "false" : "true"}
+          data-ad-format={isVertical ? "vertical" : isBanner ? "horizontal" : "rectangle"}
+          data-full-width-responsive="false"
         />
       ) : null}
 
