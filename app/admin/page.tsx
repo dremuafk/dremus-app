@@ -1756,6 +1756,32 @@ export default function AdminPage() {
                       />
                       Android / Google Play
                     </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={appForm.platforms.includes("web")}
+                        onChange={(e) => {
+                          const next = new Set(appForm.platforms);
+                          if (e.target.checked) next.add("web");
+                          else next.delete("web");
+                          setAppForm({
+                            ...appForm,
+                            platforms: Array.from(next) as typeof appForm.platforms,
+                          });
+                        }}
+                      />
+                      Web / Online
+                    </label>
+                    {appForm.platforms.includes("web") ? (
+                      <input
+                        className="h-10 rounded-xl border px-3"
+                        value={appForm.webAppUrl || ""}
+                        onChange={(e) =>
+                          setAppForm({ ...appForm, webAppUrl: e.target.value })
+                        }
+                        placeholder="Web app URL or path (/apps/…/web/)"
+                      />
+                    ) : null}
                   </div>
                   <label className="flex items-center gap-2 text-sm">
                     <input
@@ -2456,13 +2482,14 @@ export default function AdminPage() {
                         <div className="opacity-70 mt-1">
                           {app.visible ? "Listed" : "Hidden"} ·{" "}
                           {app.inProgress ? "In progress" : "Ready"} ·{" "}
-                          {app.platforms.includes("windows") ? "Windows" : ""}
-                          {app.platforms.includes("windows") &&
-                          app.platforms.includes("android")
-                            ? " + "
-                            : ""}
-                          {app.platforms.includes("android") ? "Android" : ""}
-                          {!app.platforms.length ? "No platform" : ""} ·{" "}
+                          {[
+                            app.platforms.includes("windows") ? "Windows" : "",
+                            app.platforms.includes("android") ? "Android" : "",
+                            app.platforms.includes("web") ? "Web" : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" + ") || "No platform"}{" "}
+                          ·{" "}
                           {app.downloadsPaused ? "Downloads paused" : "Downloads open"} ·{" "}
                           {app.requiresPhrase ? "Phrase required" : "Open download"}
                         </div>

@@ -48,7 +48,7 @@ export default function HeroFirstPaint() {
             <span className="block">APP</span>
           </h1>
           <p className="mt-6 text-[#e8eef5]/85 lg:text-[1vw] text-[13px] tracking-[0.25em] uppercase px-6">
-            Desktop & Android apps
+            Desktop, Android & web
           </p>
         </div>
       </section>

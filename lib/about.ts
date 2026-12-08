@@ -68,17 +68,17 @@ export function clampSlideOverlay(value: unknown, fallback = 40): number {
 }
 
 /** Bump when shipping a new packaged About story/imagery so older Firestore drafts refresh. */
-export const ABOUT_CONTENT_VERSION = 3;
+export const ABOUT_CONTENT_VERSION = 4;
 
 export const defaultAbout: AboutContent = {
   eyebrow: "About",
   title: "About us",
   subtitle:
-    "Practical software for phones and desktops — built in Ethiopia for people who need clear, dependable tools.",
+    "Practical software for phones, desktops, and the web — built in Ethiopia for people who need clear, dependable tools.",
   nameLabel: "Dremu's App",
   headline: "A software studio focused on useful products people can trust.",
   paragraphs: [
-    "Dremu's App is a software studio based in Ethiopia. We combine strong local understanding with modern engineering practices to design and ship practical applications for individuals, businesses, and field teams — on Android and Windows.",
+    "Dremu's App is a software studio based in Ethiopia. We combine strong local understanding with modern engineering practices to design and ship practical applications for individuals, businesses, and field teams — on Android, Windows, and the web.",
     "Our work spans product design, development, and ongoing release support. We care about clarity, reliability, and honest delivery, so clients and users can make decisions with confidence whether they are mapping land, building a CV, or adopting a new workflow.",
     "At Dremu's App, advanced methods meet a client-focused approach: every product is built to be dependable, data-aware, and tailored to real objectives — from daily productivity to professional compliance and growth.",
     "By holding high standards and staying close to how people actually work, Dremu's App continues to serve public and private users across Ethiopia with software they can trust.",
@@ -98,7 +98,7 @@ export const defaultAbout: AboutContent = {
       name: "Murtessa Afework",
       title: "Founder & Lead Engineer",
       description:
-        "Guides product direction and builds the core Android and Windows releases that ship on Dremu's App.",
+        "Guides product direction and builds the core Android, Windows, and web releases that ship on Dremu's App.",
       photoUrl: "/about/team/member-1.webp",
     },
     {

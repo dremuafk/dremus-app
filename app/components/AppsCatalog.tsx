@@ -157,6 +157,7 @@ export default function AppsCatalog({ mode = "page" }: Props) {
                   <>
                     {app.platforms.includes("windows") && <span>Windows</span>}
                     {app.platforms.includes("android") && <span>Android</span>}
+                    {app.platforms.includes("web") && <span>Web</span>}
                   </>
                 )}
               </div>
@@ -267,6 +268,7 @@ export default function AppsCatalog({ mode = "page" }: Props) {
                 <>
                   {app.platforms.includes("windows") && <span>Windows</span>}
                   {app.platforms.includes("android") && <span>Android</span>}
+                  {app.platforms.includes("web") && <span>Web</span>}
                 </>
               )}
             </div>

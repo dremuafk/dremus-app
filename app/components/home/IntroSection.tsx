@@ -11,8 +11,8 @@ function IntroSection() {
           One home for every app we ship.
         </h2>
         <p className="lg:text-[1.05vw] text-[16px] lg:leading-[1.6vw] leading-[26px] text-[#152238]/85 mt-[40px] max-w-[52ch]">
-          Dremu&apos;s App is where you download our Windows builds and open our Android apps on Google Play. Clear
-          pages, real install notes, and links that point where they should.
+          Dremu&apos;s App is where you get Windows downloads, Google Play apps, and web/online tools in one place.
+          Clear pages, real install notes, and links that point where they should.
         </p>
         <ButtonLink href="/apps/" color="#152238" text="Browse apps" />
       </div>

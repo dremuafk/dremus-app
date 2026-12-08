@@ -13,6 +13,11 @@ const platforms = [
     title: "Google Play",
     body: "Android apps are listed on Google Play so people can install and update the trusted way.",
   },
+  {
+    icon: "mdi:web",
+    title: "Web / Online",
+    body: "Browser tools you can open without installing — measure, save, and work from any modern desktop.",
+  },
 ];
 
 function PlatformsSection() {
@@ -21,15 +26,15 @@ function PlatformsSection() {
       <p className="lg:text-[0.75vw] text-[11.5px] font-normal tracking-[0.2em] uppercase text-[#152238]">
         Platforms
       </p>
-      <h2 className="lg:text-[3vw] text-[36px] font-medium text-[#152238] mt-[16px] max-w-[16ch]">
-        Built for PC and phone
+      <h2 className="lg:text-[3vw] text-[36px] font-medium text-[#152238] mt-[16px] max-w-[18ch]">
+        Built for PC, phone, and web
       </h2>
 
-      <div className="mt-[60px] grid lg:grid-cols-2 grid-cols-1 gap-[40px]">
+      <div className="mt-[60px] grid lg:grid-cols-3 grid-cols-1 gap-[40px]">
         {platforms.map((item) => (
           <div key={item.title} className="border-t border-[#152238]/20 pt-8">
             <Icon icon={item.icon} className="w-10 h-10 text-[#3d7ea6] mb-6" />
-            <h3 className="lg:text-[1.6vw] text-[24px] font-medium text-[#152238]">{item.title}</h3>
+            <h3 className="lg:text-[1.4vw] text-[24px] font-medium text-[#152238]">{item.title}</h3>
             <p className="mt-4 lg:text-[1vw] text-[15px] leading-[1.6] text-[#152238]/80 max-w-[40ch]">
               {item.body}
             </p>

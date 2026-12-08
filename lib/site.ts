@@ -11,10 +11,10 @@ export const SITE_NAME = "Dremu's App";
 export const SITE_ALTERNATE_NAMES = ["Dremu", "Dremus App", "dremuafk", "Dremu App"];
 
 export const SITE_TAGLINE =
-  "Windows desktop downloads and Google Play links for apps by Murtessa Afework.";
+  "Windows downloads, Google Play apps, and web/online tools by Murtessa Afework.";
 
 export const SITE_DESCRIPTION =
-  "Dremu's App (dremuafk) — download LandPlot Mapper for Windows and Android, and Smart CV on Google Play. Practical apps by Murtessa Afework in Ethiopia.";
+  "Dremu's App (dremuafk) — Windows desktop downloads, Android apps on Google Play, and web/online tools like LandPlot Mapper. Practical software by Murtessa Afework in Ethiopia.";
 
 /** Optional Google Search Console HTML-tag verification code (no spaces). */
 export const GOOGLE_SITE_VERIFICATION =

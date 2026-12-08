@@ -3,18 +3,20 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Apps — LandPlot Mapper & Smart CV",
   description:
-    "Download LandPlot Mapper for Windows and Android, and get Smart CV on Google Play. Windows installers and Play Store links from Dremu's App.",
+    "LandPlot Mapper for Windows, Android, and web/online; Smart CV on Google Play. Downloads and browser tools from Dremu's App.",
   keywords: [
     "LandPlot Mapper download",
+    "LandPlot Mapper online",
     "Smart CV Google Play",
     "land plot mapper Windows",
     "offline resume builder",
+    "web app",
   ],
   alternates: { canonical: "/apps/" },
   openGraph: {
     title: "Apps | Dremu's App",
     description:
-      "Windows downloads and Google Play links for LandPlot Mapper and Smart CV.",
+      "Windows, Google Play, and web/online tools — LandPlot Mapper and Smart CV from Dremu's App.",
     url: "/apps/",
   },
 };

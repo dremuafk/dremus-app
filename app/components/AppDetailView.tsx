@@ -97,6 +97,7 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
               <>
                 {app.platforms.includes("windows") && <span>Windows</span>}
                 {app.platforms.includes("android") && <span>Android</span>}
+                {app.platforms.includes("web") && <span>Web</span>}
               </>
             )}
           </div>

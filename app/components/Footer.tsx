@@ -39,7 +39,7 @@ function Footer() {
           <div className="lg:w-[50%] w-full pt-[54px] pb-[80px] lg:border-r border-r-[#2f4563]">
             <div className="lg:max-w-[35vw] max-w-full">
               <p className="text-[#a8b6c8] lg:text-[0.75vw] text-[11.5px] lg:leading-[1.5vw] leading-[15.2px] tracking-[.2em] text-left uppercase">
-                Desktop downloads and Google Play links — apps by Murtessa Afework.
+                Windows, Google Play, and web/online tools — apps by Murtessa Afework.
               </p>
 
               <div className="mt-[35px] flex flex-col gap-[20px] text-[#a8b6c8] lg:text-[0.75vw] text-[11.5px] leading-[1.5vw] tracking-[.06em] text-left normal-case">
@@ -109,6 +109,7 @@ function Footer() {
                   <ul className="flex mt-[20px] flex-col">
                     <li className="mt-[10px] lg:text-[0.9vw] text-[14px] text-[#a8b6c8]">Windows PC</li>
                     <li className="mt-[10px] lg:text-[0.9vw] text-[14px] text-[#a8b6c8]">Google Play</li>
+                    <li className="mt-[10px] lg:text-[0.9vw] text-[14px] text-[#a8b6c8]">Web / Online</li>
                   </ul>
                 </div>
               </div>

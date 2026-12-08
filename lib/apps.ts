@@ -1,6 +1,6 @@
 import { asset, basePath } from "./paths";
 
-export type AppPlatform = "windows" | "android";
+export type AppPlatform = "windows" | "android" | "web";
 
 export type AppPromoVideo = {
   title: string;
@@ -22,6 +22,8 @@ export interface AppItem {
   platforms: AppPlatform[];
   windowsDownloadUrl?: string;
   playStoreUrl?: string;
+  /** In-browser / online tool path or absolute URL (e.g. LandPlot web). */
+  webAppUrl?: string;
   accent: string;
   icon?: string;
   cover?: string;
@@ -60,10 +62,11 @@ export const apps: AppItem[] = [
       "Record a land plot on your phone or PC. Enter coordinates, draw on the map, or import Excel, CSV, KML, or KMZ. Save notes and pictures, measure area and perimeter, and export a shareable map report. Includes Ethiopia coordinate systems used in the field. This is a field notebook for plots — not a survey-grade instrument.",
     version: "1.0.0",
     category: "Maps & Navigation",
-    platforms: ["windows", "android"],
+    platforms: ["windows", "android", "web"],
     windowsDownloadUrl: asset("/downloads/LandPlotMapper-Setup-1.0.0.exe"),
     playStoreUrl:
       "https://play.google.com/store/apps/details?id=com.landplotmapper.landplot_mapper",
+    webAppUrl: "/apps/landplot-mapper/web/",
     accent: "#3d7ea6",
     icon: asset("/apps/landplot-mapper/icon-transparent.webp"),
     cover: asset("/apps/landplot-mapper/promo-landscape.webp"),
@@ -80,7 +83,7 @@ export const apps: AppItem[] = [
       "Import Excel, CSV, KML, or KMZ files",
       "Area and perimeter calculations",
       "Notes, pictures, and PDF map reports",
-      "Windows desktop + Android",
+      "Windows desktop, Android, and use online in the browser",
     ],
   },
   {

@@ -15,10 +15,6 @@ type Props = {
   showInterestPrompt?: boolean;
 };
 
-const WEB_APP_PATHS: Record<string, string> = {
-  "landplot-mapper": "/apps/landplot-mapper/web/",
-};
-
 function InProgressNotice({ message }: { message: string }) {
   return (
     <span
@@ -57,10 +53,14 @@ export default function AppDownloadActions({
 
   const wantsWindows = app.platforms.includes("windows");
   const wantsAndroid = app.platforms.includes("android");
+  const wantsWeb = app.platforms.includes("web") && Boolean(app.webAppUrl);
   const inProgress = app.inProgress === true;
   const isPlugin = app.id === "building-boq";
-  const webPath = WEB_APP_PATHS[app.id];
-  const webHref = webPath ? asset(webPath) : "";
+  const webHref = app.webAppUrl
+    ? app.webAppUrl.startsWith("http")
+      ? app.webAppUrl
+      : asset(app.webAppUrl)
+    : "";
 
   function openWebVersion() {
     if (!webHref) return;
@@ -85,7 +85,7 @@ export default function AppDownloadActions({
         ) : (
           <>
             {wantsWindows && <PhraseDownloadButton app={app} label={windowsLabel} />}
-            {webHref ? (
+            {wantsWeb && webHref ? (
               <button
                 type="button"
                 onClick={openWebVersion}

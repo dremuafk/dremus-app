@@ -234,6 +234,9 @@ function mapApp(id: string, data: DocumentData): SiteApp {
       ? resolvePublicUrl(String(data.windowsDownloadUrl))
       : undefined,
     playStoreUrl: data.playStoreUrl ? String(data.playStoreUrl) : undefined,
+    webAppUrl: data.webAppUrl
+      ? resolvePublicUrl(String(data.webAppUrl))
+      : undefined,
     accent: String(data.accent || "#3d7ea6"),
     icon: data.icon ? resolveMediaUrl(String(data.icon)) || undefined : undefined,
     cover: data.cover ? resolveMediaUrl(String(data.cover)) || undefined : undefined,
@@ -280,6 +283,14 @@ export function mergeWithLocalMedia(
   if (!base) return remote;
   const preferLocalStory =
     (base.storyRevision || 0) > (remote.storyRevision || 0);
+  const platforms = preferLocalStory
+    ? [...(base.platforms || [])]
+    : [...(remote.platforms || [])];
+  // Keep packaged web/online availability even when Firestore is older.
+  if (base.platforms?.includes("web") && !platforms.includes("web")) {
+    platforms.push("web");
+  }
+
   return {
     ...remote,
     ...(preferLocalStory
@@ -289,12 +300,13 @@ export function mergeWithLocalMedia(
           description: base.description,
           version: base.version,
           category: base.category,
-          platforms: base.platforms,
           features: base.features,
           notes: base.notes,
           storyRevision: base.storyRevision,
         }
       : {}),
+    platforms,
+    webAppUrl: base.webAppUrl || remote.webAppUrl,
     icon: base.icon || remote.icon,
     cover: base.cover || remote.cover,
     screenshots: base.screenshots?.length ? base.screenshots : remote.screenshots,
@@ -458,6 +470,7 @@ export async function saveSiteApp(app: SiteApp): Promise<void> {
     accent: rest.accent || "#3d7ea6",
     windowsDownloadUrl: optionalUrl(rest.windowsDownloadUrl),
     playStoreUrl: optionalUrl(rest.playStoreUrl),
+    webAppUrl: optionalUrl(rest.webAppUrl),
     icon: optionalUrl(rest.icon),
     cover: optionalUrl(rest.cover),
     screenshots: rest.screenshots || [],

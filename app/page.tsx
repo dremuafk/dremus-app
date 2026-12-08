@@ -14,7 +14,7 @@ import { appDetailPath, apps } from "@/lib/apps";
 import { asset } from "@/lib/paths";
 
 export const metadata: Metadata = {
-  title: { absolute: `${SITE_NAME} — Desktop & Android apps` },
+  title: { absolute: `${SITE_NAME} — Desktop, Android & web` },
   description: SITE_DESCRIPTION,
   alternates: { canonical: "/" },
 };
@@ -34,7 +34,9 @@ const softwareJsonLd = {
     description: app.description,
     applicationCategory: app.category,
     operatingSystem: app.platforms
-      .map((p) => (p === "windows" ? "Windows" : "Android"))
+      .map((p) =>
+        p === "windows" ? "Windows" : p === "android" ? "Android" : "Web Browser",
+      )
       .join(", "),
     offers: {
       "@type": "Offer",
