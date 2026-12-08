@@ -31,19 +31,10 @@ type Props = {
    */
   collapseUntilReady?: boolean;
   /**
-   * Place a vertical unit in a full-height side rail (centered).
-   * Creative stays fixed 160×600 — never scales with map zoom / layout thrash.
+   * Stretch a vertical skyscraper to the full height of its side rail
+   * (left/right columns), so ads frame the interactive middle.
    */
   fillRail?: boolean;
-  /**
-   * Only in-app house creatives (no AdSense / Adsterra).
-   */
-  houseOnly?: boolean;
-  /**
-   * Contained AdSense display units only (no Adsterra scripts).
-   * Use on LandPlot web: revenue in the rails, no overlay networks.
-   */
-  adsenseOnly?: boolean;
 };
 
 const SIZES: Record<
@@ -55,13 +46,8 @@ const SIZES: Record<
   vertical: { width: 160, height: 600, short: "160×600 vertical" },
 };
 
-/**
- * Give AdSense time to load the script + request a fill.
- * House creative stays visible underneath the <ins> the whole time.
- * Only swap away from AdSense on confirmed `unfilled` (or after this timeout).
- */
-const ADSENSE_WAIT_MS = 14000;
-const ADSENSE_ONLY_WAIT_MS = 22000;
+/** Wait for AdSense fill before keeping Google; else keep house ad. */
+const ADSENSE_WAIT_MS = 2800;
 
 type HouseCreative = {
   brand: string;
@@ -174,6 +160,7 @@ function HouseAd({
   const copy = list[idx % list.length] ?? list[0];
   const isVertical = slot === "vertical";
   const isBanner = slot === "banner";
+  const stretch = fillRail && isVertical;
 
   useEffect(() => {
     if (list.length < 2) return;
@@ -200,9 +187,9 @@ function HouseAd({
       style={{
         width: isVertical ? width : "100%",
         maxWidth: isBanner ? 728 : width,
-        height: isBanner ? 90 : height,
-        minHeight: isBanner ? 90 : height,
-        maxHeight: isBanner ? 90 : height,
+        height: isBanner ? 90 : stretch ? "100%" : height,
+        minHeight: isBanner ? 90 : stretch ? 0 : height,
+        maxHeight: isBanner ? 90 : stretch ? "none" : height,
         touchAction: "manipulation",
         background: isVertical
           ? "linear-gradient(180deg, #1F4E5F 0%, #2f6a7a 45%, #8C6A3D 100%)"
@@ -324,6 +311,7 @@ function AdsterraBanner({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const key = adsterraKeyFor(slot);
   const { width, height } = adsterraSizeFor(slot);
+  const stretch = fillRail && slot === "vertical";
 
   useEffect(() => {
     const host = hostRef.current;
@@ -369,15 +357,13 @@ function AdsterraBanner({
   return (
     <div
       ref={hostRef}
-      className={`mx-auto overflow-hidden overscroll-none rounded-md bg-[#f3eee6] ${className} ${
-        fillRail && slot === "vertical" ? "shrink-0" : ""
-      }`}
+      className={`mx-auto overflow-hidden overscroll-none rounded-md bg-[#f3eee6] ${className}`}
       style={{
         width: slot === "vertical" ? width : "100%",
         maxWidth: slot === "banner" ? 728 : width,
-        minHeight: height,
-        height: slot === "banner" ? 90 : height,
-        maxHeight: height,
+        minHeight: stretch ? 0 : height,
+        height: slot === "banner" ? 90 : stretch ? "100%" : height,
+        maxHeight: stretch ? "none" : height,
         touchAction: "none",
       }}
       data-lp-ad-slot={slot}
@@ -390,9 +376,8 @@ function AdsterraBanner({
 function nextFallback(
   from: "adsense" | "adsterra",
   slot: AdSlotKind,
-  adsenseOnly = false,
 ): "adsterra" | "house" {
-  if (from === "adsense" && !adsenseOnly && hasAdsterra(slot)) return "adsterra";
+  if (from === "adsense" && hasAdsterra(slot)) return "adsterra";
   return "house";
 }
 
@@ -406,8 +391,6 @@ export default function WebAdSlot({
   className = "",
   collapseUntilReady = false,
   fillRail = false,
-  houseOnly = false,
-  adsenseOnly = false,
 }: Props) {
   const reactId = useId();
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -416,29 +399,24 @@ export default function WebAdSlot({
   const client = ADSENSE_CLIENT;
   const unit = unitFor(slot);
   const { width, height } = SIZES[slot];
-  const canAdSense =
-    !houseOnly && Boolean(client && unit) && !sample && !ADSENSE_SAMPLE;
+  const canAdSense = Boolean(client && unit) && !sample && !ADSENSE_SAMPLE;
   // House first so the slot is never empty while AdSense is “Getting ready”.
   const [mode, setMode] = useState<"house" | "adsense" | "adsterra">("house");
   const [probing, setProbing] = useState(false);
-  /** Rail is full-height; creative stays fixed pixels (no scale with map). */
-  const inRail = fillRail && slot === "vertical";
+  const stretch = fillRail && slot === "vertical";
 
-  // After mount: switch into AdSense probe (house stays underneath the <ins>).
+  // After mount: try AdSense, else Adsterra; keep only if it fills / is configured.
   useEffect(() => {
-    if (houseOnly || sample || ADSENSE_SAMPLE) {
-      setMode("house");
-      return;
-    }
+    if (sample || ADSENSE_SAMPLE) return;
     if (canAdSense) {
       const start = window.setTimeout(() => {
         setProbing(true);
         setMode("adsense");
-      }, 200);
+      }, 600);
       return () => window.clearTimeout(start);
     }
-    if (!adsenseOnly && hasAdsterra(slot)) setMode("adsterra");
-  }, [canAdSense, sample, slot, houseOnly, adsenseOnly]);
+    if (hasAdsterra(slot)) setMode("adsterra");
+  }, [canAdSense, sample, slot]);
 
   useEffect(() => {
     if (!canAdSense || mode !== "adsense") return;
@@ -448,8 +426,6 @@ export default function WebAdSlot({
     let cancelled = false;
     const generation = ++pushGeneration.current;
     let pushedThisIns = false;
-    let fallbackTimer: number | undefined;
-    const waitMs = adsenseOnly ? ADSENSE_ONLY_WAIT_MS : ADSENSE_WAIT_MS;
 
     const visibleEnough = () => {
       const rect = host.getBoundingClientRect();
@@ -465,11 +441,6 @@ export default function WebAdSlot({
 
     const currentIns = () => host.querySelector("ins.adsbygoogle");
 
-    const giveUp = () => {
-      setMode(nextFallback("adsense", slot, adsenseOnly));
-      setProbing(false);
-    };
-
     const tryPush = (): boolean => {
       if (cancelled || generation !== pushGeneration.current) return false;
       const ins = currentIns();
@@ -480,7 +451,8 @@ export default function WebAdSlot({
         return true;
       }
       if (ins.getAttribute("data-ad-status") === "unfilled") {
-        giveUp();
+        setMode(nextFallback("adsense", slot));
+        setProbing(false);
         return false;
       }
       if (!visibleEnough()) return false;
@@ -534,79 +506,43 @@ export default function WebAdSlot({
         return;
       }
       if (ins?.getAttribute("data-ad-status") === "unfilled") {
-        giveUp();
+        setMode(nextFallback("adsense", slot));
+        setProbing(false);
         return;
       }
       tryPush();
-    }, 700);
+    }, 600);
 
-    // Start the patience timer only after adsbygoogle.js is present (or soon).
-    const armFallback = () => {
-      if (fallbackTimer != null) return;
-      fallbackTimer = window.setTimeout(() => {
-        if (cancelled || generation !== pushGeneration.current) return;
-        const ins = currentIns();
-        if (alreadyFilled(ins)) {
-          setProbing(false);
-          return;
-        }
-        // Keep house underlay visible; move to Adsterra (or house) after patience.
-        giveUp();
-      }, waitMs) as unknown as number;
-    };
-
-    const scriptReady =
-      Boolean(document.querySelector("script[data-lp-adsense]")) ||
-      Boolean(
-        document.querySelector(
-          'script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle"]',
-        ),
-      );
-    if (scriptReady) {
-      armFallback();
-    } else {
-      const scriptWait = window.setInterval(() => {
-        if (
-          document.querySelector("script[data-lp-adsense]") ||
-          document.querySelector(
-            'script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle"]',
-          )
-        ) {
-          window.clearInterval(scriptWait);
-          armFallback();
-          tryPush();
-        }
-      }, 400);
-      // Absolute ceiling so we still arm even if script tag detection fails.
-      window.setTimeout(() => {
-        window.clearInterval(scriptWait);
-        armFallback();
-      }, 8000);
-    }
+    const fallbackTimer = window.setTimeout(() => {
+      if (cancelled || generation !== pushGeneration.current) return;
+      const ins = currentIns();
+      if (alreadyFilled(ins)) {
+        setProbing(false);
+        return;
+      }
+      setMode(nextFallback("adsense", slot));
+      setProbing(false);
+    }, ADSENSE_WAIT_MS);
 
     return () => {
       cancelled = true;
       ro?.disconnect();
       io?.disconnect();
       window.clearInterval(pushTimer);
-      if (fallbackTimer != null) window.clearTimeout(fallbackTimer);
+      window.clearTimeout(fallbackTimer);
     };
-  }, [canAdSense, mode, unit, insKey, slot, adsenseOnly]);
+  }, [canAdSense, mode, unit, insKey, slot]);
 
-  // One remount retry if the script arrived late and the first push was empty.
+  // Rare remount retry while still probing (script late to load).
   useEffect(() => {
     if (!probing || mode !== "adsense") return;
     const t = window.setTimeout(() => {
-      const host = hostRef.current;
-      const ins = host?.querySelector("ins.adsbygoogle");
-      if (ins && alreadyFilled(ins)) return;
-      if (ins?.getAttribute("data-ad-status") === "unfilled") return;
-      setInsKey((k) => (k === 0 ? 1 : k));
-    }, 4500);
+      setInsKey((k) => k + 1);
+    }, 1600);
     return () => window.clearTimeout(t);
   }, [probing, mode, slot]);
 
-  if (mode === "adsterra" && !adsenseOnly && hasAdsterra(slot)) {
+  if (mode === "adsterra" && hasAdsterra(slot)) {
     return (
       <AdsterraBanner slot={slot} className={className} fillRail={fillRail} />
     );
@@ -621,34 +557,28 @@ export default function WebAdSlot({
 
   const isVertical = slot === "vertical";
   const isBanner = slot === "banner";
-  // Fixed pixel sizes — never percentage height (avoids ads “zooming” with layout).
-  const insW = isVertical ? width : isBanner ? undefined : width;
-  const insH = isBanner ? 90 : height;
   return (
     <div
       ref={hostRef}
-      className={`mx-auto overflow-hidden overscroll-none relative shrink-0 ${className} ${
-        inRail ? "flex items-center justify-center" : ""
-      }`}
+      className={`mx-auto overflow-hidden overscroll-none relative ${className}`}
       style={{
         maxWidth: isBanner ? "100%" : width,
         width: isVertical ? width : "100%",
         minWidth: isVertical ? width : isBanner ? 320 : undefined,
-        minHeight: isBanner ? 90 : height,
-        height: isBanner ? 90 : height,
-        maxHeight: isBanner ? 90 : height,
+        minHeight: isBanner ? 90 : stretch ? 0 : height,
+        height: isBanner ? 90 : stretch ? "100%" : isVertical ? height : height,
+        maxHeight: isBanner ? 90 : stretch ? "none" : height,
         background: "#f3eee6",
         touchAction: "none",
-        contain: "layout size style",
       }}
       data-lp-ad-slot={slot}
       data-lp-ad-unit={unit}
     >
-      {/* House stays visible until a real network ad paints over it. */}
+      {/* Keep a house creative under the probe so the slot never looks empty. */}
       <div className="absolute inset-0 z-0 pointer-events-none opacity-90">
         <HouseAd
           slot={slot}
-          fillRail={false}
+          fillRail={fillRail}
           className="!max-w-none !w-full !h-full !min-h-0 !max-h-none"
         />
       </div>
@@ -657,15 +587,15 @@ export default function WebAdSlot({
         className="adsbygoogle relative z-[1]"
         style={{
           display: "block",
-          width: insW != null ? `${insW}px` : "100%",
-          height: `${insH}px`,
+          width: isVertical ? `${width}px` : "100%",
+          height: isBanner ? "90px" : stretch ? "100%" : `${height}px`,
           minWidth: isBanner ? "320px" : isVertical ? `${width}px` : "250px",
-          minHeight: `${insH}px`,
+          minHeight: isBanner ? "90px" : stretch ? "100%" : `${height}px`,
         }}
         data-ad-client={client}
         data-ad-slot={unit}
-        data-ad-format={isVertical ? "vertical" : isBanner ? "horizontal" : "rectangle"}
-        data-full-width-responsive="false"
+        data-ad-format={isVertical ? "vertical" : "auto"}
+        data-full-width-responsive={isVertical ? "false" : "true"}
       />
     </div>
   );

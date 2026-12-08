@@ -257,48 +257,6 @@ export default function PlotGoogleMap({
         const L = await loadLeaflet();
         if (cancelled || !hostRef.current) return;
 
-        // Wait until the host has a real box — Leaflet fails silently on 0×0.
-        const hostReady = async () => {
-          const host = hostRef.current;
-          if (!host) return false;
-          if (host.clientWidth >= 40 && host.clientHeight >= 40) return true;
-          await new Promise<void>((resolve) => {
-            let done = false;
-            const finish = () => {
-              if (done) return;
-              done = true;
-              ro?.disconnect();
-              window.clearTimeout(timer);
-              resolve();
-            };
-            const ro =
-              typeof ResizeObserver !== "undefined"
-                ? new ResizeObserver(() => {
-                    if (
-                      host.clientWidth >= 40 &&
-                      host.clientHeight >= 40
-                    ) {
-                      finish();
-                    }
-                  })
-                : null;
-            ro?.observe(host);
-            const timer = window.setTimeout(finish, 2500);
-          });
-          return Boolean(
-            hostRef.current &&
-              hostRef.current.clientWidth >= 40 &&
-              hostRef.current.clientHeight >= 40,
-          );
-        };
-
-        if (!(await hostReady()) || cancelled || !hostRef.current) {
-          if (!cancelled) {
-            setError("Map area is too small to load. Try expanding the window.");
-          }
-          return;
-        }
-
         if (mapRef.current) {
           mapRef.current.remove();
           mapRef.current = null;
@@ -529,39 +487,11 @@ export default function PlotGoogleMap({
 
   useEffect(() => {
     const map = mapRef.current;
-    const host = hostRef.current;
     if (!map || !mapReady || !visible) return;
-    let lastW = 0;
-    let lastH = 0;
-    let debounce: number | undefined;
-    const refresh = () => {
-      if (!host) {
-        map.invalidateSize({ animate: false });
-        return;
-      }
-      const w = host.clientWidth;
-      const h = host.clientHeight;
-      if (Math.abs(w - lastW) < 2 && Math.abs(h - lastH) < 2) return;
-      lastW = w;
-      lastH = h;
-      map.invalidateSize({ animate: false });
-    };
-    requestAnimationFrame(refresh);
-    const t = window.setTimeout(refresh, 80);
-    const t2 = window.setTimeout(refresh, 400);
-    let ro: ResizeObserver | undefined;
-    if (host && typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(() => {
-        if (debounce != null) window.clearTimeout(debounce);
-        debounce = window.setTimeout(refresh, 120) as unknown as number;
-      });
-      ro.observe(host);
-    }
+    requestAnimationFrame(() => map.invalidateSize());
+    const t = window.setTimeout(() => map.invalidateSize(), 80);
     return () => {
       window.clearTimeout(t);
-      window.clearTimeout(t2);
-      if (debounce != null) window.clearTimeout(debounce);
-      ro?.disconnect();
     };
   }, [expanded, fill, mapReady, visible]);
 
@@ -889,7 +819,7 @@ export default function PlotGoogleMap({
   const shellClass = expanded
     ? "fixed inset-0 z-[80] bg-black"
     : fill
-      ? `relative w-full h-full min-h-[280px] min-w-0 overflow-hidden isolate ${className}`
+      ? `relative w-full h-full min-h-0 overflow-hidden ${className}`
       : `relative rounded-xl border border-[#E2DDD4] overflow-hidden ${className}`;
 
   const canSave = draftCount >= 3;
@@ -903,17 +833,11 @@ export default function PlotGoogleMap({
       ) : (
         <div
           ref={hostRef}
-          className={
-            fill || expanded
-              ? "absolute inset-0 w-full h-full bg-[#e8eef1]"
-              : "w-full h-full bg-[#e8eef1]"
-          }
+          className="w-full h-full bg-[#e8eef1]"
           style={
-            expanded
-              ? { minHeight: "100vh" }
-              : fill
-                ? { minHeight: 280 }
-                : { height, minHeight: 360 }
+            expanded || fill
+              ? { height: "100%", minHeight: expanded ? "100vh" : 280 }
+              : { height, minHeight: 360 }
           }
         />
       )}
