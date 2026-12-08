@@ -2974,8 +2974,8 @@ export default function AdminPage() {
         )}
 
         {tab === "partners" && (
-          <section className="max-w-3xl">
-            <div className="bg-white rounded-2xl p-5 shadow-sm grid gap-4">
+          <section className="max-w-4xl w-full min-w-0">
+            <div className="bg-white rounded-2xl p-5 shadow-sm grid gap-4 overflow-hidden">
               <h2 className="text-lg font-medium">Home partners strip</h2>
               <p className="text-sm opacity-70">
                 Controls the sliding company logos under Platforms on the home page. Save to update
@@ -3063,24 +3063,24 @@ export default function AdminPage() {
                       nameStyleDefaults: { ...style, ...patch },
                     });
                   return (
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                      <label className="grid gap-1 text-sm">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+                      <label className="grid gap-1 text-sm min-w-0">
                         <span className="opacity-70">Size (px)</span>
                         <input
                           type="number"
                           min={10}
                           max={28}
-                          className="h-10 rounded-xl border px-3"
+                          className="h-10 w-full min-w-0 rounded-xl border px-3"
                           value={style.fontSize}
                           onChange={(e) =>
                             setDefaults({ fontSize: Number(e.target.value) })
                           }
                         />
                       </label>
-                      <label className="grid gap-1 text-sm">
+                      <label className="grid gap-1 text-sm min-w-0">
                         <span className="opacity-70">Boldness</span>
                         <select
-                          className="h-10 rounded-xl border px-3"
+                          className="h-10 w-full min-w-0 rounded-xl border px-3"
                           value={style.fontWeight}
                           onChange={(e) =>
                             setDefaults({
@@ -3096,10 +3096,10 @@ export default function AdminPage() {
                           <option value="800">Extra bold</option>
                         </select>
                       </label>
-                      <label className="grid gap-1 text-sm">
+                      <label className="grid gap-1 text-sm min-w-0">
                         <span className="opacity-70">Style</span>
                         <select
-                          className="h-10 rounded-xl border px-3"
+                          className="h-10 w-full min-w-0 rounded-xl border px-3"
                           value={style.fontStyle}
                           onChange={(e) =>
                             setDefaults({
@@ -3112,10 +3112,10 @@ export default function AdminPage() {
                           <option value="italic">Italic</option>
                         </select>
                       </label>
-                      <label className="grid gap-1 text-sm">
+                      <label className="grid gap-1 text-sm min-w-0">
                         <span className="opacity-70">Transform</span>
                         <select
-                          className="h-10 rounded-xl border px-3"
+                          className="h-10 w-full min-w-0 rounded-xl border px-3"
                           value={style.textTransform}
                           onChange={(e) =>
                             setDefaults({
@@ -3129,12 +3129,12 @@ export default function AdminPage() {
                           <option value="capitalize">Capitalize</option>
                         </select>
                       </label>
-                      <label className="grid gap-1 text-sm">
+                      <label className="grid gap-1 text-sm min-w-0 sm:col-span-2">
                         <span className="opacity-70">Text color</span>
-                        <div className="flex gap-2 items-center">
+                        <div className="flex gap-2 items-center min-w-0">
                           <input
                             type="color"
-                            className="h-10 w-12 rounded border bg-white p-1"
+                            className="h-10 w-12 shrink-0 rounded border bg-white p-1"
                             value={
                               /^#([0-9a-fA-F]{6})$/.test(style.color)
                                 ? style.color
@@ -3143,7 +3143,7 @@ export default function AdminPage() {
                             onChange={(e) => setDefaults({ color: e.target.value })}
                           />
                           <input
-                            className="h-10 flex-1 rounded-xl border px-3 font-mono text-xs"
+                            className="h-10 min-w-0 flex-1 rounded-xl border px-3 font-mono text-xs"
                             value={style.color}
                             onChange={(e) => setDefaults({ color: e.target.value })}
                             placeholder="#d7e0ea"
@@ -3154,7 +3154,7 @@ export default function AdminPage() {
                   );
                 })()}
                 <p
-                  className="text-sm"
+                  className="text-sm break-words"
                   style={{
                     fontSize: `${(partnersForm.nameStyleDefaults || defaultPartnerNameStyle).fontSize}px`,
                     fontWeight: (partnersForm.nameStyleDefaults || defaultPartnerNameStyle)
@@ -3256,22 +3256,25 @@ export default function AdminPage() {
                 {partnersForm.logos.length === 0 && (
                   <p className="text-sm opacity-60">No logos yet.</p>
                 )}
-                <ul className="space-y-3">
+                <ul className="space-y-3 min-w-0">
                   {partnersForm.logos.map((logo, index) => (
-                    <li key={logo.id} className="rounded-lg border p-3 flex gap-3 items-start">
+                    <li
+                      key={logo.id}
+                      className="rounded-lg border p-3 flex flex-col sm:flex-row gap-3 items-stretch sm:items-start min-w-0 overflow-hidden"
+                    >
                       {logo.logo ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={logo.logo}
                           alt={logo.name || "Partner"}
-                          className="w-16 h-16 object-contain rounded bg-[#0f1a2a]"
+                          className="w-16 h-16 shrink-0 object-contain rounded bg-[#0f1a2a]"
                         />
                       ) : (
-                        <div className="w-16 h-16 rounded bg-[#e8eef5] text-[10px] flex items-center justify-center opacity-60">
+                        <div className="w-16 h-16 shrink-0 rounded bg-[#e8eef5] text-[10px] flex items-center justify-center opacity-60">
                           No icon
                         </div>
                       )}
-                      <div className="flex-1 grid gap-2">
+                      <div className="flex-1 min-w-0 grid gap-2">
                         <input
                           className="h-9 rounded-lg border px-2 text-sm"
                           placeholder="Company name"
@@ -3301,7 +3304,7 @@ export default function AdminPage() {
                             setPartnersForm({ ...partnersForm, logos });
                           };
                           return (
-                            <div className="rounded-lg bg-[#f7f9fc] border border-[#e2e8f0] p-3 grid gap-2">
+                            <div className="rounded-lg bg-[#f7f9fc] border border-[#e2e8f0] p-3 grid gap-2 min-w-0 overflow-hidden">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <p className="text-xs uppercase tracking-[0.12em] opacity-60">
                                   Name style for this partner
@@ -3324,24 +3327,24 @@ export default function AdminPage() {
                                   <span className="text-xs opacity-50">Using defaults</span>
                                 )}
                               </div>
-                              <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2">
-                                <label className="grid gap-1 text-xs">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">
+                                <label className="grid gap-1 text-xs min-w-0">
                                   <span className="opacity-70">Size</span>
                                   <input
                                     type="number"
                                     min={10}
                                     max={28}
-                                    className="h-9 rounded-lg border px-2"
+                                    className="h-9 w-full min-w-0 rounded-lg border px-2"
                                     value={resolved.fontSize}
                                     onChange={(e) =>
                                       patchStyle({ fontSize: Number(e.target.value) })
                                     }
                                   />
                                 </label>
-                                <label className="grid gap-1 text-xs">
+                                <label className="grid gap-1 text-xs min-w-0">
                                   <span className="opacity-70">Boldness</span>
                                   <select
-                                    className="h-9 rounded-lg border px-2"
+                                    className="h-9 w-full min-w-0 rounded-lg border px-2"
                                     value={resolved.fontWeight}
                                     onChange={(e) =>
                                       patchStyle({
@@ -3357,10 +3360,10 @@ export default function AdminPage() {
                                     <option value="800">Extra bold</option>
                                   </select>
                                 </label>
-                                <label className="grid gap-1 text-xs">
+                                <label className="grid gap-1 text-xs min-w-0">
                                   <span className="opacity-70">Style</span>
                                   <select
-                                    className="h-9 rounded-lg border px-2"
+                                    className="h-9 w-full min-w-0 rounded-lg border px-2"
                                     value={resolved.fontStyle}
                                     onChange={(e) =>
                                       patchStyle({
@@ -3373,10 +3376,10 @@ export default function AdminPage() {
                                     <option value="italic">Italic</option>
                                   </select>
                                 </label>
-                                <label className="grid gap-1 text-xs">
+                                <label className="grid gap-1 text-xs min-w-0">
                                   <span className="opacity-70">Transform</span>
                                   <select
-                                    className="h-9 rounded-lg border px-2"
+                                    className="h-9 w-full min-w-0 rounded-lg border px-2"
                                     value={resolved.textTransform}
                                     onChange={(e) =>
                                       patchStyle({
@@ -3390,12 +3393,12 @@ export default function AdminPage() {
                                     <option value="capitalize">Capitalize</option>
                                   </select>
                                 </label>
-                                <label className="grid gap-1 text-xs">
+                                <label className="grid gap-1 text-xs min-w-0 sm:col-span-2">
                                   <span className="opacity-70">Color</span>
-                                  <div className="flex gap-2 items-center">
+                                  <div className="flex gap-2 items-center min-w-0">
                                     <input
                                       type="color"
-                                      className="h-9 w-10 rounded border bg-white p-1"
+                                      className="h-9 w-10 shrink-0 rounded border bg-white p-1"
                                       value={
                                         /^#([0-9a-fA-F]{6})$/.test(resolved.color)
                                           ? resolved.color
@@ -3406,7 +3409,7 @@ export default function AdminPage() {
                                       }
                                     />
                                     <input
-                                      className="h-9 flex-1 rounded-lg border px-2 font-mono text-[11px]"
+                                      className="h-9 min-w-0 flex-1 rounded-lg border px-2 font-mono text-[11px]"
                                       value={resolved.color}
                                       onChange={(e) =>
                                         patchStyle({ color: e.target.value })
@@ -3416,7 +3419,7 @@ export default function AdminPage() {
                                 </label>
                               </div>
                               <p
-                                className="text-sm"
+                                className="text-sm break-words"
                                 style={{
                                   fontSize: `${resolved.fontSize}px`,
                                   fontWeight: resolved.fontWeight,
