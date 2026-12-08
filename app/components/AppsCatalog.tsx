@@ -275,8 +275,8 @@ export default function AppsCatalog({ mode = "page" }: Props) {
             <div className="mt-8">
               <AppDownloadActions
                 app={app}
-                windowsLabel="Download for Windows"
-                playLabel="Get on Google Play"
+                windowsLabel="Windows PC"
+                playLabel="Google Play"
               />
             </div>
           </div>

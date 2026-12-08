@@ -29,7 +29,7 @@ function installerFileName(downloadUrl: string): string {
 export default function PhraseDownloadButton({
   app,
   className,
-  label = "Download for Windows",
+  label = "Windows PC",
 }: Props) {
   const [open, setOpen] = useState(false);
   const [phrase, setPhrase] = useState("");

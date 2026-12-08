@@ -28,7 +28,7 @@ function InProgressNotice({ message }: { message: string }) {
 
 export default function AppDownloadActions({
   app,
-  windowsLabel = "Download for Windows",
+  windowsLabel = "Windows PC",
   playLabel = "Google Play",
   showInterestPrompt = true,
 }: Props) {
@@ -69,29 +69,35 @@ export default function AppDownloadActions({
 
   return (
     <>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-row flex-wrap items-center gap-2 sm:gap-3">
         {inProgress ? (
           <button
             type="button"
             onClick={showInProgress}
-            className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#152238]/35 text-[#f4f7fb]/80 text-[12px] tracking-[0.15em] uppercase"
+            className="inline-flex items-center gap-2 whitespace-nowrap px-4 sm:px-5 h-11 rounded-[60px] bg-[#152238]/35 text-[#f4f7fb]/80 text-[12px] tracking-[0.15em] uppercase"
           >
             <Icon
               icon={isPlugin ? "mdi:puzzle-outline" : "mdi:progress-clock"}
-              className="w-5 h-5"
+              className="w-5 h-5 shrink-0"
             />
             {isPlugin ? "Plugin coming soon" : "In progress"}
           </button>
         ) : (
           <>
-            {wantsWindows && <PhraseDownloadButton app={app} label={windowsLabel} />}
+            {wantsWindows && (
+              <PhraseDownloadButton
+                app={app}
+                label={windowsLabel}
+                className="inline-flex items-center gap-2 whitespace-nowrap px-4 sm:px-5 h-11 rounded-[60px] bg-[#152238] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase hover:opacity-90 transition-opacity"
+              />
+            )}
             {wantsWeb && webHref ? (
               <button
                 type="button"
                 onClick={openWebVersion}
-                className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#8C6A3D] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase hover:opacity-90 transition-opacity"
+                className="inline-flex items-center gap-2 whitespace-nowrap px-4 sm:px-5 h-11 rounded-[60px] bg-[#8C6A3D] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase hover:opacity-90 transition-opacity"
               >
-                <Icon icon="mdi:web" className="w-5 h-5" />
+                <Icon icon="mdi:web" className="w-5 h-5 shrink-0" />
                 Use online
               </button>
             ) : null}
@@ -100,9 +106,9 @@ export default function AppDownloadActions({
                 href={app.playStoreUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#3d7ea6] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase hover:opacity-90 transition-opacity"
+                className="inline-flex items-center gap-2 whitespace-nowrap px-4 sm:px-5 h-11 rounded-[60px] bg-[#3d7ea6] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase hover:opacity-90 transition-opacity"
               >
-                <Icon icon="mdi:google-play" className="w-5 h-5" />
+                <Icon icon="mdi:google-play" className="w-5 h-5 shrink-0" />
                 {playLabel}
               </a>
             ) : null}

@@ -216,7 +216,11 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
         )}
 
         <div className="mt-14">
-          <AppDownloadActions app={app} windowsLabel="Download for Windows" />
+          <AppDownloadActions
+            app={app}
+            windowsLabel="Windows PC"
+            playLabel="Google Play"
+          />
         </div>
       </section>
     </div>
