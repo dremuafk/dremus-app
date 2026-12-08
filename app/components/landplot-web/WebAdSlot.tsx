@@ -188,7 +188,8 @@ function HouseAd({
         width: isVertical ? width : "100%",
         maxWidth: isBanner ? 728 : width,
         height: isBanner ? 90 : stretch ? "100%" : height,
-        minHeight: isBanner ? 90 : stretch ? 0 : height,
+        // Keep a floor so rail never collapses to 0 while layout settles (map black flash).
+        minHeight: isBanner ? 90 : height,
         maxHeight: isBanner ? 90 : stretch ? "none" : height,
         touchAction: "manipulation",
         background: isVertical
@@ -361,7 +362,7 @@ function AdsterraBanner({
       style={{
         width: slot === "vertical" ? width : "100%",
         maxWidth: slot === "banner" ? 728 : width,
-        minHeight: stretch ? 0 : height,
+        minHeight: slot === "banner" ? 90 : height,
         height: slot === "banner" ? 90 : stretch ? "100%" : height,
         maxHeight: stretch ? "none" : height,
         touchAction: "none",
@@ -405,17 +406,21 @@ export default function WebAdSlot({
   const [probing, setProbing] = useState(false);
   const stretch = fillRail && slot === "vertical";
 
-  // After mount: try AdSense, else Adsterra; keep only if it fills / is configured.
+  // After mount: try AdSense, else Adsterra. Wait for map first paint to settle
+  // so the rail size does not thrash (black half-screen flash).
   useEffect(() => {
     if (sample || ADSENSE_SAMPLE) return;
     if (canAdSense) {
       const start = window.setTimeout(() => {
         setProbing(true);
         setMode("adsense");
-      }, 600);
+      }, 1800);
       return () => window.clearTimeout(start);
     }
-    if (hasAdsterra(slot)) setMode("adsterra");
+    if (hasAdsterra(slot)) {
+      const start = window.setTimeout(() => setMode("adsterra"), 1800);
+      return () => window.clearTimeout(start);
+    }
   }, [canAdSense, sample, slot]);
 
   useEffect(() => {
@@ -533,15 +538,6 @@ export default function WebAdSlot({
     };
   }, [canAdSense, mode, unit, insKey, slot]);
 
-  // Rare remount retry while still probing (script late to load).
-  useEffect(() => {
-    if (!probing || mode !== "adsense") return;
-    const t = window.setTimeout(() => {
-      setInsKey((k) => k + 1);
-    }, 1600);
-    return () => window.clearTimeout(t);
-  }, [probing, mode, slot]);
-
   if (mode === "adsterra" && hasAdsterra(slot)) {
     return (
       <AdsterraBanner slot={slot} className={className} fillRail={fillRail} />
@@ -565,8 +561,8 @@ export default function WebAdSlot({
         maxWidth: isBanner ? "100%" : width,
         width: isVertical ? width : "100%",
         minWidth: isVertical ? width : isBanner ? 320 : undefined,
-        minHeight: isBanner ? 90 : stretch ? 0 : height,
-        height: isBanner ? 90 : stretch ? "100%" : isVertical ? height : height,
+        minHeight: isBanner ? 90 : height,
+        height: isBanner ? 90 : stretch ? "100%" : height,
         maxHeight: isBanner ? 90 : stretch ? "none" : height,
         background: "#f3eee6",
         touchAction: "none",
@@ -590,7 +586,7 @@ export default function WebAdSlot({
           width: isVertical ? `${width}px` : "100%",
           height: isBanner ? "90px" : stretch ? "100%" : `${height}px`,
           minWidth: isBanner ? "320px" : isVertical ? `${width}px` : "250px",
-          minHeight: isBanner ? "90px" : stretch ? "100%" : `${height}px`,
+          minHeight: isBanner ? "90px" : `${height}px`,
         }}
         data-ad-client={client}
         data-ad-slot={unit}

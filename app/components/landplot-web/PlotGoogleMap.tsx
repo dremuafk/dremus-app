@@ -552,13 +552,27 @@ export default function PlotGoogleMap({
           bringToFront?: () => void;
         }) => {
           if (!plotId) return;
-          const fire = (e: unknown) => {
-            const DomEvent = (
-              L as {
-                DomEvent?: { stop?: (ev: unknown) => void };
-              }
-            ).DomEvent;
-            DomEvent?.stop?.(e);
+          const fire = (e: {
+            originalEvent?: Event;
+            propagatedFrom?: unknown;
+          }) => {
+            // Stop the Leaflet event + underlying DOM event so map draw/pan
+            // handlers do not swallow the plot tap.
+            try {
+              (
+                L as {
+                  DomEvent?: {
+                    stopPropagation?: (ev: unknown) => void;
+                    preventDefault?: (ev: unknown) => void;
+                    stop?: (ev: unknown) => void;
+                  };
+                }
+              ).DomEvent?.stop?.(e);
+            } catch {
+              /* ignore */
+            }
+            e.originalEvent?.stopPropagation?.();
+            e.originalEvent?.preventDefault?.();
             onPlotTapRef.current?.(plotId);
           };
           layer.on("click", fire);
