@@ -1658,9 +1658,9 @@ export default function LandPlotWebApp() {
         }`}
         aria-hidden={tab !== "home"}
       >
-        <div className="flex-1 min-h-0 flex gap-2 px-2 pt-2">
-          <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px] max-h-[calc(100dvh-6.5rem)] overflow-hidden pointer-events-auto">
-            <WebAdSlot slot="rectangle" />
+        <div className="flex-1 min-h-0 flex items-stretch gap-2 px-2 pt-2">
+          <aside className="hidden lg:flex shrink-0 w-[160px] self-stretch min-h-0 overflow-hidden pointer-events-auto">
+            <WebAdSlot slot="vertical" fillRail className="h-full w-full" />
           </aside>
           <div className="flex-1 min-h-0 min-w-0 relative flex flex-col gap-2">
             <div className="lg:hidden sticky top-0 z-[15] shrink-0 px-0 py-1 bg-[#F7F5F2]">
@@ -1858,8 +1858,8 @@ export default function LandPlotWebApp() {
             ) : null}
             </div>
           </div>
-          <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px] max-h-[calc(100dvh-6.5rem)] overflow-hidden pointer-events-auto">
-            <WebAdSlot slot="rectangle" />
+          <aside className="hidden lg:flex shrink-0 w-[160px] self-stretch min-h-0 overflow-hidden pointer-events-auto">
+            <WebAdSlot slot="vertical" fillRail className="h-full w-full" />
           </aside>
         </div>
       </div>
@@ -1868,9 +1868,9 @@ export default function LandPlotWebApp() {
         <div
           className="flex-1 min-h-0 flex flex-col pb-[calc(5.25rem+env(safe-area-inset-bottom))]"
         >
-          <div className="flex-1 min-h-0 flex gap-2 px-2 pt-2 overflow-hidden">
-          <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px] max-h-[calc(100dvh-6.5rem)] overflow-hidden pointer-events-auto">
-            <WebAdSlot slot="rectangle" />
+          <div className="flex-1 min-h-0 flex items-stretch gap-2 px-2 pt-2 overflow-hidden">
+          <aside className="hidden lg:flex shrink-0 w-[160px] self-stretch min-h-0 overflow-hidden pointer-events-auto">
+            <WebAdSlot slot="vertical" fillRail className="h-full w-full" />
           </aside>
 
           <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
@@ -2630,8 +2630,8 @@ Addis Ababa`}
             )}
           </main>
 
-          <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px] max-h-[calc(100dvh-6.5rem)] overflow-hidden pointer-events-auto">
-            <WebAdSlot slot="rectangle" />
+          <aside className="hidden lg:flex shrink-0 w-[160px] self-stretch min-h-0 overflow-hidden pointer-events-auto">
+            <WebAdSlot slot="vertical" fillRail className="h-full w-full" />
           </aside>
           </div>
         </div>

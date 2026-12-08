@@ -30,6 +30,11 @@ type Props = {
    * House ads still count as filled so the layout stays stable.
    */
   collapseUntilReady?: boolean;
+  /**
+   * Stretch a vertical skyscraper to the full height of its side rail
+   * (left/right columns), so ads frame the interactive middle.
+   */
+  fillRail?: boolean;
 };
 
 const SIZES: Record<
@@ -133,9 +138,11 @@ function houseCreativesFor(_slot: AdSlotKind): HouseCreative[] {
 function HouseAd({
   slot,
   className,
+  fillRail = false,
 }: {
   slot: AdSlotKind;
   className: string;
+  fillRail?: boolean;
 }) {
   const { width, height } = SIZES[slot];
   const list = useMemo(() => houseCreativesFor(slot), [slot]);
@@ -153,6 +160,7 @@ function HouseAd({
   const copy = list[idx % list.length] ?? list[0];
   const isVertical = slot === "vertical";
   const isBanner = slot === "banner";
+  const stretch = fillRail && isVertical;
 
   useEffect(() => {
     if (list.length < 2) return;
@@ -179,9 +187,9 @@ function HouseAd({
       style={{
         width: isVertical ? width : "100%",
         maxWidth: isBanner ? 728 : width,
-        height: isBanner ? 90 : height,
-        minHeight: isBanner ? 90 : height,
-        maxHeight: isBanner ? 90 : height,
+        height: isBanner ? 90 : stretch ? "100%" : height,
+        minHeight: isBanner ? 90 : stretch ? 0 : height,
+        maxHeight: isBanner ? 90 : stretch ? "none" : height,
         touchAction: "manipulation",
         background: isVertical
           ? "linear-gradient(180deg, #1F4E5F 0%, #2f6a7a 45%, #8C6A3D 100%)"
@@ -294,13 +302,16 @@ function HouseAd({
 function AdsterraBanner({
   slot,
   className,
+  fillRail = false,
 }: {
   slot: AdSlotKind;
   className: string;
+  fillRail?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const key = adsterraKeyFor(slot);
   const { width, height } = adsterraSizeFor(slot);
+  const stretch = fillRail && slot === "vertical";
 
   useEffect(() => {
     const host = hostRef.current;
@@ -350,9 +361,9 @@ function AdsterraBanner({
       style={{
         width: slot === "vertical" ? width : "100%",
         maxWidth: slot === "banner" ? 728 : width,
-        minHeight: height,
-        height: slot === "banner" ? 90 : height,
-        maxHeight: height,
+        minHeight: stretch ? 0 : height,
+        height: slot === "banner" ? 90 : stretch ? "100%" : height,
+        maxHeight: stretch ? "none" : height,
         touchAction: "none",
       }}
       data-lp-ad-slot={slot}
@@ -379,6 +390,7 @@ export default function WebAdSlot({
   sample = false,
   className = "",
   collapseUntilReady = false,
+  fillRail = false,
 }: Props) {
   const reactId = useId();
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -391,6 +403,7 @@ export default function WebAdSlot({
   // House first so the slot is never empty while AdSense is “Getting ready”.
   const [mode, setMode] = useState<"house" | "adsense" | "adsterra">("house");
   const [probing, setProbing] = useState(false);
+  const stretch = fillRail && slot === "vertical";
 
   // After mount: try AdSense, else Adsterra; keep only if it fills / is configured.
   useEffect(() => {
@@ -530,12 +543,16 @@ export default function WebAdSlot({
   }, [probing, mode, slot]);
 
   if (mode === "adsterra" && hasAdsterra(slot)) {
-    return <AdsterraBanner slot={slot} className={className} />;
+    return (
+      <AdsterraBanner slot={slot} className={className} fillRail={fillRail} />
+    );
   }
 
   if (!canAdSense || mode === "house") {
     if (collapseUntilReady && !canAdSense) return null;
-    return <HouseAd slot={slot} className={className} />;
+    return (
+      <HouseAd slot={slot} className={className} fillRail={fillRail} />
+    );
   }
 
   const isVertical = slot === "vertical";
@@ -548,9 +565,9 @@ export default function WebAdSlot({
         maxWidth: isBanner ? "100%" : width,
         width: isVertical ? width : "100%",
         minWidth: isVertical ? width : isBanner ? 320 : undefined,
-        minHeight: isBanner ? 90 : height,
-        height: isVertical ? height : isBanner ? 90 : height,
-        maxHeight: isBanner ? 90 : height,
+        minHeight: isBanner ? 90 : stretch ? 0 : height,
+        height: isBanner ? 90 : stretch ? "100%" : isVertical ? height : height,
+        maxHeight: isBanner ? 90 : stretch ? "none" : height,
         background: "#f3eee6",
         touchAction: "none",
       }}
@@ -559,7 +576,11 @@ export default function WebAdSlot({
     >
       {/* Keep a house creative under the probe so the slot never looks empty. */}
       <div className="absolute inset-0 z-0 pointer-events-none opacity-90">
-        <HouseAd slot={slot} className="!max-w-none !w-full !h-full !min-h-0" />
+        <HouseAd
+          slot={slot}
+          fillRail={fillRail}
+          className="!max-w-none !w-full !h-full !min-h-0 !max-h-none"
+        />
       </div>
       <ins
         key={`${reactId}-${insKey}`}
@@ -567,9 +588,9 @@ export default function WebAdSlot({
         style={{
           display: "block",
           width: isVertical ? `${width}px` : "100%",
-          height: isBanner ? "90px" : `${height}px`,
+          height: isBanner ? "90px" : stretch ? "100%" : `${height}px`,
           minWidth: isBanner ? "320px" : isVertical ? `${width}px` : "250px",
-          minHeight: isBanner ? "90px" : `${height}px`,
+          minHeight: isBanner ? "90px" : stretch ? "100%" : `${height}px`,
         }}
         data-ad-client={client}
         data-ad-slot={unit}
