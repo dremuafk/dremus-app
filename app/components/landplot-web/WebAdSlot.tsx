@@ -36,10 +36,14 @@ type Props = {
    */
   fillRail?: boolean;
   /**
-   * Never load AdSense/Adsterra scripts — only in-app house creatives.
-   * Use on LandPlot web so third-party overlays cannot cover the map.
+   * Only in-app house creatives (no AdSense / Adsterra).
    */
   houseOnly?: boolean;
+  /**
+   * Contained AdSense display units only (no Adsterra scripts).
+   * Use on LandPlot web: revenue in the rails, no overlay networks.
+   */
+  adsenseOnly?: boolean;
 };
 
 const SIZES: Record<
@@ -381,8 +385,9 @@ function AdsterraBanner({
 function nextFallback(
   from: "adsense" | "adsterra",
   slot: AdSlotKind,
+  adsenseOnly = false,
 ): "adsterra" | "house" {
-  if (from === "adsense" && hasAdsterra(slot)) return "adsterra";
+  if (from === "adsense" && !adsenseOnly && hasAdsterra(slot)) return "adsterra";
   return "house";
 }
 
@@ -397,6 +402,7 @@ export default function WebAdSlot({
   collapseUntilReady = false,
   fillRail = false,
   houseOnly = false,
+  adsenseOnly = false,
 }: Props) {
   const reactId = useId();
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -425,8 +431,8 @@ export default function WebAdSlot({
       }, 600);
       return () => window.clearTimeout(start);
     }
-    if (hasAdsterra(slot)) setMode("adsterra");
-  }, [canAdSense, sample, slot, houseOnly]);
+    if (!adsenseOnly && hasAdsterra(slot)) setMode("adsterra");
+  }, [canAdSense, sample, slot, houseOnly, adsenseOnly]);
 
   useEffect(() => {
     if (!canAdSense || mode !== "adsense") return;
@@ -530,7 +536,7 @@ export default function WebAdSlot({
         setProbing(false);
         return;
       }
-      setMode(nextFallback("adsense", slot));
+      setMode(nextFallback("adsense", slot, adsenseOnly));
       setProbing(false);
     }, ADSENSE_WAIT_MS);
 
@@ -541,7 +547,7 @@ export default function WebAdSlot({
       window.clearInterval(pushTimer);
       window.clearTimeout(fallbackTimer);
     };
-  }, [canAdSense, mode, unit, insKey, slot]);
+  }, [canAdSense, mode, unit, insKey, slot, adsenseOnly]);
 
   // Rare remount retry while still probing (script late to load).
   useEffect(() => {
@@ -552,7 +558,7 @@ export default function WebAdSlot({
     return () => window.clearTimeout(t);
   }, [probing, mode, slot]);
 
-  if (mode === "adsterra" && hasAdsterra(slot)) {
+  if (mode === "adsterra" && !adsenseOnly && hasAdsterra(slot)) {
     return (
       <AdsterraBanner slot={slot} className={className} fillRail={fillRail} />
     );

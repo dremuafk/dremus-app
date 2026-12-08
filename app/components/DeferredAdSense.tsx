@@ -10,18 +10,18 @@ function isLandPlotWebPath(pathname: string | null): boolean {
 }
 
 /**
- * Loads AdSense after first paint and only once the user has scrolled
- * or a few seconds have passed — keeps ads working without fighting
- * the home hero for bandwidth.
- * Skipped on LandPlot web so Auto ads / overlays cannot cover the map.
+ * Loads the AdSense script so <ins class="adsbygoogle"> units can fill.
+ * On LandPlot web we still load it (needed for side/banner units) but we never
+ * enable Monetag overlays. Turn OFF “Auto ads” for that URL in AdSense if
+ * Google starts injecting full-page overlays.
  */
 export default function DeferredAdSense() {
   const pathname = usePathname();
+  const onLandPlot = isLandPlotWebPath(pathname);
 
   useEffect(() => {
     if (!ADSENSE_CLIENT) return;
     if (typeof document === "undefined") return;
-    if (isLandPlotWebPath(pathname)) return;
     if (document.querySelector("script[data-lp-adsense]")) return;
 
     let cancelled = false;
@@ -38,6 +38,7 @@ export default function DeferredAdSense() {
       s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`;
       s.crossOrigin = "anonymous";
       s.dataset.lpAdsense = "1";
+      if (onLandPlot) s.dataset.lpAdsenseUnitsOnly = "1";
       document.head.appendChild(s);
       cleanupTriggers();
     };
@@ -54,21 +55,24 @@ export default function DeferredAdSense() {
       if (timeoutId != null) clearTimeout(timeoutId);
     };
 
-    window.addEventListener("scroll", onScroll, { passive: true, once: true });
-    window.addEventListener("pointerdown", onPointer, { once: true });
-
-    // Fallback so ads still appear for users who never scroll.
-    if ("requestIdleCallback" in window) {
-      idleId = window.requestIdleCallback(inject, { timeout: 5000 });
+    // LandPlot: load sooner so side rails can fill; marketing site stays deferred.
+    if (onLandPlot) {
+      timeoutId = setTimeout(inject, 900) as unknown as number;
     } else {
-      timeoutId = setTimeout(inject, 4500) as unknown as number;
+      window.addEventListener("scroll", onScroll, { passive: true, once: true });
+      window.addEventListener("pointerdown", onPointer, { once: true });
+      if ("requestIdleCallback" in window) {
+        idleId = window.requestIdleCallback(inject, { timeout: 5000 });
+      } else {
+        timeoutId = setTimeout(inject, 4500) as unknown as number;
+      }
     }
 
     return () => {
       cancelled = true;
       cleanupTriggers();
     };
-  }, [pathname]);
+  }, [pathname, onLandPlot]);
 
   return null;
 }

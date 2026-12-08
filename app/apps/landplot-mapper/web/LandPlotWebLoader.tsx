@@ -37,7 +37,7 @@ const LandPlotWebApp = dynamic(
 /**
  * LandPlot web is a full-screen tool UI.
  * Do not load Monetag vignette / overlay ads here — they cover the map.
- * Side/banner slots inside the app use contained house creatives only.
+ * Contained AdSense units live in side/banner rails inside the app.
  */
 export default function LandPlotWebLoader() {
   return <LandPlotWebApp />;
