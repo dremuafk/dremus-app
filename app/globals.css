@@ -147,6 +147,15 @@ html {
   will-change: transform;
 }
 
+/* Keep admin color hex fields from blowing past card edges */
+.admin-partners input[type="color"] + input,
+.admin-partners input.font-mono {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  width: 100% !important;
+  box-sizing: border-box;
+}
+
 .partners-tile {
   width: var(--partner-w, 180px);
   min-height: var(--partner-h, 180px);

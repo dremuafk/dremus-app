@@ -716,7 +716,7 @@ export default function AdminPage() {
         ))}
       </div>
 
-      <div className="p-6">
+      <div className="p-6 min-w-0 max-w-full overflow-x-hidden">
         {error && <p className="mb-3 text-sm text-red-700">{error}</p>}
 
         {tab === "phrases" && (
@@ -2974,7 +2974,7 @@ export default function AdminPage() {
         )}
 
         {tab === "partners" && (
-          <section className="max-w-4xl w-full min-w-0">
+          <section className="admin-partners max-w-4xl w-full min-w-0">
             <div className="bg-white rounded-2xl p-5 shadow-sm grid gap-4 overflow-hidden">
               <h2 className="text-lg font-medium">Home partners strip</h2>
               <p className="text-sm opacity-70">
@@ -3047,7 +3047,7 @@ export default function AdminPage() {
                 </label>
               </div>
 
-              <div className="rounded-xl border p-4 grid gap-3">
+              <div className="rounded-xl border p-4 grid gap-3 w-full max-w-full min-w-0 overflow-hidden box-border">
                 <div>
                   <h3 className="font-medium">Default partner name style</h3>
                   <p className="text-xs opacity-60">
@@ -3129,12 +3129,12 @@ export default function AdminPage() {
                           <option value="capitalize">Capitalize</option>
                         </select>
                       </label>
-                      <label className="grid gap-1 text-sm min-w-0 sm:col-span-2">
+                      <label className="grid gap-1 text-sm w-full max-w-full min-w-0 sm:col-span-2">
                         <span className="opacity-70">Text color</span>
-                        <div className="flex gap-2 items-center min-w-0">
+                        <div className="grid w-full max-w-full grid-cols-[2.75rem_minmax(0,1fr)] gap-2 items-center overflow-hidden">
                           <input
                             type="color"
-                            className="h-10 w-12 shrink-0 rounded border bg-white p-1"
+                            className="h-10 w-11 rounded border bg-white p-1"
                             value={
                               /^#([0-9a-fA-F]{6})$/.test(style.color)
                                 ? style.color
@@ -3143,7 +3143,8 @@ export default function AdminPage() {
                             onChange={(e) => setDefaults({ color: e.target.value })}
                           />
                           <input
-                            className="h-10 min-w-0 flex-1 rounded-xl border px-3 font-mono text-xs"
+                            className="h-10 w-full max-w-full rounded-xl border px-3 font-mono text-xs box-border"
+                            style={{ minWidth: 0, width: "100%", maxWidth: "100%" }}
                             value={style.color}
                             onChange={(e) => setDefaults({ color: e.target.value })}
                             placeholder="#d7e0ea"
@@ -3170,7 +3171,7 @@ export default function AdminPage() {
                 </p>
               </div>
 
-              <div className="rounded-xl border p-4 grid gap-3">
+              <div className="rounded-xl border p-4 grid gap-3 w-full max-w-full min-w-0 overflow-hidden box-border">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="font-medium">Company logos</h3>
@@ -3393,12 +3394,12 @@ export default function AdminPage() {
                                     <option value="capitalize">Capitalize</option>
                                   </select>
                                 </label>
-                                <label className="grid gap-1 text-xs min-w-0 sm:col-span-2">
+                                <label className="grid gap-1 text-xs w-full max-w-full min-w-0 sm:col-span-2">
                                   <span className="opacity-70">Color</span>
-                                  <div className="flex gap-2 items-center min-w-0">
+                                  <div className="grid w-full max-w-full grid-cols-[2.5rem_minmax(0,1fr)] gap-2 items-center overflow-hidden">
                                     <input
                                       type="color"
-                                      className="h-9 w-10 shrink-0 rounded border bg-white p-1"
+                                      className="h-9 w-10 rounded border bg-white p-1"
                                       value={
                                         /^#([0-9a-fA-F]{6})$/.test(resolved.color)
                                           ? resolved.color
@@ -3409,7 +3410,8 @@ export default function AdminPage() {
                                       }
                                     />
                                     <input
-                                      className="h-9 min-w-0 flex-1 rounded-lg border px-2 font-mono text-[11px]"
+                                      className="h-9 w-full max-w-full rounded-lg border px-2 font-mono text-[11px] box-border"
+                                      style={{ minWidth: 0, width: "100%", maxWidth: "100%" }}
                                       value={resolved.color}
                                       onChange={(e) =>
                                         patchStyle({ color: e.target.value })
