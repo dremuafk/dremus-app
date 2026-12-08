@@ -1608,7 +1608,12 @@ export default function LandPlotWebApp() {
   return (
     <div
       className="h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden"
-      style={{ background: paper, color: ink }}
+      style={{
+        background: paper,
+        color: ink,
+        height: "100dvh",
+        maxHeight: "100dvh",
+      }}
     >
       {tab !== "home" ? (
         <header
