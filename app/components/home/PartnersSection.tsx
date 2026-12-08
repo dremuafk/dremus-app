@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import {
   getDefaultPartners,
   loadPartnersContent,
+  resolvePartnerNameStyle,
   type PartnersContent,
 } from "@/lib/partners";
 
@@ -27,6 +28,7 @@ export default function PartnersSection() {
   const height = content.tileHeight;
   const lgWidth = Math.round(width * 1.25);
   const lgHeight = Math.round(height * 1.17);
+  const defaults = content.nameStyleDefaults;
 
   return (
     <section className="relative bg-[#0f1a2a] lg:py-[90px] py-[70px] overflow-hidden">
@@ -47,35 +49,49 @@ export default function PartnersSection() {
           className="partners-marquee flex w-max gap-8 lg:gap-12 items-center"
           style={{ animationDuration: `${content.speedSeconds}s` }}
         >
-          {loop.map((partner, index) => (
-            <div
-              key={`${partner.id}-${index}`}
-              className="partners-tile shrink-0 bg-[#152238] border border-[#2f4563] flex flex-col items-center justify-center gap-3 px-4 py-5"
-              title={partner.name}
-              style={
-                {
-                  "--partner-w": `${width}px`,
-                  "--partner-h": `${height}px`,
-                  "--partner-w-lg": `${lgWidth}px`,
-                  "--partner-h-lg": `${lgHeight}px`,
-                } as CSSProperties
-              }
-            >
-              <div className="flex-1 w-full min-h-0 flex items-center justify-center">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={partner.logo}
-                  alt=""
-                  className="max-w-full max-h-full object-contain opacity-95"
-                  loading="lazy"
-                  decoding="async"
-                />
+          {loop.map((partner, index) => {
+            const nameStyle = resolvePartnerNameStyle(defaults, partner.nameStyle);
+            return (
+              <div
+                key={`${partner.id}-${index}`}
+                className="partners-tile shrink-0 bg-[#152238] border border-[#2f4563] flex flex-col items-center justify-center gap-3 px-4 py-5"
+                title={partner.name}
+                style={
+                  {
+                    "--partner-w": `${width}px`,
+                    "--partner-h": `${height}px`,
+                    "--partner-w-lg": `${lgWidth}px`,
+                    "--partner-h-lg": `${lgHeight}px`,
+                  } as CSSProperties
+                }
+              >
+                <div className="flex-1 w-full min-h-0 flex items-center justify-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={partner.logo}
+                    alt=""
+                    className="max-w-full max-h-full object-contain opacity-95"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+                <p
+                  className="shrink-0 w-full text-center leading-tight line-clamp-2"
+                  style={{
+                    fontSize: `${nameStyle.fontSize}px`,
+                    fontWeight: nameStyle.fontWeight,
+                    fontStyle: nameStyle.fontStyle,
+                    color: nameStyle.color,
+                    textTransform: nameStyle.textTransform,
+                    letterSpacing:
+                      nameStyle.textTransform === "uppercase" ? "0.06em" : "0.02em",
+                  }}
+                >
+                  {partner.name}
+                </p>
               </div>
-              <p className="shrink-0 w-full text-center text-[12px] lg:text-[13px] leading-tight tracking-[0.04em] text-[#f4f7fb]/85 line-clamp-2">
-                {partner.name}
-              </p>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </section>

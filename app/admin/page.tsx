@@ -60,9 +60,12 @@ import {
   type AboutContent,
 } from "@/lib/about";
 import {
+  defaultPartnerNameStyle,
   defaultPartners,
   loadPartnersContent,
+  resolvePartnerNameStyle,
   savePartnersContent,
+  type PartnerNameStyle,
   type PartnersContent,
 } from "@/lib/partners";
 import {
@@ -358,7 +361,13 @@ export default function AdminPage() {
 
   const [appForm, setAppForm] = useState<SiteApp | null>(null);
   const [aboutForm, setAboutForm] = useState<AboutContent>(defaultAbout);
-  const [partnersForm, setPartnersForm] = useState<PartnersContent>(defaultPartners);
+  const [partnersForm, setPartnersForm] = useState<PartnersContent>(() => ({
+    ...defaultPartners,
+    nameStyleDefaults: {
+      ...(defaultPartners.nameStyleDefaults || defaultPartnerNameStyle),
+    },
+    logos: defaultPartners.logos.map((p) => ({ ...p })),
+  }));
   const [homeForm, setHomeForm] = useState<HomeSettings>({ ...defaultHomeSettings });
   const [downloadQuery, setDownloadQuery] = useState("");
   const [downloadStatus, setDownloadStatus] = useState<"all" | "ok" | "revoked">("all");
@@ -3039,10 +3048,135 @@ export default function AdminPage() {
               </div>
 
               <div className="rounded-xl border p-4 grid gap-3">
+                <div>
+                  <h3 className="font-medium">Default partner name style</h3>
+                  <p className="text-xs opacity-60">
+                    Applies under every logo unless that partner has its own overrides.
+                  </p>
+                </div>
+                {(() => {
+                  const style =
+                    partnersForm.nameStyleDefaults || defaultPartnerNameStyle;
+                  const setDefaults = (patch: Partial<PartnerNameStyle>) =>
+                    setPartnersForm({
+                      ...partnersForm,
+                      nameStyleDefaults: { ...style, ...patch },
+                    });
+                  return (
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                      <label className="grid gap-1 text-sm">
+                        <span className="opacity-70">Size (px)</span>
+                        <input
+                          type="number"
+                          min={10}
+                          max={28}
+                          className="h-10 rounded-xl border px-3"
+                          value={style.fontSize}
+                          onChange={(e) =>
+                            setDefaults({ fontSize: Number(e.target.value) })
+                          }
+                        />
+                      </label>
+                      <label className="grid gap-1 text-sm">
+                        <span className="opacity-70">Boldness</span>
+                        <select
+                          className="h-10 rounded-xl border px-3"
+                          value={style.fontWeight}
+                          onChange={(e) =>
+                            setDefaults({
+                              fontWeight: e.target
+                                .value as PartnerNameStyle["fontWeight"],
+                            })
+                          }
+                        >
+                          <option value="400">Regular</option>
+                          <option value="500">Medium</option>
+                          <option value="600">Semibold</option>
+                          <option value="700">Bold</option>
+                          <option value="800">Extra bold</option>
+                        </select>
+                      </label>
+                      <label className="grid gap-1 text-sm">
+                        <span className="opacity-70">Style</span>
+                        <select
+                          className="h-10 rounded-xl border px-3"
+                          value={style.fontStyle}
+                          onChange={(e) =>
+                            setDefaults({
+                              fontStyle: e.target
+                                .value as PartnerNameStyle["fontStyle"],
+                            })
+                          }
+                        >
+                          <option value="normal">Normal</option>
+                          <option value="italic">Italic</option>
+                        </select>
+                      </label>
+                      <label className="grid gap-1 text-sm">
+                        <span className="opacity-70">Transform</span>
+                        <select
+                          className="h-10 rounded-xl border px-3"
+                          value={style.textTransform}
+                          onChange={(e) =>
+                            setDefaults({
+                              textTransform: e.target
+                                .value as PartnerNameStyle["textTransform"],
+                            })
+                          }
+                        >
+                          <option value="none">As typed</option>
+                          <option value="uppercase">UPPERCASE</option>
+                          <option value="capitalize">Capitalize</option>
+                        </select>
+                      </label>
+                      <label className="grid gap-1 text-sm">
+                        <span className="opacity-70">Text color</span>
+                        <div className="flex gap-2 items-center">
+                          <input
+                            type="color"
+                            className="h-10 w-12 rounded border bg-white p-1"
+                            value={
+                              /^#([0-9a-fA-F]{6})$/.test(style.color)
+                                ? style.color
+                                : "#d7e0ea"
+                            }
+                            onChange={(e) => setDefaults({ color: e.target.value })}
+                          />
+                          <input
+                            className="h-10 flex-1 rounded-xl border px-3 font-mono text-xs"
+                            value={style.color}
+                            onChange={(e) => setDefaults({ color: e.target.value })}
+                            placeholder="#d7e0ea"
+                          />
+                        </div>
+                      </label>
+                    </div>
+                  );
+                })()}
+                <p
+                  className="text-sm"
+                  style={{
+                    fontSize: `${(partnersForm.nameStyleDefaults || defaultPartnerNameStyle).fontSize}px`,
+                    fontWeight: (partnersForm.nameStyleDefaults || defaultPartnerNameStyle)
+                      .fontWeight,
+                    fontStyle: (partnersForm.nameStyleDefaults || defaultPartnerNameStyle)
+                      .fontStyle,
+                    color: (partnersForm.nameStyleDefaults || defaultPartnerNameStyle).color,
+                    textTransform: (partnersForm.nameStyleDefaults || defaultPartnerNameStyle)
+                      .textTransform,
+                  }}
+                >
+                  Preview: Sample Partner Name
+                </p>
+              </div>
+
+              <div className="rounded-xl border p-4 grid gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="font-medium">Company logos</h3>
-                    <p className="text-xs opacity-60">Upload icons and set display names.</p>
+                    <p className="text-xs opacity-60">
+                      Upload icons, set names, and optionally style each name.
+                    </p>
                   </div>
                   <div className="flex flex-wrap gap-3 items-center">
                     <label className="text-sm underline cursor-pointer">
@@ -3148,6 +3282,154 @@ export default function AdminPage() {
                             setPartnersForm({ ...partnersForm, logos });
                           }}
                         />
+                        {(() => {
+                          const defaults =
+                            partnersForm.nameStyleDefaults || defaultPartnerNameStyle;
+                          const resolved = resolvePartnerNameStyle(
+                            defaults,
+                            logo.nameStyle,
+                          );
+                          const patchStyle = (patch: Partial<PartnerNameStyle>) => {
+                            const logos = [...partnersForm.logos];
+                            logos[index] = {
+                              ...logo,
+                              nameStyle: {
+                                ...resolved,
+                                ...patch,
+                              },
+                            };
+                            setPartnersForm({ ...partnersForm, logos });
+                          };
+                          return (
+                            <div className="rounded-lg bg-[#f7f9fc] border border-[#e2e8f0] p-3 grid gap-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-xs uppercase tracking-[0.12em] opacity-60">
+                                  Name style for this partner
+                                </p>
+                                {logo.nameStyle ? (
+                                  <button
+                                    type="button"
+                                    className="text-xs underline opacity-70"
+                                    onClick={() => {
+                                      const logos = [...partnersForm.logos];
+                                      const next = { ...logo };
+                                      delete next.nameStyle;
+                                      logos[index] = next;
+                                      setPartnersForm({ ...partnersForm, logos });
+                                    }}
+                                  >
+                                    Use defaults
+                                  </button>
+                                ) : (
+                                  <span className="text-xs opacity-50">Using defaults</span>
+                                )}
+                              </div>
+                              <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                                <label className="grid gap-1 text-xs">
+                                  <span className="opacity-70">Size</span>
+                                  <input
+                                    type="number"
+                                    min={10}
+                                    max={28}
+                                    className="h-9 rounded-lg border px-2"
+                                    value={resolved.fontSize}
+                                    onChange={(e) =>
+                                      patchStyle({ fontSize: Number(e.target.value) })
+                                    }
+                                  />
+                                </label>
+                                <label className="grid gap-1 text-xs">
+                                  <span className="opacity-70">Boldness</span>
+                                  <select
+                                    className="h-9 rounded-lg border px-2"
+                                    value={resolved.fontWeight}
+                                    onChange={(e) =>
+                                      patchStyle({
+                                        fontWeight: e.target
+                                          .value as PartnerNameStyle["fontWeight"],
+                                      })
+                                    }
+                                  >
+                                    <option value="400">Regular</option>
+                                    <option value="500">Medium</option>
+                                    <option value="600">Semibold</option>
+                                    <option value="700">Bold</option>
+                                    <option value="800">Extra bold</option>
+                                  </select>
+                                </label>
+                                <label className="grid gap-1 text-xs">
+                                  <span className="opacity-70">Style</span>
+                                  <select
+                                    className="h-9 rounded-lg border px-2"
+                                    value={resolved.fontStyle}
+                                    onChange={(e) =>
+                                      patchStyle({
+                                        fontStyle: e.target
+                                          .value as PartnerNameStyle["fontStyle"],
+                                      })
+                                    }
+                                  >
+                                    <option value="normal">Normal</option>
+                                    <option value="italic">Italic</option>
+                                  </select>
+                                </label>
+                                <label className="grid gap-1 text-xs">
+                                  <span className="opacity-70">Transform</span>
+                                  <select
+                                    className="h-9 rounded-lg border px-2"
+                                    value={resolved.textTransform}
+                                    onChange={(e) =>
+                                      patchStyle({
+                                        textTransform: e.target
+                                          .value as PartnerNameStyle["textTransform"],
+                                      })
+                                    }
+                                  >
+                                    <option value="none">As typed</option>
+                                    <option value="uppercase">UPPERCASE</option>
+                                    <option value="capitalize">Capitalize</option>
+                                  </select>
+                                </label>
+                                <label className="grid gap-1 text-xs">
+                                  <span className="opacity-70">Color</span>
+                                  <div className="flex gap-2 items-center">
+                                    <input
+                                      type="color"
+                                      className="h-9 w-10 rounded border bg-white p-1"
+                                      value={
+                                        /^#([0-9a-fA-F]{6})$/.test(resolved.color)
+                                          ? resolved.color
+                                          : "#d7e0ea"
+                                      }
+                                      onChange={(e) =>
+                                        patchStyle({ color: e.target.value })
+                                      }
+                                    />
+                                    <input
+                                      className="h-9 flex-1 rounded-lg border px-2 font-mono text-[11px]"
+                                      value={resolved.color}
+                                      onChange={(e) =>
+                                        patchStyle({ color: e.target.value })
+                                      }
+                                    />
+                                  </div>
+                                </label>
+                              </div>
+                              <p
+                                className="text-sm"
+                                style={{
+                                  fontSize: `${resolved.fontSize}px`,
+                                  fontWeight: resolved.fontWeight,
+                                  fontStyle: resolved.fontStyle,
+                                  color: resolved.color,
+                                  textTransform: resolved.textTransform,
+                                }}
+                              >
+                                {logo.name || "Partner name preview"}
+                              </p>
+                            </div>
+                          );
+                        })()}
                         <label className="text-sm underline cursor-pointer w-fit">
                           Replace icon
                           <input
