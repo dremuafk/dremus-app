@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import DeferredMonetag from "@/app/components/DeferredMonetag";
 import { preloadLeaflet } from "@/lib/landplot-web/leaflet-loader";
 
 // Start Leaflet + Google tile DNS while the app chunk is still downloading.
@@ -35,11 +34,11 @@ const LandPlotWebApp = dynamic(
   },
 );
 
+/**
+ * LandPlot web is a full-screen tool UI.
+ * Do not load Monetag vignette / overlay ads here — they cover the map.
+ * Side/banner slots inside the app use contained house creatives only.
+ */
 export default function LandPlotWebLoader() {
-  return (
-    <>
-      <DeferredMonetag />
-      <LandPlotWebApp />
-    </>
-  );
+  return <LandPlotWebApp />;
 }

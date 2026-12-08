@@ -35,6 +35,11 @@ type Props = {
    * (left/right columns), so ads frame the interactive middle.
    */
   fillRail?: boolean;
+  /**
+   * Never load AdSense/Adsterra scripts — only in-app house creatives.
+   * Use on LandPlot web so third-party overlays cannot cover the map.
+   */
+  houseOnly?: boolean;
 };
 
 const SIZES: Record<
@@ -391,6 +396,7 @@ export default function WebAdSlot({
   className = "",
   collapseUntilReady = false,
   fillRail = false,
+  houseOnly = false,
 }: Props) {
   const reactId = useId();
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -399,7 +405,8 @@ export default function WebAdSlot({
   const client = ADSENSE_CLIENT;
   const unit = unitFor(slot);
   const { width, height } = SIZES[slot];
-  const canAdSense = Boolean(client && unit) && !sample && !ADSENSE_SAMPLE;
+  const canAdSense =
+    !houseOnly && Boolean(client && unit) && !sample && !ADSENSE_SAMPLE;
   // House first so the slot is never empty while AdSense is “Getting ready”.
   const [mode, setMode] = useState<"house" | "adsense" | "adsterra">("house");
   const [probing, setProbing] = useState(false);
@@ -407,7 +414,10 @@ export default function WebAdSlot({
 
   // After mount: try AdSense, else Adsterra; keep only if it fills / is configured.
   useEffect(() => {
-    if (sample || ADSENSE_SAMPLE) return;
+    if (houseOnly || sample || ADSENSE_SAMPLE) {
+      setMode("house");
+      return;
+    }
     if (canAdSense) {
       const start = window.setTimeout(() => {
         setProbing(true);
@@ -416,7 +426,7 @@ export default function WebAdSlot({
       return () => window.clearTimeout(start);
     }
     if (hasAdsterra(slot)) setMode("adsterra");
-  }, [canAdSense, sample, slot]);
+  }, [canAdSense, sample, slot, houseOnly]);
 
   useEffect(() => {
     if (!canAdSense || mode !== "adsense") return;

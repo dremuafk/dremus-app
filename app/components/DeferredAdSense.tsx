@@ -1,17 +1,27 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { ADSENSE_CLIENT } from "@/lib/adsense";
+
+function isLandPlotWebPath(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return pathname.includes("/apps/landplot-mapper/web");
+}
 
 /**
  * Loads AdSense after first paint and only once the user has scrolled
  * or a few seconds have passed — keeps ads working without fighting
  * the home hero for bandwidth.
+ * Skipped on LandPlot web so Auto ads / overlays cannot cover the map.
  */
 export default function DeferredAdSense() {
+  const pathname = usePathname();
+
   useEffect(() => {
     if (!ADSENSE_CLIENT) return;
     if (typeof document === "undefined") return;
+    if (isLandPlotWebPath(pathname)) return;
     if (document.querySelector("script[data-lp-adsense]")) return;
 
     let cancelled = false;
@@ -58,7 +68,7 @@ export default function DeferredAdSense() {
       cancelled = true;
       cleanupTriggers();
     };
-  }, []);
+  }, [pathname]);
 
   return null;
 }
