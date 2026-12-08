@@ -342,6 +342,9 @@ export default function LandPlotWebApp() {
   const [exportFolderLabel, setExportFolderLabel] = useState<string | null>(
     null,
   );
+  const [exportFolderPermission, setExportFolderPermission] = useState<
+    "granted" | "prompt" | "denied" | "none"
+  >("none");
   const [exportFolderBusy, setExportFolderBusy] = useState(false);
   const [exportFolderSupported, setExportFolderSupported] = useState(true);
   const [lastFocusId, setLastFocusId] = useState<string | null>(() =>
@@ -379,19 +382,16 @@ export default function LandPlotWebApp() {
 
   const refreshExportFolderLabel = useCallback(async () => {
     try {
-      const {
-        getExportFolderLabel,
-        supportsDirectoryPicker,
-      } = await import("@/lib/landplot-web/download-folder");
-      const supported = supportsDirectoryPicker();
-      setExportFolderSupported(supported);
-      if (!supported) {
-        setExportFolderLabel(null);
-        return;
-      }
-      setExportFolderLabel(await getExportFolderLabel());
+      const { getExportFolderStatus } = await import(
+        "@/lib/landplot-web/download-folder"
+      );
+      const status = await getExportFolderStatus();
+      setExportFolderSupported(status.supported);
+      setExportFolderLabel(status.folderName);
+      setExportFolderPermission(status.permission);
     } catch {
       setExportFolderLabel(null);
+      setExportFolderPermission("none");
     }
   }, []);
 
@@ -410,6 +410,7 @@ export default function LandPlotWebApp() {
       const result = await chooseExportFolder();
       if (result.status === "saved") {
         setExportFolderLabel(result.folderName);
+        setExportFolderPermission("granted");
         showToast(
           `Save location set to “${result.folderName}”. Write access verified.`,
           "success",
@@ -439,6 +440,45 @@ export default function LandPlotWebApp() {
     }
   };
 
+  const regrantExportFolder = async () => {
+    if (exportFolderBusy) return;
+    setExportFolderBusy(true);
+    try {
+      const { regrantExportFolderAccess } = await import(
+        "@/lib/landplot-web/download-folder"
+      );
+      const result = await regrantExportFolderAccess();
+      if (result.status === "granted") {
+        setExportFolderLabel(result.folderName);
+        setExportFolderPermission("granted");
+        showToast(
+          `Access restored for “${result.folderName}”.`,
+          "success",
+        );
+        return;
+      }
+      if (result.status === "denied") {
+        setExportFolderPermission("denied");
+        showToast(result.message, "error");
+        return;
+      }
+      if (result.status === "missing") {
+        setExportFolderLabel(null);
+        setExportFolderPermission("none");
+        showToast("No saved folder yet. Choose a folder first.", "info");
+        return;
+      }
+      setExportFolderSupported(false);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not restore folder access.",
+        "error",
+      );
+    } finally {
+      setExportFolderBusy(false);
+    }
+  };
+
   const clearExportSaveFolder = async () => {
     try {
       const { clearStoredDownloadFolder } = await import(
@@ -446,6 +486,7 @@ export default function LandPlotWebApp() {
       );
       await clearStoredDownloadFolder();
       setExportFolderLabel(null);
+      setExportFolderPermission("none");
       showToast("Default save folder cleared.", "info");
     } catch {
       showToast("Could not clear the save folder.", "error");
@@ -1148,11 +1189,19 @@ export default function LandPlotWebApp() {
   };
 
   const toastAfterExport = (
-    status: "saved" | "cancelled" | "downloaded" | undefined,
+    status: "saved" | "cancelled" | "downloaded" | "denied" | undefined,
     okMessage: string,
   ) => {
     if (status === "cancelled") {
       showToast("Save cancelled.", "info");
+      return;
+    }
+    if (status === "denied") {
+      void refreshExportFolderLabel();
+      showToast(
+        "Folder access was not granted. Open Settings → Save location and click Allow access.",
+        "error",
+      );
       return;
     }
     if (status === "saved") {
@@ -1301,7 +1350,7 @@ export default function LandPlotWebApp() {
         plotsToXlsx,
       } = await loadIo();
       const payloads = plots.map((p) => toExportPlot(p, crsForPlot(p)));
-      let status: "saved" | "cancelled" | "downloaded" | undefined;
+      let status: "saved" | "cancelled" | "downloaded" | "denied" | undefined;
       if (kind === "package") {
         status = await downloadBytes(
           "landplot-plots.zip",
@@ -1611,7 +1660,6 @@ export default function LandPlotWebApp() {
       >
         <div className="flex-1 min-h-0 flex gap-2 px-2 pt-2">
           <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px] max-h-[calc(100dvh-6.5rem)] overflow-hidden pointer-events-auto">
-            <WebAdSlot slot="vertical" />
             <WebAdSlot slot="rectangle" />
           </aside>
           <div className="flex-1 min-h-0 min-w-0 relative flex flex-col gap-2">
@@ -1627,6 +1675,7 @@ export default function LandPlotWebApp() {
               enableDraw
               visible={tab === "home"}
               plotOverlays={homePlotOverlays}
+              selectedPlotId={mapPopupId}
               onPlotTap={(id) => {
                 setMapPopupId(id);
                 setMapMenuOpen(false);
@@ -1654,12 +1703,17 @@ export default function LandPlotWebApp() {
               onToast={showToast}
             />
             {mapPopupPlot && tab === "home" ? (
-              <div className="absolute left-3 right-3 bottom-3 z-[50] max-w-md mx-auto rounded-2xl bg-white/98 shadow-xl border border-[#E2DDD4] p-3">
+              <div className="absolute left-3 right-3 bottom-3 z-[60] max-w-md mx-auto rounded-2xl bg-white/98 shadow-xl border border-[#E2DDD4] p-3 pointer-events-auto">
                 <div className="flex items-start gap-2">
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-[15px] truncate">
                       {mapPopupPlot.name || "Untitled plot"}
                     </p>
+                    {mapPopupPlot.referenceNumber ? (
+                      <p className="text-[11px] opacity-70 mt-0.5 truncate">
+                        Ref {mapPopupPlot.referenceNumber}
+                      </p>
+                    ) : null}
                     <p className="text-[12px] opacity-80 mt-0.5">
                       Area{" "}
                       {formatAreaPref(
@@ -1672,23 +1726,25 @@ export default function LandPlotWebApp() {
                         display.lengthUnit,
                       )}
                     </p>
-                    {mapPopupPlot.notes ? (
-                      <p className="text-[12px] mt-1 line-clamp-2 opacity-80">
-                        {mapPopupPlot.notes}
-                      </p>
-                    ) : null}
-                    <p className="text-[11px] mt-1 opacity-70">
+                    <p className="text-[11px] mt-0.5 opacity-70">
+                      Points: {mapPopupPlot.points?.length ?? 0}
+                      {" · "}
                       Pictures: {mapPopupPlot.pictures?.length ?? 0}
                       {(mapPopupPlot.pictures?.length ?? 0) > 0
                         ? " attached"
                         : ""}
                     </p>
+                    {mapPopupPlot.notes ? (
+                      <p className="text-[12px] mt-1 line-clamp-2 opacity-80">
+                        {mapPopupPlot.notes}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="relative shrink-0">
                     <button
                       type="button"
-                      className="w-9 h-9 rounded-full flex items-center justify-center border border-[#E2DDD4]"
-                      aria-label="Plot actions"
+                      className="w-9 h-9 rounded-full flex items-center justify-center border border-[#E2DDD4] cursor-pointer"
+                      aria-label="More plot actions"
                       onClick={() => setMapMenuOpen((v) => !v)}
                     >
                       <Icon icon="mdi:dots-vertical" className="w-5 h-5" />
@@ -1697,9 +1753,6 @@ export default function LandPlotWebApp() {
                       <ul className="absolute right-0 bottom-[calc(100%+4px)] z-10 min-w-[11.5rem] rounded-xl bg-white shadow-lg border border-black/10 overflow-hidden py-1">
                         {(
                           [
-                            ["open", "Open details"],
-                            ["edit", "Edit coordinates"],
-                            ["report", "Generate report"],
                             ["color", "Change color"],
                             ["export", "Export KMZ"],
                             ["delete", "Delete"],
@@ -1708,34 +1761,14 @@ export default function LandPlotWebApp() {
                           <li key={id}>
                             <button
                               type="button"
-                              className="w-full text-left px-3 py-2 text-[13px] hover:bg-black/5"
+                              className="w-full text-left px-3 py-2 text-[13px] hover:bg-black/5 cursor-pointer"
                               style={{
                                 color: id === "delete" ? "#8b2e2e" : ink,
                               }}
                               onClick={() => {
                                 const p = mapPopupPlot;
                                 setMapMenuOpen(false);
-                                if (id === "open") {
-                                  openDetailFromSaved(p);
-                                  setMapPopupId(null);
-                                } else if (id === "edit") {
-                                  openPlotForEdit(p);
-                                  setMapPopupId(null);
-                                } else if (id === "report") {
-                                  setReportPlot({
-                                    name: p.name,
-                                    referenceNumber: p.referenceNumber,
-                                    notes: p.notes,
-                                    crs: crsForPlot(p),
-                                    points: p.points,
-                                    areaSquareMeters: p.areaSquareMeters,
-                                    perimeterMeters: p.perimeterMeters,
-                                    pictures: p.pictures ?? [],
-                                    fillColor: p.fillColor,
-                                    strokeColor: p.strokeColor,
-                                  });
-                                  setMapPopupId(null);
-                                } else if (id === "color") {
+                                if (id === "color") {
                                   setMapColorOpen(true);
                                 } else if (id === "export") {
                                   void exportSaved(p, "kmz").then((status) =>
@@ -1763,7 +1796,7 @@ export default function LandPlotWebApp() {
                   </div>
                   <button
                     type="button"
-                    className="w-9 h-9 rounded-full flex items-center justify-center opacity-60"
+                    className="w-9 h-9 rounded-full flex items-center justify-center opacity-60 cursor-pointer"
                     aria-label="Close"
                     onClick={() => {
                       setMapPopupId(null);
@@ -1774,12 +1807,58 @@ export default function LandPlotWebApp() {
                     <Icon icon="mdi:close" className="w-5 h-5" />
                   </button>
                 </div>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    className="h-10 rounded-xl text-white text-[12px] font-semibold cursor-pointer"
+                    style={{ background: ink }}
+                    onClick={() => {
+                      openDetailFromSaved(mapPopupPlot);
+                      setMapPopupId(null);
+                    }}
+                  >
+                    Details
+                  </button>
+                  <button
+                    type="button"
+                    className="h-10 rounded-xl border text-[12px] font-semibold cursor-pointer"
+                    style={{ borderColor: ink, color: ink }}
+                    onClick={() => {
+                      openPlotForEdit(mapPopupPlot);
+                      setMapPopupId(null);
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="h-10 rounded-xl border text-[12px] font-semibold cursor-pointer"
+                    style={{ borderColor: ink, color: ink }}
+                    onClick={() => {
+                      const p = mapPopupPlot;
+                      setReportPlot({
+                        name: p.name,
+                        referenceNumber: p.referenceNumber,
+                        notes: p.notes,
+                        crs: crsForPlot(p),
+                        points: p.points,
+                        areaSquareMeters: p.areaSquareMeters,
+                        perimeterMeters: p.perimeterMeters,
+                        pictures: p.pictures ?? [],
+                        fillColor: p.fillColor,
+                        strokeColor: p.strokeColor,
+                      });
+                      setMapPopupId(null);
+                    }}
+                  >
+                    Report
+                  </button>
+                </div>
               </div>
             ) : null}
             </div>
           </div>
           <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px] max-h-[calc(100dvh-6.5rem)] overflow-hidden pointer-events-auto">
-            <WebAdSlot slot="vertical" />
             <WebAdSlot slot="rectangle" />
           </aside>
         </div>
@@ -1791,7 +1870,6 @@ export default function LandPlotWebApp() {
         >
           <div className="flex-1 min-h-0 flex gap-2 px-2 pt-2 overflow-hidden">
           <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px] max-h-[calc(100dvh-6.5rem)] overflow-hidden pointer-events-auto">
-            <WebAdSlot slot="vertical" />
             <WebAdSlot slot="rectangle" />
           </aside>
 
@@ -2447,8 +2525,9 @@ export default function LandPlotWebApp() {
                   <div className="px-4 pb-4 space-y-3 border-t border-[#E2DDD4] pt-3">
                     <p className="text-[13px] opacity-80">
                       Choose where PDF reports and exports are saved by default.
-                      The site checks write permission before remembering the
-                      folder.
+                      The folder is remembered across refreshes. After a refresh,
+                      Chrome may ask once more to allow writing — that restores
+                      access without picking the folder again.
                     </p>
                     {!exportFolderSupported ? (
                       <p className="text-[13px] rounded-xl border border-[#E2DDD4] bg-[#f7f5f2] px-3 py-2">
@@ -2464,8 +2543,28 @@ export default function LandPlotWebApp() {
                           <strong>
                             {exportFolderLabel || "Not set yet"}
                           </strong>
+                          {exportFolderLabel &&
+                          exportFolderPermission !== "granted" ? (
+                            <p className="text-[12px] mt-1 opacity-75">
+                              Folder remembered. Click “Allow access” (or save a
+                              file) to restore write permission after a refresh.
+                            </p>
+                          ) : null}
                         </div>
                         <div className="flex flex-wrap gap-2">
+                          {exportFolderLabel &&
+                          exportFolderPermission !== "granted" ? (
+                            <button
+                              type="button"
+                              disabled={exportFolderBusy}
+                              onClick={() => void regrantExportFolder()}
+                              className="h-11 px-4 rounded-xl text-white text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-60"
+                              style={{ background: ink }}
+                            >
+                              <Icon icon="mdi:shield-check-outline" className="w-5 h-5" />
+                              Allow access
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             disabled={exportFolderBusy}
@@ -2532,7 +2631,6 @@ Addis Ababa`}
           </main>
 
           <aside className="hidden lg:flex sticky top-2 self-start flex-col gap-3 shrink-0 w-[160px] max-h-[calc(100dvh-6.5rem)] overflow-hidden pointer-events-auto">
-            <WebAdSlot slot="vertical" />
             <WebAdSlot slot="rectangle" />
           </aside>
           </div>
@@ -2893,7 +2991,7 @@ Addis Ababa`}
               });
               const base = safeFileBase(d.name);
               try {
-                let status: "saved" | "cancelled" | "downloaded" | undefined;
+                let status: "saved" | "cancelled" | "downloaded" | "denied" | undefined;
                 if (kind === "csv") {
                   status = await downloadText(
                     `${base}.csv`,

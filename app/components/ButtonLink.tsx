@@ -40,7 +40,7 @@ function ButtonLink({
   );
 
   const sharedClass =
-    "h-[34px] rounded-[60px] flex items-center flex-wrap gap-[20px] pr-[18px] relative hover:opacity-80 transition-opacity";
+    "h-[34px] rounded-[60px] flex items-center flex-wrap gap-[20px] pr-[18px] relative hover:opacity-80 transition-opacity cursor-pointer";
 
   return (
     <div className={`relative mt-[40px] ${className}`}>

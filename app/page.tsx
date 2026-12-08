@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Navbar from "./components/Navbar";
-import MobNavbar from "./components/MobNavbar";
-import Banner from "./components/home/Banner";
+import ClientMobNavbar from "./components/ClientMobNavbar";
+import HeroFirstPaint from "./components/home/HeroFirstPaint";
+import HomeBanner from "./components/home/HomeBanner";
 import IntroSection from "./components/home/IntroSection";
-import AppsSection from "./components/home/AppsSection";
+import DeferredAppsSection from "./components/home/DeferredAppsSection";
 import DeferredHomeSections from "./components/DeferredHomeSections";
 import DeferredSmoothScroll from "./components/DeferredSmoothScroll";
 import Footer from "./components/Footer";
@@ -67,12 +68,14 @@ export default function Home() {
       <DeferredSmoothScroll />
       <div id="top" />
       <Navbar />
-      <MobNavbar />
-      <Banner />
+      <ClientMobNavbar />
+      {/* SSR brand paint first; client Banner enhances with carousel. */}
+      <HeroFirstPaint />
+      <HomeBanner />
 
       <div className="w-full absolute bg-black mt-[100vh] z-10" data-scroll-extent>
         <IntroSection />
-        <AppsSection />
+        <DeferredAppsSection />
         <DeferredHomeSections />
         <Footer />
       </div>

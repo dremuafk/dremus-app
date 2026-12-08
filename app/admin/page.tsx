@@ -2561,11 +2561,14 @@ export default function AdminPage() {
                   <div>
                     <h3 className="font-medium">Profile picture</h3>
                     <p className="text-xs opacity-60">
-                      Large fixed portrait on About (same size as the photo frame).
+                      Optional. Large fixed portrait on About (same size as the photo
+                      frame). You can leave this empty, replace, or remove anytime.
                     </p>
                   </div>
                   <label className="text-sm underline cursor-pointer">
-                    Upload profile picture
+                    {aboutForm.profilePhoto?.url
+                      ? "Replace profile picture"
+                      : "Upload profile picture"}
                     <input
                       type="file"
                       accept="image/*"
@@ -2612,7 +2615,7 @@ export default function AdminPage() {
                     />
                     <button
                       type="button"
-                      className="text-sm text-red-700 underline"
+                      className="text-sm text-red-700 underline cursor-pointer"
                       onClick={() =>
                         setAboutForm({ ...aboutForm, profilePhoto: null })
                       }
@@ -2621,7 +2624,9 @@ export default function AdminPage() {
                     </button>
                   </div>
                 ) : (
-                  <p className="text-sm opacity-60">No profile picture yet.</p>
+                  <p className="text-sm opacity-60">
+                    No profile picture — About still works without one.
+                  </p>
                 )}
                 {renderSlotStatus("about-profile")}
               </div>
@@ -2784,12 +2789,14 @@ export default function AdminPage() {
                   <div>
                     <h3 className="font-medium">Our team</h3>
                     <p className="text-xs opacity-60">
-                      Horizontal cards on the About page — photo, name, title, description.
+                      Horizontal cards on the About page. Photos are optional — you can
+                      create a profile with only name/title/description, then add, replace,
+                      or remove a picture later.
                     </p>
                   </div>
                   <button
                     type="button"
-                    className="text-sm underline"
+                    className="text-sm underline cursor-pointer"
                     onClick={() =>
                       setAboutForm({
                         ...aboutForm,
@@ -2824,51 +2831,69 @@ export default function AdminPage() {
                             className="w-16 h-16 object-cover rounded"
                           />
                         ) : (
-                          <div className="w-16 h-16 rounded bg-[#e8eef5] text-[10px] flex items-center justify-center opacity-60">
+                          <div className="w-16 h-16 rounded bg-[#e8eef5] text-[10px] flex items-center justify-center opacity-60 text-center px-1">
                             No photo
                           </div>
                         )}
                         <div className="flex-1 grid gap-2">
-                          <label className="text-sm underline cursor-pointer w-fit">
-                            Upload photo
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                e.target.value = "";
-                                if (!file) return;
-                                const safeName = file.name.replace(/[^\w.\-]+/g, "_");
-                                setError("");
-                                void uploadToStorage(
-                                  `site_about/team-${Date.now()}-${safeName}`,
-                                  file,
-                                  `team: ${file.name}`,
-                                  `about-team-${member.id}`,
-                                )
-                                  .then((url) => {
-                                    setAboutForm((prev) => {
-                                      const team = [...prev.team];
-                                      team[index] = { ...team[index], photoUrl: url };
-                                      return { ...prev, team };
+                          <div className="flex flex-wrap gap-3 items-center">
+                            <label className="text-sm underline cursor-pointer w-fit">
+                              {member.photoUrl ? "Replace photo" : "Upload photo"}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  e.target.value = "";
+                                  if (!file) return;
+                                  const safeName = file.name.replace(/[^\w.\-]+/g, "_");
+                                  setError("");
+                                  void uploadToStorage(
+                                    `site_about/team-${Date.now()}-${safeName}`,
+                                    file,
+                                    `team: ${file.name}`,
+                                    `about-team-${member.id}`,
+                                  )
+                                    .then((url) => {
+                                      setAboutForm((prev) => {
+                                        const team = [...prev.team];
+                                        team[index] = { ...team[index], photoUrl: url };
+                                        return { ...prev, team };
+                                      });
+                                      flashNotice("Team photo uploaded. Click Save About.");
+                                    })
+                                    .catch((err) => {
+                                      const cancelled =
+                                        err && typeof err === "object" && "code" in err
+                                          ? String((err as { code?: string }).code || "").includes(
+                                              "canceled",
+                                            )
+                                          : false;
+                                      if (!cancelled) {
+                                        setError(err instanceof Error ? err.message : String(err));
+                                      }
                                     });
-                                    flashNotice("Team photo uploaded. Click Save About.");
-                                  })
-                                  .catch((err) => {
-                                    const cancelled =
-                                      err && typeof err === "object" && "code" in err
-                                        ? String((err as { code?: string }).code || "").includes(
-                                            "canceled",
-                                          )
-                                        : false;
-                                    if (!cancelled) {
-                                      setError(err instanceof Error ? err.message : String(err));
-                                    }
+                                }}
+                              />
+                            </label>
+                            {member.photoUrl ? (
+                              <button
+                                type="button"
+                                className="text-sm text-red-700 underline cursor-pointer"
+                                onClick={() => {
+                                  setAboutForm((prev) => {
+                                    const team = [...prev.team];
+                                    team[index] = { ...team[index], photoUrl: "" };
+                                    return { ...prev, team };
                                   });
-                              }}
-                            />
-                          </label>
+                                  flashNotice("Team photo removed. Click Save About.");
+                                }}
+                              >
+                                Remove photo
+                              </button>
+                            ) : null}
+                          </div>
                           {renderSlotStatus(`about-team-${member.id}`)}
                         </div>
                       </div>

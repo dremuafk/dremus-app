@@ -3,18 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@iconify/react";
-import {
-  formatAppLastUpdated,
-  loadPublicApps,
-  mergeWithLocalMedia,
-  type SiteApp,
-} from "@/lib/catalog";
+import type { SiteApp } from "@/lib/catalog";
 import { appDetailPath, apps as staticApps } from "@/lib/apps";
 import {
   applyHomeAppsLimit,
   defaultHomeSettings,
-  loadHomeSettings,
-} from "@/lib/homeSettings";
+} from "@/lib/homeSettings-core";
 import AppDownloadActions from "./AppDownloadActions";
 import SiteImg from "./SiteImg";
 
@@ -27,6 +21,17 @@ function fallbackApps(): SiteApp[] {
     requiresPhrase: app.id === "landplot-mapper",
     sortOrder: index,
   }));
+}
+
+function formatAppLastUpdated(value?: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 }
 
 function Shot({
@@ -65,11 +70,23 @@ export default function AppsCatalog({ mode = "page" }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([loadPublicApps(), loadHomeSettings()]).then(([list, home]) => {
+
+    void (async () => {
+      const [{ loadPublicApps, mergeWithLocalMedia }, { loadHomeSettings }] =
+        await Promise.all([
+          import("@/lib/catalog"),
+          import("@/lib/homeSettings"),
+        ]);
+      if (cancelled) return;
+      const [list, home] = await Promise.all([
+        loadPublicApps(),
+        loadHomeSettings(),
+      ]);
       if (cancelled) return;
       if (list.length) setApps(mergeWithLocalMedia(list, local));
       setHomeLimit(home.homeAppsLimit);
-    });
+    })();
+
     return () => {
       cancelled = true;
     };

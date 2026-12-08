@@ -4,8 +4,9 @@ import { useEffect } from "react";
 import { ADSENSE_CLIENT } from "@/lib/adsense";
 
 /**
- * Loads the AdSense script after first paint / idle time so it does not
- * compete with the site's own JS on initial load.
+ * Loads AdSense after first paint and only once the user has scrolled
+ * or a few seconds have passed — keeps ads working without fighting
+ * the home hero for bandwidth.
  */
 export default function DeferredAdSense() {
   useEffect(() => {
@@ -13,33 +14,49 @@ export default function DeferredAdSense() {
     if (typeof document === "undefined") return;
     if (document.querySelector("script[data-lp-adsense]")) return;
 
+    let cancelled = false;
     let idleId: number | undefined;
     let timeoutId: number | undefined;
-    let cancelled = false;
+    let injected = false;
 
     const inject = () => {
-      if (cancelled) return;
+      if (cancelled || injected) return;
+      if (document.querySelector("script[data-lp-adsense]")) return;
+      injected = true;
       const s = document.createElement("script");
       s.async = true;
       s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`;
       s.crossOrigin = "anonymous";
       s.dataset.lpAdsense = "1";
       document.head.appendChild(s);
+      cleanupTriggers();
     };
 
-    // Load soon so slots can upgrade from house ads → AdSense when Ready.
-    if ("requestIdleCallback" in window) {
-      idleId = window.requestIdleCallback(inject, { timeout: 1200 });
-    } else {
-      timeoutId = setTimeout(inject, 600) as unknown as number;
-    }
+    const onScroll = () => inject();
+    const onPointer = () => inject();
 
-    return () => {
-      cancelled = true;
+    const cleanupTriggers = () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pointerdown", onPointer);
       if (idleId != null && "cancelIdleCallback" in window) {
         window.cancelIdleCallback(idleId);
       }
       if (timeoutId != null) clearTimeout(timeoutId);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true, once: true });
+    window.addEventListener("pointerdown", onPointer, { once: true });
+
+    // Fallback so ads still appear for users who never scroll.
+    if ("requestIdleCallback" in window) {
+      idleId = window.requestIdleCallback(inject, { timeout: 5000 });
+    } else {
+      timeoutId = setTimeout(inject, 4500) as unknown as number;
+    }
+
+    return () => {
+      cancelled = true;
+      cleanupTriggers();
     };
   }, []);
 

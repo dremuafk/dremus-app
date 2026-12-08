@@ -456,6 +456,9 @@ async function saveExportBlob(blob: Blob, filename: string) {
       if (result.status === "saved" || result.status === "cancelled") {
         return result.status;
       }
+      if (result.status === "denied") {
+        return "denied" as const;
+      }
     }
   } catch {
     /* fall through */

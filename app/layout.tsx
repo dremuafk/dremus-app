@@ -20,6 +20,7 @@ const montserrat = Montserrat({
   display: "swap",
   weight: ["400", "500", "900"],
   preload: true,
+  adjustFontFallback: true,
 });
 
 export const metadata: Metadata = {

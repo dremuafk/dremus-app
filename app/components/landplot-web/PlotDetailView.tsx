@@ -436,6 +436,11 @@ export default function PlotDetailView({
           crs={plot.crs}
           fillColor={plotStyle.fill}
           strokeColor={plotStyle.stroke}
+          areaLabel={plot.areaLabel ? `Area ${plot.areaLabel}` : undefined}
+          perimeterLabel={
+            plot.perimeterLabel ? `Perimeter ${plot.perimeterLabel}` : undefined
+          }
+          notes={plot.notes}
           onClose={() => setMapOpen(false)}
         />
       ) : null}

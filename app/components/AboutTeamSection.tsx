@@ -39,8 +39,8 @@ export default function AboutTeamSection({ members }: Props) {
                     decoding="async"
                   />
                 ) : (
-                  <div className="absolute inset-0 flex items-center justify-center text-[#a8b6c8] text-sm tracking-[0.15em] uppercase">
-                    Photo
+                  <div className="absolute inset-0 flex items-center justify-center text-[#a8b6c8] text-[28px] font-medium tracking-[0.08em] uppercase">
+                    {(member.name || "?").trim().charAt(0)}
                   </div>
                 )}
               </div>

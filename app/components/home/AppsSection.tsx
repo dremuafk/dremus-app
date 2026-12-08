@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react";
 import ButtonLink from "../ButtonLink";
 import AppsCatalog from "../AppsCatalog";
-import { loadPublicApps } from "@/lib/catalog";
 import { apps as staticApps } from "@/lib/apps";
-import { defaultHomeSettings, loadHomeSettings } from "@/lib/homeSettings";
+import { defaultHomeSettings } from "@/lib/homeSettings-core";
 
 function AppsSection() {
   const [totalApps, setTotalApps] = useState(staticApps.length);
@@ -13,11 +12,20 @@ function AppsSection() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([loadPublicApps(), loadHomeSettings()]).then(([list, home]) => {
+    void (async () => {
+      const [{ loadPublicApps }, { loadHomeSettings }] = await Promise.all([
+        import("@/lib/catalog"),
+        import("@/lib/homeSettings"),
+      ]);
+      if (cancelled) return;
+      const [list, home] = await Promise.all([
+        loadPublicApps(),
+        loadHomeSettings(),
+      ]);
       if (cancelled) return;
       if (list.length) setTotalApps(list.filter((a) => a.visible !== false).length);
       setHomeLimit(home.homeAppsLimit);
-    });
+    })();
     return () => {
       cancelled = true;
     };

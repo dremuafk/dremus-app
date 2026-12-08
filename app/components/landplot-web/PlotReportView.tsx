@@ -360,6 +360,11 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
         setStatus("");
         return;
       }
+      if (folderResult.status === "denied") {
+        onToast?.(folderResult.message, "error");
+        setStatus("");
+        return;
+      }
 
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

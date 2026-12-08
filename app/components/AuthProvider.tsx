@@ -63,12 +63,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+    // Admin needs auth immediately; public pages wait so Firebase stays off the critical path.
+    const onAdmin =
+      typeof window !== "undefined" &&
+      window.location.pathname.includes("/admin");
+
+    if (onAdmin) {
+      void start();
+    } else if (typeof window !== "undefined" && "requestIdleCallback" in window) {
       idleId = window.requestIdleCallback(() => void start(), {
-        timeout: 2200,
+        timeout: 5000,
       });
     } else {
-      timeoutId = setTimeout(() => void start(), 900) as unknown as number;
+      timeoutId = setTimeout(() => void start(), 2500) as unknown as number;
     }
 
     return () => {

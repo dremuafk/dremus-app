@@ -194,3 +194,46 @@ html {
 .animate-pulse {
   animation: skeleton-shimmer 1.4s ease-in-out infinite;
 }
+
+/* Interactive cursors: hand for click, grab for drag */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+a[href],
+summary,
+label[for],
+input[type="submit"]:not(:disabled),
+input[type="button"]:not(:disabled),
+input[type="reset"]:not(:disabled),
+input[type="file"]:not(:disabled),
+select:not(:disabled),
+.cursor-click {
+  cursor: pointer;
+}
+
+button:disabled,
+[aria-disabled="true"],
+input:disabled,
+select:disabled,
+.cursor-blocked {
+  cursor: not-allowed;
+}
+
+[draggable="true"],
+.cursor-drag {
+  cursor: grab;
+}
+
+[draggable="true"]:active,
+.cursor-drag:active {
+  cursor: grabbing;
+}
+
+/* Leaflet plot polygons on the LandPlot map */
+.landplot-plot-poly,
+.landplot-plot-hit {
+  cursor: pointer !important;
+}
+
+.landplot-plot-poly--selected {
+  filter: drop-shadow(0 0 2px rgba(245, 200, 66, 0.9));
+}

@@ -3,16 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, useScroll, useTransform, AnimatePresence } from "framer-motion";
 import { asset } from "@/lib/paths";
-import { loadPublicApps, mergeWithLocalMedia, type SiteApp } from "@/lib/catalog";
 import { apps as staticApps } from "@/lib/apps";
 import {
   buildHeroSlides,
   defaultHomeSettings,
-  loadHomeSettings,
   MIN_HERO_SLIDES,
   type HeroSlide,
   type HomeSettings,
-} from "@/lib/homeSettings";
+} from "@/lib/homeSettings-core";
+import type { SiteApp } from "@/lib/catalog";
 
 function fallbackApps(): SiteApp[] {
   return staticApps.map((app, index) => ({
@@ -74,13 +73,54 @@ function Banner() {
   useEffect(() => {
     let cancelled = false;
     const local = fallbackApps();
-    Promise.all([loadPublicApps(), loadHomeSettings()]).then(([list, home]) => {
+
+    const run = async () => {
+      // Firebase catalog loads after first paint so it does not block the hero.
+      const [{ loadPublicApps, mergeWithLocalMedia }, { loadHomeSettings }] =
+        await Promise.all([
+          import("@/lib/catalog"),
+          import("@/lib/homeSettings"),
+        ]);
+      if (cancelled) return;
+      const [list, home] = await Promise.all([
+        loadPublicApps(),
+        loadHomeSettings(),
+      ]);
       if (cancelled) return;
       if (list.length) setApps(mergeWithLocalMedia(list, local));
       setSettings(home);
-    });
+    };
+
+    let idleId: number | undefined;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const ric = (
+      window as Window & {
+        requestIdleCallback?: (
+          cb: () => void,
+          opts?: { timeout: number },
+        ) => number;
+        cancelIdleCallback?: (id: number) => void;
+      }
+    ).requestIdleCallback;
+    if (typeof ric === "function") {
+      idleId = ric(() => void run(), { timeout: 1800 });
+    } else {
+      timeoutId = setTimeout(() => void run(), 400);
+    }
+
     return () => {
       cancelled = true;
+      if (
+        idleId != null &&
+        typeof (
+          window as Window & { cancelIdleCallback?: (id: number) => void }
+        ).cancelIdleCallback === "function"
+      ) {
+        (
+          window as Window & { cancelIdleCallback: (id: number) => void }
+        ).cancelIdleCallback(idleId);
+      }
+      if (timeoutId != null) clearTimeout(timeoutId);
     };
   }, []);
 

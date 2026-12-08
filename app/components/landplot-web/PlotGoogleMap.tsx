@@ -45,6 +45,8 @@ type Props = {
   visible?: boolean;
   /** All saved plots to draw (home). Tap fires onPlotTap. */
   plotOverlays?: MapPlotOverlay[];
+  /** Currently selected plot — thicker outline / brighter fill. */
+  selectedPlotId?: string | null;
   onPlotTap?: (plotId: string) => void;
   /** Persist pan/zoom (debounced by parent). */
   onViewChange?: (view: {
@@ -113,6 +115,7 @@ export default function PlotGoogleMap({
   autoFitPoints = true,
   visible = true,
   plotOverlays,
+  selectedPlotId = null,
   onPlotTap,
   onViewChange,
   fillColor = "rgba(31, 78, 95, 0.4)",
@@ -263,11 +266,12 @@ export default function PlotGoogleMap({
         const startLng = initialCenter?.lng ?? 38.74;
         const startZoom =
           Number.isFinite(initialZoom) && initialZoom > 0 ? initialZoom : 15;
+        // SVG renderer (not Canvas): reliable tap/click hit-testing on plot polygons.
         const map = L.map(hostRef.current, {
           center: [startLat, startLng],
           zoom: startZoom,
           zoomControl: false,
-          preferCanvas: true,
+          preferCanvas: false,
         });
         L.control.zoom({ position: "bottomright" }).addTo(map);
         const tiles = L.tileLayer(tileUrl(style), {
@@ -539,16 +543,59 @@ export default function PlotGoogleMap({
         stroke: string,
         plotId?: string,
         showVertexLabels?: boolean,
+        selected?: boolean,
       ) => {
         const latLngs = wgsPoints.map((p) => L.latLng(p.y, p.x));
         latLngs.forEach((ll: { lat: number; lng: number }) => allBounds.push(ll));
+        const bindPlotTap = (layer: {
+          on: (type: string, fn: (e: unknown) => void) => void;
+          bringToFront?: () => void;
+        }) => {
+          if (!plotId) return;
+          const fire = (e: unknown) => {
+            const DomEvent = (
+              L as {
+                DomEvent?: { stop?: (ev: unknown) => void };
+              }
+            ).DomEvent;
+            DomEvent?.stop?.(e);
+            onPlotTapRef.current?.(plotId);
+          };
+          layer.on("click", fire);
+        };
+
+        // Polygon first so the filled area is the primary tap target.
+        if (latLngs.length >= 2) {
+          const poly = L.polygon(latLngs, {
+            color: selected ? "#F5C842" : stroke,
+            weight: selected ? 4 : 2,
+            fill: true,
+            fillColor: fill,
+            fillOpacity: selected ? 0.85 : 0.55,
+            opacity: 1,
+            interactive: true,
+            bubblingMouseEvents: false,
+            className: plotId
+              ? selected
+                ? "landplot-plot-poly landplot-plot-poly--selected"
+                : "landplot-plot-poly"
+              : undefined,
+          });
+          bindPlotTap(poly);
+          group.addLayer(poly);
+          poly.bringToFront?.();
+        }
+
         wgsPoints.forEach((p, i) => {
           const marker = L.circleMarker(latLngs[i], {
-            radius: showVertexLabels ? 7 : 5,
+            radius: selected ? 8 : showVertexLabels ? 7 : 5,
             color: "#fff",
-            weight: 2,
+            weight: selected ? 3 : 2,
             fillColor: stroke,
             fillOpacity: 1,
+            interactive: Boolean(plotId),
+            bubblingMouseEvents: false,
+            className: plotId ? "landplot-plot-hit" : undefined,
           });
           if (showVertexLabels) {
             marker.bindTooltip(p.name, {
@@ -558,29 +605,9 @@ export default function PlotGoogleMap({
               className: "landplot-map-label",
             });
           }
-          if (plotId) {
-            marker.on("click", (e: { originalEvent?: Event }) => {
-              e.originalEvent?.stopPropagation?.();
-              onPlotTapRef.current?.(plotId);
-            });
-          }
+          bindPlotTap(marker);
           group.addLayer(marker);
         });
-        if (latLngs.length >= 2) {
-          const poly = L.polygon(latLngs, {
-            color: stroke,
-            weight: 2,
-            fillColor: fill,
-            fillOpacity: 1,
-          });
-          if (plotId) {
-            poly.on("click", (e: { originalEvent?: Event }) => {
-              e.originalEvent?.stopPropagation?.();
-              onPlotTapRef.current?.(plotId);
-            });
-          }
-          group.addLayer(poly);
-        }
       };
 
       const overlays = plotOverlays?.length
@@ -611,6 +638,7 @@ export default function PlotGoogleMap({
           overlay.strokeColor || strokeColor,
           overlay.id || undefined,
           !plotOverlays?.length,
+          Boolean(overlay.id && selectedPlotId && overlay.id === selectedPlotId),
         );
       }
 
@@ -631,10 +659,19 @@ export default function PlotGoogleMap({
 
     return () => {
       cancelled = true;
+      if (overlayRef.current && mapRef.current) {
+        try {
+          mapRef.current.removeLayer(overlayRef.current);
+        } catch {
+          /* ignore */
+        }
+        overlayRef.current = null;
+      }
     };
   }, [
     points,
     plotOverlays,
+    selectedPlotId,
     mapReady,
     tilesPainted,
     mode,
