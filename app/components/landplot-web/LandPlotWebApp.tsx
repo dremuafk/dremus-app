@@ -56,6 +56,14 @@ import AppToast, {
   type ToastTone,
 } from "./AppToast";
 import WebAdSlot from "./WebAdSlot";
+import ActionButton from "./ActionButton";
+
+const SAVE_FILE_KINDS = [
+  ["kml", "Save KML"],
+  ["csv", "Save CSV"],
+  ["xlsx", "Save Excel"],
+  ["kmz", "Save KMZ"],
+] as const;
 
 /** Heavy panels — keep them out of the home-map first paint chunk. */
 const ImportMenu = dynamic(() => import("./ImportMenu"), { ssr: false });
@@ -1327,8 +1335,6 @@ export default function LandPlotWebApp() {
   const runExportChoice = async (scope: "one" | "all") => {
     if (!exportKind) return;
     const kind = exportKind;
-    setExportAskOpen(false);
-    setExportKind(null);
     try {
       if (scope === "one") {
         const plot = plots.find((p) => p.id === exportPickId) ?? plots[0];
@@ -1337,7 +1343,7 @@ export default function LandPlotWebApp() {
           plot,
           kind === "package" ? "kmz" : kind,
         );
-        toastAfterExport(status, `Exported “${plot.name || "plot"}”.`);
+        toastAfterExport(status, `Saved “${plot.name || "plot"}”.`);
         return;
       }
       const {
@@ -1382,9 +1388,12 @@ export default function LandPlotWebApp() {
           "application/vnd.google-earth.kml+xml",
         );
       }
-      toastAfterExport(status, `Exported all ${plots.length} plots.`);
+      toastAfterExport(status, `Saved all ${plots.length} plots.`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Export failed.", "error");
+      showToast(err instanceof Error ? err.message : "Save failed.", "error");
+    } finally {
+      setExportAskOpen(false);
+      setExportKind(null);
     }
   };
 
@@ -1741,63 +1750,76 @@ export default function LandPlotWebApp() {
                     ) : null}
                   </div>
                   <div className="relative shrink-0">
-                    <button
-                      type="button"
-                      className="w-9 h-9 rounded-full flex items-center justify-center border border-[#E2DDD4] cursor-pointer"
+                    <ActionButton
+                      className="w-9 h-9 rounded-full flex items-center justify-center border border-[#E2DDD4]"
                       aria-label="More plot actions"
+                      title="More plot actions"
                       onClick={() => setMapMenuOpen((v) => !v)}
                     >
                       <Icon icon="mdi:dots-vertical" className="w-5 h-5" />
-                    </button>
+                    </ActionButton>
                     {mapMenuOpen ? (
                       <ul className="absolute right-0 bottom-[calc(100%+4px)] z-10 min-w-[11.5rem] rounded-xl bg-white shadow-lg border border-black/10 overflow-hidden py-1">
                         {(
                           [
                             ["color", "Change color"],
-                            ["export", "Export KMZ"],
+                            ...SAVE_FILE_KINDS,
                             ["delete", "Delete"],
                           ] as const
                         ).map(([id, label]) => (
                           <li key={id}>
-                            <button
-                              type="button"
-                              className="w-full text-left px-3 py-2 text-[13px] hover:bg-black/5 cursor-pointer"
+                            <ActionButton
+                              className="w-full text-left px-3 py-2 text-[13px] hover:bg-black/5 rounded-none hover:scale-100"
                               style={{
                                 color: id === "delete" ? "#8b2e2e" : ink,
                               }}
-                              onClick={() => {
+                              title={label}
+                              busyLabel="Saving…"
+                              onClick={async () => {
                                 const p = mapPopupPlot;
-                                setMapMenuOpen(false);
                                 if (id === "color") {
+                                  setMapMenuOpen(false);
                                   setMapColorOpen(true);
-                                } else if (id === "export") {
-                                  void exportSaved(p, "kmz").then((status) =>
-                                    toastAfterExport(status, "KMZ exported."),
+                                  return;
+                                }
+                                if (
+                                  id === "kml" ||
+                                  id === "csv" ||
+                                  id === "xlsx" ||
+                                  id === "kmz"
+                                ) {
+                                  const status = await exportSaved(p, id);
+                                  toastAfterExport(
+                                    status,
+                                    `${label.replace(/^Save /, "")} saved.`,
                                   );
-                                } else if (id === "delete") {
-                                  void askConfirm(
+                                  setMapMenuOpen(false);
+                                  return;
+                                }
+                                if (id === "delete") {
+                                  setMapMenuOpen(false);
+                                  const ok = await askConfirm(
                                     `Delete “${p.name || "plot"}”?`,
                                     { confirmLabel: "Delete" },
-                                  ).then((ok) => {
-                                    if (!ok) return;
-                                    deletePlot(p.id);
-                                    setMapPopupId(null);
-                                    showToast("Plot deleted.", "info");
-                                  });
+                                  );
+                                  if (!ok) return;
+                                  deletePlot(p.id);
+                                  setMapPopupId(null);
+                                  showToast("Plot deleted.", "info");
                                 }
                               }}
                             >
                               {label}
-                            </button>
+                            </ActionButton>
                           </li>
                         ))}
                       </ul>
                     ) : null}
                   </div>
-                  <button
-                    type="button"
-                    className="w-9 h-9 rounded-full flex items-center justify-center opacity-60 cursor-pointer"
+                  <ActionButton
+                    className="w-9 h-9 rounded-full flex items-center justify-center opacity-60"
                     aria-label="Close"
+                    title="Close"
                     onClick={() => {
                       setMapPopupId(null);
                       setMapMenuOpen(false);
@@ -1805,35 +1827,35 @@ export default function LandPlotWebApp() {
                     }}
                   >
                     <Icon icon="mdi:close" className="w-5 h-5" />
-                  </button>
+                  </ActionButton>
                 </div>
                 <div className="mt-3 grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    className="h-10 rounded-xl text-white text-[12px] font-semibold cursor-pointer"
+                  <ActionButton
+                    className="h-10 rounded-xl text-white text-[12px] font-semibold"
                     style={{ background: ink }}
+                    title="Open plot details"
                     onClick={() => {
                       openDetailFromSaved(mapPopupPlot);
                       setMapPopupId(null);
                     }}
                   >
                     Details
-                  </button>
-                  <button
-                    type="button"
-                    className="h-10 rounded-xl border text-[12px] font-semibold cursor-pointer"
+                  </ActionButton>
+                  <ActionButton
+                    className="h-10 rounded-xl border text-[12px] font-semibold"
                     style={{ borderColor: ink, color: ink }}
+                    title="Edit plot"
                     onClick={() => {
                       openPlotForEdit(mapPopupPlot);
                       setMapPopupId(null);
                     }}
                   >
                     Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="h-10 rounded-xl border text-[12px] font-semibold cursor-pointer"
+                  </ActionButton>
+                  <ActionButton
+                    className="h-10 rounded-xl border text-[12px] font-semibold"
                     style={{ borderColor: ink, color: ink }}
+                    title="Generate report"
                     onClick={() => {
                       const p = mapPopupPlot;
                       setReportPlot({
@@ -1852,7 +1874,7 @@ export default function LandPlotWebApp() {
                     }}
                   >
                     Report
-                  </button>
+                  </ActionButton>
                 </div>
               </div>
             ) : null}
@@ -2135,35 +2157,29 @@ export default function LandPlotWebApp() {
                   <div className="relative flex-1">
                     <details className="group">
                       <summary
-                        className="h-11 list-none rounded-xl border text-[13px] inline-flex w-full items-center justify-center gap-1 cursor-pointer"
+                        className="h-11 list-none rounded-xl border text-[13px] inline-flex w-full items-center justify-center gap-1 cursor-pointer transition hover:brightness-95 hover:scale-[1.01] hover:shadow-sm"
                         style={{ borderColor: ink, color: ink }}
+                        title="Save plots as a file"
                       >
                         <Icon
-                          icon="mdi:file-upload-outline"
+                          icon="mdi:content-save-outline"
                           className="w-5 h-5"
                         />
-                        Export plots
+                        Save plots
                       </summary>
                       <ul className="absolute left-0 right-0 top-[calc(100%+4px)] z-[40] rounded-xl bg-white shadow-lg border border-black/10 overflow-hidden py-1">
-                        {(
-                          [
-                            ["kmz", "Export KMZ"],
-                            ["kml", "Export KML"],
-                            ["csv", "Export CSV"],
-                            ["xlsx", "Export Excel"],
-                            ["package", "Export package"],
-                          ] as const
-                        ).map(([id, label]) => (
+                        {SAVE_FILE_KINDS.map(([id, label]) => (
                           <li key={id}>
-                            <button
-                              type="button"
+                            <ActionButton
                               disabled={!plots.length}
                               onClick={() => beginExport(id)}
-                              className="w-full text-left px-4 py-2.5 text-[14px] hover:bg-black/5 disabled:opacity-40"
+                              className="w-full text-left px-4 py-2.5 text-[14px] hover:bg-black/5 rounded-none hover:scale-100"
                               style={{ color: ink }}
+                              title={label}
+                              busyLabel="Preparing…"
                             >
                               {label}
-                            </button>
+                            </ActionButton>
                           </li>
                         ))}
                       </ul>
@@ -2877,9 +2893,7 @@ Addis Ababa`}
               pictures: draftPictures,
             });
           }}
-          onExport={(kind) => {
-            void exportDraft(kind);
-          }}
+          onExport={(kind) => exportDraft(kind)}
         />
       ) : null}
 
@@ -2972,59 +2986,62 @@ Addis Ababa`}
                 }
               : undefined
           }
-          onExport={(d, kind) => {
-            void (async () => {
-              const {
-                downloadBytes,
-                downloadText,
-                plotToCsv,
-                plotToKml,
-                plotToKmz,
-                plotToXlsx,
-              } = await loadIo();
-              const payload = toExportPlot({
-                name: d.name,
-                referenceNumber: d.referenceNumber,
-                notes: d.notes,
-                points: d.points,
-                crs: d.crs,
-              });
-              const base = safeFileBase(d.name);
-              try {
-                let status: "saved" | "cancelled" | "downloaded" | "denied" | undefined;
-                if (kind === "csv") {
-                  status = await downloadText(
-                    `${base}.csv`,
-                    plotToCsv(payload),
-                    "text/csv;charset=utf-8",
-                  );
-                } else if (kind === "kmz") {
-                  status = await downloadBytes(
-                    `${base}.kmz`,
-                    plotToKmz(payload),
-                    "application/vnd.google-earth.kmz",
-                  );
-                } else if (kind === "xlsx") {
-                  status = await downloadBytes(
-                    `${base}.xlsx`,
-                    plotToXlsx(payload),
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                  );
-                } else {
-                  status = await downloadText(
-                    `${base}.kml`,
-                    plotToKml(payload),
-                    "application/vnd.google-earth.kml+xml",
-                  );
-                }
-                toastAfterExport(status, "Export saved.");
-              } catch (err) {
-                showToast(
-                  err instanceof Error ? err.message : "Export failed.",
-                  "error",
+          onExport={async (d, kind) => {
+            const {
+              downloadBytes,
+              downloadText,
+              plotToCsv,
+              plotToKml,
+              plotToKmz,
+              plotToXlsx,
+            } = await loadIo();
+            const payload = toExportPlot({
+              name: d.name,
+              referenceNumber: d.referenceNumber,
+              notes: d.notes,
+              points: d.points,
+              crs: d.crs,
+            });
+            const base = safeFileBase(d.name);
+            try {
+              let status:
+                | "saved"
+                | "cancelled"
+                | "downloaded"
+                | "denied"
+                | undefined;
+              if (kind === "csv") {
+                status = await downloadText(
+                  `${base}.csv`,
+                  plotToCsv(payload),
+                  "text/csv;charset=utf-8",
+                );
+              } else if (kind === "kmz") {
+                status = await downloadBytes(
+                  `${base}.kmz`,
+                  plotToKmz(payload),
+                  "application/vnd.google-earth.kmz",
+                );
+              } else if (kind === "xlsx") {
+                status = await downloadBytes(
+                  `${base}.xlsx`,
+                  plotToXlsx(payload),
+                  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                );
+              } else {
+                status = await downloadText(
+                  `${base}.kml`,
+                  plotToKml(payload),
+                  "application/vnd.google-earth.kml+xml",
                 );
               }
-            })();
+              toastAfterExport(status, "File saved.");
+            } catch (err) {
+              showToast(
+                err instanceof Error ? err.message : "Save failed.",
+                "error",
+              );
+            }
           }}
         />
       ) : null}
@@ -3066,9 +3083,9 @@ Addis Ababa`}
       {exportAskOpen && exportKind ? (
         <div className="fixed inset-0 z-[10050] bg-black/40 flex items-center justify-center p-3">
           <div className="w-full max-w-sm rounded-2xl bg-white shadow-xl p-4 space-y-3">
-            <h3 className="font-bold text-[16px]">Export</h3>
+            <h3 className="font-bold text-[16px]">Save file</h3>
             <p className="text-[13px] opacity-75">
-              Export one saved plot, or every plot on this computer?
+              Save one plot, or every plot on this computer?
             </p>
             <label className="block text-[13px]">
               Which plot
@@ -3085,32 +3102,34 @@ Addis Ababa`}
               </select>
             </label>
             <div className="flex flex-col gap-2 pt-1">
-              <button
-                type="button"
+              <ActionButton
                 onClick={() => runExportChoice("one")}
                 className="h-11 rounded-xl text-white text-[13px] font-semibold"
                 style={{ background: ink }}
+                title="Save selected plot"
+                busyLabel="Saving…"
               >
-                Export selected plot
-              </button>
-              <button
-                type="button"
+                Save selected plot
+              </ActionButton>
+              <ActionButton
                 onClick={() => runExportChoice("all")}
                 className="h-11 rounded-xl border text-[13px] font-semibold"
                 style={{ borderColor: ink, color: ink }}
+                title={`Save all ${plots.length} plots`}
+                busyLabel="Saving…"
               >
-                Export all {plots.length} plots
-              </button>
-              <button
-                type="button"
+                Save all {plots.length} plots
+              </ActionButton>
+              <ActionButton
                 onClick={() => {
                   setExportAskOpen(false);
                   setExportKind(null);
                 }}
                 className="h-10 text-[13px] opacity-70"
+                title="Cancel"
               >
                 Cancel
-              </button>
+              </ActionButton>
             </div>
           </div>
         </div>
@@ -3209,11 +3228,11 @@ Addis Ababa`}
           ).map(([id, label, icon]) => {
             const active = tab === id;
             return (
-              <button
+              <ActionButton
                 key={id}
-                type="button"
                 onClick={() => setTab(id)}
-                className="flex flex-col items-center gap-1 py-2.5 text-[11px]"
+                className="flex flex-col items-center gap-1 py-2.5 text-[11px] rounded-none hover:scale-100"
+                title={label}
                 style={{
                   color: active ? ink : "#3D4A4F",
                   fontWeight: active ? 700 : 500,
@@ -3222,7 +3241,7 @@ Addis Ababa`}
               >
                 <Icon icon={icon} className="w-5 h-5" />
                 {label}
-              </button>
+              </ActionButton>
             );
           })}
         </div>

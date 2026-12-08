@@ -5,6 +5,7 @@ import { Icon } from "@iconify/react";
 import type { PlotPoint } from "@/lib/landplot-web/geometry";
 import { loadLeaflet } from "@/lib/landplot-web/leaflet-loader";
 import type { MapStyle } from "@/lib/landplot-web/maps";
+import ActionButton from "./ActionButton";
 import "leaflet/dist/leaflet.css";
 
 export type DrawnVertex = { lat: number; lng: number };
@@ -910,52 +911,53 @@ export default function PlotGoogleMap({
       {enableDraw ? (
         <div className="pointer-events-none absolute top-3 left-3 z-[1000] flex flex-wrap gap-2 max-w-[min(92%,28rem)]">
           {!drawing ? (
-            <button
-              type="button"
+            <ActionButton
               onClick={startDraw}
               className="pointer-events-auto h-11 px-5 rounded-full shadow-lg border-2 border-white text-[13px] font-bold text-white"
               style={{ background: ink }}
+              title="Draw plot"
             >
               Draw plot
-            </button>
+            </ActionButton>
           ) : (
             <>
-              <button
-                type="button"
+              <ActionButton
                 onClick={undoDraw}
                 disabled={draftCount === 0}
-                className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-lg border border-black/15 text-[12px] font-semibold disabled:opacity-40"
+                className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-lg border border-black/15 text-[12px] font-semibold"
                 style={{ color: ink }}
+                title="Undo last point"
               >
                 Undo
-              </button>
+              </ActionButton>
               {!closed && draftCount >= 3 ? (
-                <button
-                  type="button"
+                <ActionButton
                   onClick={closeRing}
                   className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-lg border border-black/15 text-[12px] font-semibold"
                   style={{ color: ink }}
+                  title="Close ring"
                 >
                   Close ring
-                </button>
+                </ActionButton>
               ) : null}
-              <button
-                type="button"
+              <ActionButton
                 onClick={finishDraw}
                 disabled={!canSave}
-                className="pointer-events-auto h-10 px-4 rounded-full shadow-lg border-2 border-white text-[12px] font-semibold text-white disabled:opacity-40"
+                className="pointer-events-auto h-10 px-4 rounded-full shadow-lg border-2 border-white text-[12px] font-semibold text-white"
                 style={{ background: ink }}
+                title="Save plot"
+                busyLabel="Saving…"
               >
                 Save plot
-              </button>
-              <button
-                type="button"
+              </ActionButton>
+              <ActionButton
                 onClick={cancelDraw}
                 className="pointer-events-auto h-10 px-4 rounded-full bg-white shadow-lg border border-black/15 text-[12px] font-semibold"
                 style={{ color: brass }}
+                title="Cancel drawing"
               >
                 Cancel
-              </button>
+              </ActionButton>
               <span className="pointer-events-none self-center rounded-full bg-black/70 px-3 py-1.5 text-[10px] text-white tracking-[0.06em] uppercase">
                 {closed
                   ? "Ring closed · Save plot"
@@ -970,44 +972,44 @@ export default function PlotGoogleMap({
 
       <div className="pointer-events-none absolute top-3 right-3 z-[1000] flex flex-col items-end gap-2">
         <div className="pointer-events-auto relative">
-          <button
-            type="button"
+          <ActionButton
             aria-label="Map type"
+            title="Map type"
             onClick={() => setLayersOpen((o) => !o)}
             className="w-11 h-11 rounded-full bg-white shadow-lg border-2 border-white flex items-center justify-center"
             style={{ color: ink }}
           >
             <Icon icon="mdi:layers" className="w-6 h-6" />
-          </button>
+          </ActionButton>
           {layersOpen ? (
             <div className="absolute right-0 top-12 w-40 rounded-xl bg-white shadow-lg border border-black/10 overflow-hidden py-1">
               {LAYER_CHOICES.map(([id, label]) => (
-                <button
+                <ActionButton
                   key={id}
-                  type="button"
                   onClick={() => {
                     setStyle(id);
                     setLayersOpen(false);
                   }}
-                  className="w-full text-left px-3 py-2.5 text-[13px] hover:bg-black/5 flex items-center justify-between"
+                  className="w-full text-left px-3 py-2.5 text-[13px] hover:bg-black/5 flex items-center justify-between rounded-none hover:scale-100"
                   style={{
                     color: ink,
                     fontWeight: style === id ? 700 : 500,
                     background: style === id ? `${ink}14` : undefined,
                   }}
+                  title={label}
                 >
                   {label}
                   {style === id ? (
                     <Icon icon="mdi:check" className="w-4 h-4" />
                   ) : null}
-                </button>
+                </ActionButton>
               ))}
             </div>
           ) : null}
         </div>
-        <button
-          type="button"
+        <ActionButton
           aria-label={expanded ? "Exit full screen" : "Expand map"}
+          title={expanded ? "Exit full screen" : "Expand map"}
           onClick={() => {
             setExpanded((v) => !v);
             setLayersOpen(false);
@@ -1019,7 +1021,7 @@ export default function PlotGoogleMap({
             icon={expanded ? "mdi:fullscreen-exit" : "mdi:fullscreen"}
             className="w-6 h-6"
           />
-        </button>
+        </ActionButton>
       </div>
     </div>
   );

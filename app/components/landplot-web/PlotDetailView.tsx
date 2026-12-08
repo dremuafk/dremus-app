@@ -13,9 +13,17 @@ import PlotColorPicker, {
   DEFAULT_PLOT_STYLE,
   type PlotStyle,
 } from "./PlotColorPicker";
+import ActionButton from "./ActionButton";
 
 const ink = "#1F4E5F";
 const paper = "#F7F5F2";
+
+const SAVE_FILE_KINDS = [
+  ["kml", "Save KML"],
+  ["csv", "Save CSV"],
+  ["xlsx", "Save Excel"],
+  ["kmz", "Save KMZ"],
+] as const;
 
 export type DetailPlot = {
   id: string;
@@ -46,7 +54,7 @@ type Props = {
   onExport: (
     plot: DetailPlot,
     kind: "csv" | "kml" | "kmz" | "xlsx",
-  ) => void;
+  ) => void | Promise<void>;
 };
 
 async function fileToDataUrl(file: File): Promise<string> {
@@ -133,60 +141,71 @@ export default function PlotDetailView({
         <h1 className="flex-1 font-bold text-[16px] truncate">
           {title || plot.name || "Plot"}
         </h1>
-        <button
-          type="button"
+        <ActionButton
           onClick={() => onSave(plot)}
           className="w-10 h-10 rounded-full flex items-center justify-center"
           aria-label="Save"
-          title="Save"
+          title="Save plot"
+          busyLabel=""
         >
           <Icon icon="mdi:content-save-outline" className="w-6 h-6" />
-        </button>
+        </ActionButton>
         <div className="relative">
-          <button
-            type="button"
+          <ActionButton
             onClick={() => setMenuOpen((v) => !v)}
             className="w-10 h-10 rounded-full flex items-center justify-center"
             aria-label="Plot actions"
+            title="More actions"
           >
             <Icon icon="mdi:dots-vertical" className="w-6 h-6" />
-          </button>
+          </ActionButton>
           {menuOpen ? (
             <ul className="absolute right-0 top-[calc(100%+4px)] z-10 min-w-[12rem] rounded-xl bg-white shadow-lg border border-black/10 overflow-hidden py-1">
               {(
                 [
                   ["edit", "Edit coordinates"],
                   ["duplicate", "Duplicate"],
-                  ["kmz", "Share KMZ"],
-                  ["kml", "Save KML"],
-                  ["csv", "Share CSV"],
-                  ["xlsx", "Save Excel"],
+                  ...SAVE_FILE_KINDS,
                   ...(onDelete ? ([["delete", "Delete"]] as const) : []),
                 ] as const
               ).map(([id, label]) => (
                 <li key={id}>
-                  <button
-                    type="button"
-                    className="w-full text-left px-4 py-2.5 text-[14px] hover:bg-black/5"
+                  <ActionButton
+                    className="w-full text-left px-4 py-2.5 text-[14px] hover:bg-black/5 rounded-none hover:scale-100"
                     style={{
                       color: id === "delete" ? "#8b2e2e" : ink,
                     }}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      if (id === "edit") onEditCoordinates(plot);
-                      else if (id === "duplicate") onDuplicate?.(plot);
-                      else if (
+                    busyLabel="Saving…"
+                    title={label}
+                    onClick={async () => {
+                      if (id === "edit") {
+                        setMenuOpen(false);
+                        onEditCoordinates(plot);
+                        return;
+                      }
+                      if (id === "duplicate") {
+                        setMenuOpen(false);
+                        onDuplicate?.(plot);
+                        return;
+                      }
+                      if (
                         id === "kml" ||
                         id === "kmz" ||
                         id === "csv" ||
                         id === "xlsx"
                       ) {
-                        onExport(plot, id);
-                      } else if (id === "delete" && onDelete) onDelete(plot);
+                        await onExport(plot, id);
+                        setMenuOpen(false);
+                        return;
+                      }
+                      if (id === "delete" && onDelete) {
+                        setMenuOpen(false);
+                        onDelete(plot);
+                      }
                     }}
                   >
                     {label}
-                  </button>
+                  </ActionButton>
                 </li>
               ))}
             </ul>
@@ -231,14 +250,14 @@ export default function PlotDetailView({
           <div>
             <div className="flex items-center justify-between gap-2 mb-2">
               <h2 className="font-bold text-[14px]">Pictures</h2>
-              <button
-                type="button"
+              <ActionButton
                 onClick={() => fileRef.current?.click()}
                 className="h-9 px-3 rounded-xl border text-[12px] font-semibold"
                 style={{ borderColor: ink, color: ink }}
+                title="Add picture"
               >
                 Add picture
-              </button>
+              </ActionButton>
               <input
                 ref={fileRef}
                 type="file"
@@ -286,20 +305,20 @@ export default function PlotDetailView({
           <p className="text-[13px]">Area {plot.areaLabel}</p>
           <p className="text-[13px]">Perimeter {plot.perimeterLabel}</p>
 
-          <button
-            type="button"
+          <ActionButton
             onClick={() => setMapOpen(true)}
             className="w-full h-11 rounded-xl text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2"
             style={{ background: ink }}
+            title="Open map"
           >
             <Icon icon="mdi:map-outline" className="w-5 h-5" />
             Open map
-          </button>
-          <button
-            type="button"
+          </ActionButton>
+          <ActionButton
             onClick={() => setColorOpen(true)}
             className="w-full h-11 rounded-xl border text-[13px] font-semibold inline-flex items-center justify-center gap-2"
             style={{ borderColor: ink, color: ink }}
+            title="Plot color"
           >
             <Icon
               icon="mdi:palette-outline"
@@ -307,52 +326,48 @@ export default function PlotDetailView({
               style={{ color: plotStyle.stroke }}
             />
             Plot color
-          </button>
-          <button
-            type="button"
+          </ActionButton>
+          <ActionButton
             onClick={() => onGenerateReport(plot)}
             className="w-full h-11 rounded-xl border text-[13px] font-semibold inline-flex items-center justify-center gap-2"
             style={{ borderColor: ink, color: ink }}
+            title="Generate report"
+            busyLabel="Opening…"
           >
             <Icon icon="mdi:file-document-outline" className="w-5 h-5" />
             Generate report
-          </button>
-          <button
-            type="button"
+          </ActionButton>
+          <ActionButton
             onClick={() => onSave(plot)}
             className="w-full h-11 rounded-xl border text-[13px] font-semibold inline-flex items-center justify-center gap-2"
             style={{ borderColor: ink, color: ink }}
+            title="Save on this computer"
+            busyLabel="Saving…"
           >
             <Icon icon="mdi:content-save-outline" className="w-5 h-5" />
             Save on this computer
-          </button>
-          <button
-            type="button"
+          </ActionButton>
+          <ActionButton
             onClick={() => onEditCoordinates(plot)}
             className="w-full h-11 rounded-xl border text-[13px] font-semibold"
             style={{ borderColor: ink, color: ink }}
+            title="Edit coordinates"
           >
             Edit coordinates
-          </button>
+          </ActionButton>
 
           <div className="flex flex-wrap gap-2">
-            {(
-              [
-                ["kmz", "Share KMZ"],
-                ["kml", "Save KML"],
-                ["csv", "Share CSV"],
-                ["xlsx", "Save Excel"],
-              ] as const
-            ).map(([kind, label]) => (
-              <button
+            {SAVE_FILE_KINDS.map(([kind, label]) => (
+              <ActionButton
                 key={kind}
-                type="button"
                 onClick={() => onExport(plot, kind)}
                 className="h-10 px-3 rounded-xl border text-[12px]"
                 style={{ borderColor: ink }}
+                title={label}
+                busyLabel="Saving…"
               >
                 {label}
-              </button>
+              </ActionButton>
             ))}
           </div>
 

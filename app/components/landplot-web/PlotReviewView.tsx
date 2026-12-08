@@ -9,9 +9,17 @@ import { toWgs84Vertices } from "@/lib/landplot-web/transform";
 import type { PlotStyle } from "./PlotColorPicker";
 import { DEFAULT_PLOT_STYLE } from "./PlotColorPicker";
 import PlotMapOverlay from "./PlotMapOverlay";
+import ActionButton from "./ActionButton";
 
 const ink = "#1F4E5F";
 const paper = "#F7F5F2";
+
+const SAVE_FILE_KINDS = [
+  ["kml", "Save KML"],
+  ["csv", "Save CSV"],
+  ["xlsx", "Save Excel"],
+  ["kmz", "Save KMZ"],
+] as const;
 
 type Props = {
   name: string;
@@ -29,7 +37,7 @@ type Props = {
   onClose: () => void;
   onSave: () => void;
   onGenerateReport: () => void;
-  onExport: (kind: "csv" | "kml" | "kmz" | "xlsx") => void;
+  onExport: (kind: "csv" | "kml" | "kmz" | "xlsx") => void | Promise<void>;
 };
 
 function Sketch({
@@ -236,55 +244,50 @@ export default function PlotReviewView({
             </table>
           </div>
 
-          <button
-            type="button"
+          <ActionButton
             disabled={!canUseResults}
             onClick={onSave}
-            className="w-full h-11 rounded-xl text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-40"
+            className="w-full h-11 rounded-xl text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2"
             style={{ background: ink }}
+            title="Save on this computer"
+            busyLabel="Saving…"
           >
             <Icon icon="mdi:content-save-outline" className="w-5 h-5" />
             Save on this computer
-          </button>
-          <button
-            type="button"
+          </ActionButton>
+          <ActionButton
             onClick={() => setMapOpen(true)}
             className="w-full h-11 rounded-xl border text-[13px] font-semibold inline-flex items-center justify-center gap-2"
             style={{ borderColor: ink, color: ink }}
+            title="Open map"
           >
             <Icon icon="mdi:map-outline" className="w-5 h-5" />
             Open map
-          </button>
-          <button
-            type="button"
+          </ActionButton>
+          <ActionButton
             disabled={!canUseResults}
             onClick={onGenerateReport}
-            className="w-full h-11 rounded-xl border text-[13px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-40"
+            className="w-full h-11 rounded-xl border text-[13px] font-semibold inline-flex items-center justify-center gap-2"
             style={{ borderColor: ink, color: ink }}
+            title="Generate report"
+            busyLabel="Opening…"
           >
             <Icon icon="mdi:file-document-outline" className="w-5 h-5" />
             Generate report
-          </button>
+          </ActionButton>
           <div className="flex flex-wrap gap-2">
-            {(
-              [
-                ["kmz", "Share KMZ"],
-                ["kmz", "Save KMZ"],
-                ["kml", "Save KML"],
-                ["csv", "Share CSV"],
-                ["xlsx", "Save Excel"],
-              ] as const
-            ).map(([kind, label], i) => (
-              <button
-                key={`${kind}-${label}-${i}`}
-                type="button"
+            {SAVE_FILE_KINDS.map(([kind, label]) => (
+              <ActionButton
+                key={kind}
                 disabled={!canUseResults}
                 onClick={() => onExport(kind)}
-                className="h-10 px-3 rounded-xl border text-[12px] disabled:opacity-40"
+                className="h-10 px-3 rounded-xl border text-[12px]"
                 style={{ borderColor: ink }}
+                title={label}
+                busyLabel="Saving…"
               >
                 {label}
-              </button>
+              </ActionButton>
             ))}
           </div>
         </div>

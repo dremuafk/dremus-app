@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import { hasCamera } from "@/lib/landplot-web/picture-text";
+import ActionButton from "./ActionButton";
 
 /** Same labels/order as PC/Android `showPlotImportMenu`. */
 export type ImportMenuChoice =
@@ -99,16 +100,16 @@ export default function ImportMenu({
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
-      <button
-        type="button"
+      <ActionButton
         onClick={() => setOpen((v) => !v)}
         className="w-full h-11 rounded-xl border text-[13px] flex items-center justify-center gap-2"
         style={{ borderColor: ink, color: ink }}
+        title="Import a file or picture"
       >
         <Icon icon="mdi:file-download-outline" className="w-5 h-5" />
         Import
         <Icon icon="mdi:menu-down" className="w-5 h-5" />
-      </button>
+      </ActionButton>
       <input
         ref={cameraRef}
         type="file"
@@ -127,14 +128,15 @@ export default function ImportMenu({
         <ul className="absolute left-0 right-0 top-[calc(100%+4px)] z-[60] rounded-xl bg-white shadow-lg border border-black/10 overflow-hidden py-1">
           {ITEMS.map((item) => (
             <li key={item.id}>
-              <button
-                type="button"
-                onClick={() => void pick(item.id)}
-                className="w-full text-left px-4 py-2.5 text-[14px] hover:bg-black/5"
+              <ActionButton
+                onClick={() => pick(item.id)}
+                className="w-full text-left px-4 py-2.5 text-[14px] hover:bg-black/5 rounded-none hover:scale-100"
                 style={{ color: ink }}
+                title={item.label}
+                busyLabel="Opening…"
               >
                 {item.label}
-              </button>
+              </ActionButton>
             </li>
           ))}
         </ul>

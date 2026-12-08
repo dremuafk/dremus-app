@@ -18,6 +18,7 @@ import { asset } from "@/lib/paths";
 import type { ToastTone } from "./AppToast";
 import PlotGoogleMap from "./PlotGoogleMap";
 import ReportMapPanel from "./ReportMapPanel";
+import ActionButton from "./ActionButton";
 
 const MAP_EXPORT_SIZES = [
   { w: 520, h: 480 },
@@ -494,14 +495,14 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
         className="shrink-0 text-white px-3 py-3 flex items-center gap-2 print:hidden"
         style={{ background: ink }}
       >
-        <button
-          type="button"
+        <ActionButton
           onClick={onClose}
           className="w-10 h-10 rounded-full flex items-center justify-center"
           aria-label="Close report"
+          title="Close report"
         >
           <Icon icon="mdi:close" className="w-6 h-6" />
-        </button>
+        </ActionButton>
         <div className="flex-1 min-w-0">
           <p className="font-bold text-[15px] truncate">{title}</p>
           <p className="text-[11px] opacity-80">
@@ -514,24 +515,23 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
         </div>
         {phase === "report" ? (
           <>
-            <button
-              type="button"
+            <ActionButton
               disabled={pdfBusy}
-              onClick={() => void savePdf()}
-              className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-40"
+              onClick={() => savePdf()}
+              className="w-10 h-10 rounded-full flex items-center justify-center"
               title="Save PDF"
+              busyLabel=""
             >
               <Icon icon="mdi:file-pdf-box" className="w-6 h-6" />
-            </button>
-            <button
-              type="button"
+            </ActionButton>
+            <ActionButton
               disabled={pdfBusy}
               onClick={printReport}
-              className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-40"
+              className="w-10 h-10 rounded-full flex items-center justify-center"
               title="Print"
             >
               <Icon icon="mdi:printer-outline" className="w-6 h-6" />
-            </button>
+            </ActionButton>
           </>
         ) : null}
       </header>
@@ -720,26 +720,27 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
             })}
 
             <div className="flex flex-wrap gap-2 print:hidden pt-2">
-              <button
-                type="button"
+              <ActionButton
                 disabled={pdfBusy}
-                onClick={() => void savePdf()}
-                className="h-11 px-4 rounded-xl text-white text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-40"
+                onClick={() => savePdf()}
+                className="h-11 px-4 rounded-xl text-white text-[13px] font-semibold inline-flex items-center gap-2"
                 style={{ background: ink }}
+                title="Save PDF"
+                busyLabel="Generating PDF…"
               >
                 <Icon icon="mdi:file-pdf-box" className="w-5 h-5" />
-                {pdfBusy ? "Generating PDF…" : "Save PDF"}
-              </button>
-              <button
-                type="button"
+                Save PDF
+              </ActionButton>
+              <ActionButton
                 disabled={pdfBusy}
                 onClick={printReport}
-                className="h-11 px-4 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-40"
+                className="h-11 px-4 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-2"
                 style={{ borderColor: ink, color: ink }}
+                title="Print"
               >
                 <Icon icon="mdi:printer-outline" className="w-5 h-5" />
                 Print
-              </button>
+              </ActionButton>
             </div>
           </div>
         </div>
