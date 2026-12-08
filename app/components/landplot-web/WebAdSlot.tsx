@@ -31,8 +31,8 @@ type Props = {
    */
   collapseUntilReady?: boolean;
   /**
-   * Stretch a vertical skyscraper to the full height of its side rail
-   * (left/right columns), so ads frame the interactive middle.
+   * Place a vertical unit in a full-height side rail (centered).
+   * Creative stays fixed 160×600 — never scales with map zoom / layout thrash.
    */
   fillRail?: boolean;
   /**
@@ -174,7 +174,6 @@ function HouseAd({
   const copy = list[idx % list.length] ?? list[0];
   const isVertical = slot === "vertical";
   const isBanner = slot === "banner";
-  const stretch = fillRail && isVertical;
 
   useEffect(() => {
     if (list.length < 2) return;
@@ -201,9 +200,9 @@ function HouseAd({
       style={{
         width: isVertical ? width : "100%",
         maxWidth: isBanner ? 728 : width,
-        height: isBanner ? 90 : stretch ? "100%" : height,
-        minHeight: isBanner ? 90 : stretch ? 0 : height,
-        maxHeight: isBanner ? 90 : stretch ? "none" : height,
+        height: isBanner ? 90 : height,
+        minHeight: isBanner ? 90 : height,
+        maxHeight: isBanner ? 90 : height,
         touchAction: "manipulation",
         background: isVertical
           ? "linear-gradient(180deg, #1F4E5F 0%, #2f6a7a 45%, #8C6A3D 100%)"
@@ -325,7 +324,6 @@ function AdsterraBanner({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const key = adsterraKeyFor(slot);
   const { width, height } = adsterraSizeFor(slot);
-  const stretch = fillRail && slot === "vertical";
 
   useEffect(() => {
     const host = hostRef.current;
@@ -371,13 +369,15 @@ function AdsterraBanner({
   return (
     <div
       ref={hostRef}
-      className={`mx-auto overflow-hidden overscroll-none rounded-md bg-[#f3eee6] ${className}`}
+      className={`mx-auto overflow-hidden overscroll-none rounded-md bg-[#f3eee6] ${className} ${
+        fillRail && slot === "vertical" ? "shrink-0" : ""
+      }`}
       style={{
         width: slot === "vertical" ? width : "100%",
         maxWidth: slot === "banner" ? 728 : width,
-        minHeight: stretch ? 0 : height,
-        height: slot === "banner" ? 90 : stretch ? "100%" : height,
-        maxHeight: stretch ? "none" : height,
+        minHeight: height,
+        height: slot === "banner" ? 90 : height,
+        maxHeight: height,
         touchAction: "none",
       }}
       data-lp-ad-slot={slot}
@@ -421,7 +421,8 @@ export default function WebAdSlot({
   // House first so the slot is never empty while AdSense is “Getting ready”.
   const [mode, setMode] = useState<"house" | "adsense" | "adsterra">("house");
   const [probing, setProbing] = useState(false);
-  const stretch = fillRail && slot === "vertical";
+  /** Rail is full-height; creative stays fixed pixels (no scale with map). */
+  const inRail = fillRail && slot === "vertical";
 
   // After mount: switch into AdSense probe (house stays underneath the <ins>).
   useEffect(() => {
@@ -620,24 +621,25 @@ export default function WebAdSlot({
 
   const isVertical = slot === "vertical";
   const isBanner = slot === "banner";
-  // Fixed pixel sizes for AdSense — percentage heights often stay unfilled.
+  // Fixed pixel sizes — never percentage height (avoids ads “zooming” with layout).
   const insW = isVertical ? width : isBanner ? undefined : width;
   const insH = isBanner ? 90 : height;
   return (
     <div
       ref={hostRef}
-      className={`mx-auto overflow-hidden overscroll-none relative ${className} ${
-        stretch ? "flex items-center justify-center" : ""
+      className={`mx-auto overflow-hidden overscroll-none relative shrink-0 ${className} ${
+        inRail ? "flex items-center justify-center" : ""
       }`}
       style={{
         maxWidth: isBanner ? "100%" : width,
         width: isVertical ? width : "100%",
         minWidth: isVertical ? width : isBanner ? 320 : undefined,
-        minHeight: isBanner ? 90 : stretch ? 0 : height,
-        height: isBanner ? 90 : stretch ? "100%" : isVertical ? height : height,
-        maxHeight: isBanner ? 90 : stretch ? "none" : height,
+        minHeight: isBanner ? 90 : height,
+        height: isBanner ? 90 : height,
+        maxHeight: isBanner ? 90 : height,
         background: "#f3eee6",
         touchAction: "none",
+        contain: "layout size style",
       }}
       data-lp-ad-slot={slot}
       data-lp-ad-unit={unit}
@@ -646,7 +648,7 @@ export default function WebAdSlot({
       <div className="absolute inset-0 z-0 pointer-events-none opacity-90">
         <HouseAd
           slot={slot}
-          fillRail={fillRail}
+          fillRail={false}
           className="!max-w-none !w-full !h-full !min-h-0 !max-h-none"
         />
       </div>

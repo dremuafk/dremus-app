@@ -1664,18 +1664,17 @@ export default function LandPlotWebApp() {
         aria-hidden={tab !== "home"}
       >
         <div className="flex-1 min-h-0 h-full flex items-stretch gap-2 px-2 pt-2 pb-1">
-          <aside className="hidden lg:flex shrink-0 w-[160px] self-stretch min-h-0 h-full overflow-hidden isolate relative z-10 pointer-events-auto">
-            <WebAdSlot
-              slot="vertical"
-              fillRail
-              className="h-full w-full"
-            />
+          <aside
+            className="hidden lg:flex shrink-0 w-[160px] self-stretch min-h-0 h-full overflow-hidden isolate relative z-10 pointer-events-auto items-center justify-center"
+            style={{ contain: "layout size style", background: "#EDE8DF" }}
+          >
+            <WebAdSlot slot="vertical" fillRail />
           </aside>
-          <div className="flex-1 min-h-0 min-w-0 h-full relative z-20 flex flex-col gap-2">
+          <div className="flex-1 min-h-0 min-w-0 h-full relative z-20 flex flex-col gap-2 isolate">
             <div className="lg:hidden sticky top-0 z-[15] shrink-0 px-0 py-1 bg-[#F7F5F2] overflow-hidden">
               <WebAdSlot slot="banner" />
             </div>
-            <div className="flex-1 min-h-0 min-w-0 h-full relative">
+            <div className="flex-1 min-h-0 min-w-0 h-full relative isolate overflow-hidden rounded-xl">
             <PlotGoogleMap
               key={`home-map-${mapSeed}-${activeCountry.code}`}
               points={homeMapPoints}
@@ -1867,12 +1866,11 @@ export default function LandPlotWebApp() {
             ) : null}
             </div>
           </div>
-          <aside className="hidden lg:flex shrink-0 w-[160px] self-stretch min-h-0 overflow-hidden isolate relative z-10 pointer-events-auto">
-            <WebAdSlot
-              slot="vertical"
-              fillRail
-              className="h-full w-full"
-            />
+          <aside
+            className="hidden lg:flex shrink-0 w-[160px] self-stretch min-h-0 h-full overflow-hidden isolate relative z-10 pointer-events-auto items-center justify-center"
+            style={{ contain: "layout size style", background: "#EDE8DF" }}
+          >
+            <WebAdSlot slot="vertical" fillRail />
           </aside>
         </div>
       </div>
@@ -1882,12 +1880,11 @@ export default function LandPlotWebApp() {
           className="flex-1 min-h-0 flex flex-col pb-[calc(5.25rem+env(safe-area-inset-bottom))]"
         >
           <div className="flex-1 min-h-0 flex items-stretch gap-2 px-2 pt-2 overflow-hidden">
-          <aside className="hidden lg:flex shrink-0 w-[160px] self-stretch min-h-0 overflow-hidden isolate relative z-10 pointer-events-auto">
-            <WebAdSlot
-              slot="vertical"
-              fillRail
-              className="h-full w-full"
-            />
+          <aside
+            className="hidden lg:flex shrink-0 w-[160px] self-stretch min-h-0 overflow-hidden isolate relative z-10 pointer-events-auto items-center justify-center"
+            style={{ contain: "layout size style", background: "#EDE8DF" }}
+          >
+            <WebAdSlot slot="vertical" fillRail />
           </aside>
 
           <main className="flex-1 min-w-0 min-h-0 relative z-20 flex flex-col overflow-hidden">
@@ -2647,12 +2644,11 @@ Addis Ababa`}
             )}
           </main>
 
-          <aside className="hidden lg:flex shrink-0 w-[160px] self-stretch min-h-0 overflow-hidden isolate relative z-10 pointer-events-auto">
-            <WebAdSlot
-              slot="vertical"
-              fillRail
-              className="h-full w-full"
-            />
+          <aside
+            className="hidden lg:flex shrink-0 w-[160px] self-stretch min-h-0 overflow-hidden isolate relative z-10 pointer-events-auto items-center justify-center"
+            style={{ contain: "layout size style", background: "#EDE8DF" }}
+          >
+            <WebAdSlot slot="vertical" fillRail />
           </aside>
           </div>
         </div>
