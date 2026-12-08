@@ -376,6 +376,81 @@ export default function AdminPage() {
     "when-desc" | "when-asc" | "phrase-asc" | "phrase-desc" | "ip-asc" | "status-asc"
   >("when-desc");
 
+  const showSaveDock =
+    tab === "apps" || tab === "about" || tab === "partners";
+
+  async function runSaveApp() {
+    if (!appForm) return;
+    const ok = await withBusy("Saving app…", async () => {
+      await saveSiteApp({
+        ...appForm,
+        notes: appForm.notes || [],
+        promoVideos: appForm.promoVideos || [],
+        extraLinks: appForm.extraLinks || [],
+        gallery: appForm.gallery || [],
+        features: appForm.features || [],
+        screenshots: appForm.screenshots || [],
+      });
+      await refresh({ quiet: true });
+      return true;
+    });
+    if (ok) flashNotice("App saved.");
+  }
+
+  async function runSaveAbout() {
+    const ok = await withBusy("Saving About…", async () => {
+      await saveAboutContent(aboutForm);
+      await refresh({ quiet: true });
+      return true;
+    });
+    if (ok) flashNotice("About page saved.");
+  }
+
+  async function runSavePartners() {
+    const ok = await withBusy("Saving Partners…", async () => {
+      await savePartnersContent(partnersForm);
+      await refresh({ quiet: true });
+      return true;
+    });
+    if (ok) flashNotice("Partners strip saved.");
+  }
+
+  async function runSaveHomeSettings() {
+    const ok = await withBusy("Saving home settings…", async () => {
+      await saveHomeSettings(homeForm);
+      await refresh({ quiet: true });
+      return true;
+    });
+    if (ok) flashNotice("Home apps & hero settings saved.");
+  }
+
+  async function runSaveAppsOrder() {
+    const ok = await withBusy("Saving order…", async () => {
+      await saveAppsOrder(apps.map((app) => app.id));
+      await refresh({ quiet: true });
+      return true;
+    });
+    if (ok) {
+      flashNotice("Catalog order saved. Home, Apps, and hero use this order.");
+    }
+  }
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return;
+      e.preventDefault();
+      if (busy) return;
+      if (tab === "apps" && appForm) void runSaveApp();
+      else if (tab === "about") void runSaveAbout();
+      else if (tab === "partners") void runSavePartners();
+      else if (tab === "apps") void runSaveHomeSettings();
+      else if (tab === "phrases") void savePhrase();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, appForm, aboutForm, partnersForm, homeForm, apps, busy]);
+
   function showGeneratedCodes(codes: string[]) {
     if (generatedClearTimer.current) clearTimeout(generatedClearTimer.current);
     setLastGeneratedCodes(codes);
@@ -653,7 +728,11 @@ export default function AdminPage() {
     <InnerPageShell bare>
       <div className="min-h-screen bg-[#f0f4f8] text-[#152238] relative">
       {busy && (
-        <div className="fixed left-5 bottom-5 z-[95] rounded-2xl bg-[#152238] text-white px-4 py-3 shadow-lg text-sm flex items-center gap-2 pointer-events-none">
+        <div
+          className={`fixed left-5 z-[95] rounded-2xl bg-[#152238] text-white px-4 py-3 shadow-lg text-sm flex items-center gap-2 pointer-events-none ${
+            showSaveDock ? "bottom-24" : "bottom-5"
+          }`}
+        >
           <span className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
           {busyLabel}
         </div>
@@ -691,7 +770,7 @@ export default function AdminPage() {
         </div>
       </header>
 
-      <div className="px-6 pt-4 flex flex-wrap gap-2">
+      <div className="sticky top-0 z-40 px-6 py-3 flex flex-wrap gap-2 bg-[#f0f4f8]/95 backdrop-blur border-b border-[#152238]/10">
         {(
           [
             ["phrases", "Phrases"],
@@ -716,7 +795,11 @@ export default function AdminPage() {
         ))}
       </div>
 
-      <div className="p-6 min-w-0 max-w-full overflow-x-hidden">
+      <div
+        className={`p-6 min-w-0 max-w-full ${
+          showSaveDock ? "pb-28" : ""
+        }`}
+      >
         {error && <p className="mb-3 text-sm text-red-700">{error}</p>}
 
         {tab === "phrases" && (
@@ -2244,27 +2327,11 @@ export default function AdminPage() {
                     </div>
                   </div>
 
-                  <div id="app-save-actions" className="sticky bottom-3 z-10 flex flex-wrap gap-2 rounded-2xl bg-white/95 border p-3 shadow-sm backdrop-blur">
+                  <div id="app-save-actions" className="flex flex-wrap gap-2 rounded-2xl bg-[#f7fafc] border p-3">
                     <button
                       type="button"
                       className="h-11 px-5 rounded-[60px] bg-[#152238] text-white text-[12px] tracking-[0.15em] uppercase"
-                      onClick={() =>
-                        void withBusy("Saving app…", async () => {
-                          await saveSiteApp({
-                            ...appForm,
-                            notes: appForm.notes || [],
-                            promoVideos: appForm.promoVideos || [],
-                            extraLinks: appForm.extraLinks || [],
-                            gallery: appForm.gallery || [],
-                            features: appForm.features || [],
-                            screenshots: appForm.screenshots || [],
-                          });
-                          await refresh({ quiet: true });
-                          return true;
-                        }).then((ok) => {
-                          if (ok) flashNotice("App saved.");
-                        })
-                      }
+                      onClick={() => void runSaveApp()}
                     >
                       Save app
                     </button>
@@ -2378,15 +2445,7 @@ export default function AdminPage() {
               <button
                 type="button"
                 className="h-10 w-fit px-4 rounded-[60px] bg-[#152238] text-white text-[11px] tracking-[0.12em] uppercase"
-                onClick={() =>
-                  void withBusy("Saving home settings…", async () => {
-                    await saveHomeSettings(homeForm);
-                    await refresh({ quiet: true });
-                    return true;
-                  }).then((ok) => {
-                    if (ok) flashNotice("Home apps & hero settings saved.");
-                  })
-                }
+                onClick={() => void runSaveHomeSettings()}
               >
                 Save home settings
               </button>
@@ -2402,19 +2461,7 @@ export default function AdminPage() {
                   <button
                     type="button"
                     className="h-10 px-4 rounded-[60px] bg-[#152238] text-white text-[11px] tracking-[0.12em] uppercase"
-                    onClick={() =>
-                      void withBusy("Saving order…", async () => {
-                        await saveAppsOrder(apps.map((app) => app.id));
-                        await refresh({ quiet: true });
-                        return true;
-                      }).then((ok) => {
-                        if (ok) {
-                          flashNotice(
-                            "Catalog order saved. Home, Apps, and hero use this order.",
-                          );
-                        }
-                      })
-                    }
+                    onClick={() => void runSaveAppsOrder()}
                   >
                     Save order
                   </button>
@@ -3006,15 +3053,7 @@ export default function AdminPage() {
               <button
                 type="button"
                 className="h-11 rounded-[60px] bg-[#152238] text-white text-[12px] tracking-[0.15em] uppercase"
-                onClick={() =>
-                  void withBusy("Saving About…", async () => {
-                    await saveAboutContent(aboutForm);
-                    await refresh({ quiet: true });
-                    return true;
-                  }).then((ok) => {
-                    if (ok) flashNotice("About page saved.");
-                  })
-                }
+                onClick={() => void runSaveAbout()}
               >
                 Save About
               </button>
@@ -3581,15 +3620,7 @@ export default function AdminPage() {
               <button
                 type="button"
                 className="h-11 rounded-[60px] bg-[#152238] text-white text-[12px] tracking-[0.15em] uppercase"
-                onClick={() =>
-                  void withBusy("Saving Partners…", async () => {
-                    await savePartnersContent(partnersForm);
-                    await refresh({ quiet: true });
-                    return true;
-                  }).then((ok) => {
-                    if (ok) flashNotice("Partners strip saved.");
-                  })
-                }
+                onClick={() => void runSavePartners()}
               >
                 Save Partners
               </button>
@@ -3600,6 +3631,86 @@ export default function AdminPage() {
           </section>
         )}
       </div>
+
+      {showSaveDock ? (
+        <div className="fixed inset-x-0 bottom-0 z-[90] border-t border-[#152238]/15 bg-[#0f1a2a]/95 text-[#f4f7fb] backdrop-blur-md shadow-[0_-8px_30px_rgba(15,26,42,0.18)]">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <p className="text-[11px] tracking-[0.14em] uppercase opacity-70">
+              {tab === "apps" && appForm
+                ? `Editing · ${appForm.name || appForm.id}`
+                : tab === "apps"
+                  ? "Apps · home & order"
+                  : tab === "about"
+                    ? "About page"
+                    : "Partners strip"}
+              <span className="ml-2 opacity-50 normal-case tracking-normal">
+                Ctrl+S to save
+              </span>
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {tab === "apps" && appForm ? (
+                <>
+                  <button
+                    type="button"
+                    className="h-10 px-4 rounded-[60px] border border-white/25 text-[11px] tracking-[0.12em] uppercase"
+                    onClick={() => setAppForm(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="h-10 px-5 rounded-[60px] bg-white text-[#152238] text-[11px] tracking-[0.12em] uppercase disabled:opacity-50"
+                    onClick={() => void runSaveApp()}
+                  >
+                    Save app
+                  </button>
+                </>
+              ) : null}
+              {tab === "apps" && !appForm ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="h-10 px-4 rounded-[60px] border border-white/25 text-[11px] tracking-[0.12em] uppercase disabled:opacity-50"
+                    onClick={() => void runSaveAppsOrder()}
+                  >
+                    Save order
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="h-10 px-5 rounded-[60px] bg-white text-[#152238] text-[11px] tracking-[0.12em] uppercase disabled:opacity-50"
+                    onClick={() => void runSaveHomeSettings()}
+                  >
+                    Save home settings
+                  </button>
+                </>
+              ) : null}
+              {tab === "about" ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="h-10 px-5 rounded-[60px] bg-white text-[#152238] text-[11px] tracking-[0.12em] uppercase disabled:opacity-50"
+                  onClick={() => void runSaveAbout()}
+                >
+                  Save About
+                </button>
+              ) : null}
+              {tab === "partners" ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="h-10 px-5 rounded-[60px] bg-white text-[#152238] text-[11px] tracking-[0.12em] uppercase disabled:opacity-50"
+                  onClick={() => void runSavePartners()}
+                >
+                  Save Partners
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
       </div>
     </InnerPageShell>
   );
