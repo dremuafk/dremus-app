@@ -50,7 +50,7 @@ export default function PartnersSection() {
           {loop.map((partner, index) => (
             <div
               key={`${partner.id}-${index}`}
-              className="partners-tile shrink-0 bg-[#152238] border border-[#2f4563] flex items-center justify-center px-5 py-6"
+              className="partners-tile shrink-0 bg-[#152238] border border-[#2f4563] flex flex-col items-center justify-center gap-3 px-4 py-5"
               title={partner.name}
               style={
                 {
@@ -61,14 +61,19 @@ export default function PartnersSection() {
                 } as CSSProperties
               }
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={partner.logo}
-                alt={partner.name}
-                className="w-full h-full object-contain opacity-95"
-                loading="lazy"
-                decoding="async"
-              />
+              <div className="flex-1 w-full min-h-0 flex items-center justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={partner.logo}
+                  alt=""
+                  className="max-w-full max-h-full object-contain opacity-95"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <p className="shrink-0 w-full text-center text-[12px] lg:text-[13px] leading-tight tracking-[0.04em] text-[#f4f7fb]/85 line-clamp-2">
+                {partner.name}
+              </p>
             </div>
           ))}
         </div>

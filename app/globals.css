@@ -149,13 +149,13 @@ html {
 
 .partners-tile {
   width: var(--partner-w, 180px);
-  height: var(--partner-h, 180px);
+  min-height: var(--partner-h, 180px);
 }
 
 @media (min-width: 1024px) {
   .partners-tile {
     width: var(--partner-w-lg, 225px);
-    height: var(--partner-h-lg, 210px);
+    min-height: var(--partner-h-lg, 210px);
   }
 }
 
