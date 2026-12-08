@@ -16,23 +16,60 @@ export type ImportMenuChoice =
   | "kml"
   | "package";
 
-const ITEMS: { id: ImportMenuChoice; label: string; accept?: string }[] = [
+const ITEMS: {
+  id: ImportMenuChoice;
+  label: string;
+  accept?: string;
+  /** Allow selecting more than one file at once. */
+  multiple?: boolean;
+}[] = [
   { id: "photo", label: "Take picture", accept: "image/*" },
-  { id: "gallery", label: "Import from gallery", accept: "image/*" },
+  {
+    id: "gallery",
+    label: "Import from gallery",
+    accept: "image/*",
+    multiple: true,
+  },
   {
     id: "files",
     label: "Import files",
     accept: ".csv,.txt,.tsv,.kml,.kmz,.xlsx,.xls,image/*",
+    multiple: true,
   },
-  { id: "excel", label: "Import Excel", accept: ".xlsx,.xls,.csv" },
-  { id: "csv", label: "Import CSV", accept: ".csv,.txt,.tsv" },
-  { id: "kmz", label: "Import KMZ", accept: ".kmz,.kml" },
-  { id: "kml", label: "Import KML", accept: ".kml,.xml" },
-  { id: "package", label: "Import saved plots", accept: ".json,.zip,.csv" },
+  {
+    id: "excel",
+    label: "Import Excel",
+    accept: ".xlsx,.xls,.csv",
+    multiple: true,
+  },
+  {
+    id: "csv",
+    label: "Import CSV",
+    accept: ".csv,.txt,.tsv",
+    multiple: true,
+  },
+  {
+    id: "kmz",
+    label: "Import KMZ",
+    accept: ".kmz,.kml",
+    multiple: true,
+  },
+  {
+    id: "kml",
+    label: "Import KML",
+    accept: ".kml,.xml",
+    multiple: true,
+  },
+  {
+    id: "package",
+    label: "Import saved plots",
+    accept: ".json,.zip,.csv",
+    multiple: true,
+  },
 ];
 
 type Props = {
-  onChoice: (choice: ImportMenuChoice, file: File | null) => void;
+  onChoice: (choice: ImportMenuChoice, files: File[]) => void;
   className?: string;
   onToast?: (text: string, tone?: "success" | "info" | "warn" | "error") => void;
 };
@@ -64,7 +101,7 @@ export default function ImportMenu({
     pendingChoice.current = choice;
     setOpen(false);
     if (!item?.accept) {
-      onChoice(choice, null);
+      onChoice(choice, []);
       return;
     }
 
@@ -87,15 +124,18 @@ export default function ImportMenu({
 
     if (fileRef.current) {
       fileRef.current.accept = item.accept;
+      fileRef.current.multiple = Boolean(item.multiple);
       fileRef.current.value = "";
       fileRef.current.click();
     }
   };
 
-  const onFilePicked = (file: File | null) => {
+  const onFilesPicked = (list: FileList | null) => {
     const choice = pendingChoice.current;
     pendingChoice.current = null;
-    if (choice) onChoice(choice, file);
+    if (!choice) return;
+    const files = list ? Array.from(list) : [];
+    onChoice(choice, files);
   };
 
   return (
@@ -104,7 +144,7 @@ export default function ImportMenu({
         onClick={() => setOpen((v) => !v)}
         className="w-full h-11 rounded-xl border text-[13px] flex items-center justify-center gap-2"
         style={{ borderColor: ink, color: ink }}
-        title="Import a file or picture"
+        title="Import one or more files"
       >
         <Icon icon="mdi:file-download-outline" className="w-5 h-5" />
         Import
@@ -116,13 +156,13 @@ export default function ImportMenu({
         accept="image/*"
         capture="environment"
         className="hidden"
-        onChange={(e) => onFilePicked(e.target.files?.[0] ?? null)}
+        onChange={(e) => onFilesPicked(e.target.files)}
       />
       <input
         ref={fileRef}
         type="file"
         className="hidden"
-        onChange={(e) => onFilePicked(e.target.files?.[0] ?? null)}
+        onChange={(e) => onFilesPicked(e.target.files)}
       />
       {open ? (
         <ul className="absolute left-0 right-0 top-[calc(100%+4px)] z-[60] rounded-xl bg-white shadow-lg border border-black/10 overflow-hidden py-1">
@@ -132,10 +172,17 @@ export default function ImportMenu({
                 onClick={() => pick(item.id)}
                 className="w-full text-left px-4 py-2.5 text-[14px] hover:bg-black/5 rounded-none hover:scale-100"
                 style={{ color: ink }}
-                title={item.label}
+                title={
+                  item.multiple
+                    ? `${item.label} (select multiple)`
+                    : item.label
+                }
                 busyLabel="Opening…"
               >
                 {item.label}
+                {item.multiple ? (
+                  <span className="ml-2 text-[11px] opacity-55">multi</span>
+                ) : null}
               </ActionButton>
             </li>
           ))}

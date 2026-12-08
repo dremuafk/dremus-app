@@ -1397,7 +1397,11 @@ export default function LandPlotWebApp() {
     }
   };
 
-  const importPictureWithAi = async (file: File) => {
+  const importPictureWithAi = async (
+    file: File,
+    options?: { quiet?: boolean },
+  ) => {
+    const quiet = options?.quiet === true;
     setTab("new");
     setPictureBusy("Reading the picture…");
     try {
@@ -1405,23 +1409,31 @@ export default function LandPlotWebApp() {
       const { parseCoordinateText } = await loadIo();
       const parsed = parseCoordinateText(text);
       if (parsed.errors.length && !parsed.points.length) {
-        showToast(
-          parsed.errors[0] || "No coordinates found in that picture.",
-          "warn",
-        );
-        return;
+        if (!quiet) {
+          showToast(
+            parsed.errors[0] || "No coordinates found in that picture.",
+            "warn",
+          );
+        }
+        return false;
       }
       setRows(parsed.points);
       setReviewOpen(false);
-      showToast(
-        `Read ${parsed.points.length} points from the picture. Check the table, then Review plot.`,
-        "success",
-      );
+      if (!quiet) {
+        showToast(
+          `Read ${parsed.points.length} points from the picture. Check the table, then Review plot.`,
+          "success",
+        );
+      }
+      return true;
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "The picture could not be read.",
-        "error",
-      );
+      if (!quiet) {
+        showToast(
+          err instanceof Error ? err.message : "The picture could not be read.",
+          "error",
+        );
+      }
+      return false;
     } finally {
       setPictureBusy(null);
     }
@@ -1470,60 +1482,172 @@ export default function LandPlotWebApp() {
     );
   };
 
+  const forcedImportName = (choice: ImportMenuChoice, file: File) => {
+    if (choice === "excel" && !/\.(xlsx|xls|csv)$/i.test(file.name)) {
+      return `${file.name}.xlsx`;
+    }
+    if (choice === "kmz" && !/\.(kmz|kml)$/i.test(file.name)) {
+      return `${file.name}.kmz`;
+    }
+    if (choice === "kml" && !/\.(kml|xml)$/i.test(file.name)) {
+      return `${file.name}.kml`;
+    }
+    if (choice === "csv" && !/\.(csv|txt|tsv)$/i.test(file.name)) {
+      return `${file.name}.csv`;
+    }
+    if (choice === "package" && !/\.(zip|json)$/i.test(file.name)) {
+      return `${file.name}.zip`;
+    }
+    return file.name;
+  };
+
+  const isImageImportFile = (file: File) =>
+    file.type.startsWith("image/") ||
+    /\.(png|jpe?g|webp|gif)$/i.test(file.name);
+
   const handleImportChoice = async (
     choice: ImportMenuChoice,
-    file: File | null,
+    files: File[],
   ) => {
-    if (choice === "photo" || choice === "gallery") {
-      if (!file) return;
-      await importPictureWithAi(file);
+    if (!files.length) return;
+
+    if (choice === "photo") {
+      await importPictureWithAi(files[0]);
       return;
     }
-    if (!file) return;
+
+    if (choice === "gallery") {
+      if (files.length === 1) {
+        await importPictureWithAi(files[0]);
+        return;
+      }
+      showToast(`Reading ${files.length} pictures…`, "info");
+      let ok = 0;
+      for (const file of files) {
+        if (await importPictureWithAi(file, { quiet: true })) ok += 1;
+      }
+      showToast(
+        ok
+          ? `Finished ${ok} of ${files.length} pictures. Check New plot for the last read.`
+          : "No coordinates found in those pictures.",
+        ok ? "success" : "warn",
+      );
+      return;
+    }
+
+    const imageFiles = files.filter(isImageImportFile);
+    const dataFiles = files.filter((f) => !isImageImportFile(f));
+
+    // Pictures-only batch under Import files.
+    if (choice === "files" && imageFiles.length && !dataFiles.length) {
+      if (imageFiles.length === 1) {
+        await importPictureWithAi(imageFiles[0]);
+        return;
+      }
+      showToast(`Reading ${imageFiles.length} pictures…`, "info");
+      let ok = 0;
+      for (const file of imageFiles) {
+        if (await importPictureWithAi(file, { quiet: true })) ok += 1;
+      }
+      showToast(
+        ok
+          ? `Finished ${ok} of ${imageFiles.length} pictures. Check New plot for the last read.`
+          : "No coordinates found in those pictures.",
+        ok ? "success" : "warn",
+      );
+      return;
+    }
+
     try {
-      if (
-        choice === "files" &&
-        (file.type.startsWith("image/") ||
-          /\.(png|jpe?g|webp|gif)$/i.test(file.name))
-      ) {
-        await importPictureWithAi(file);
+      const { parseAnyPlotBytes, importedRecordsToMarkerText } = await loadIo();
+      const collected: ImportedRecord[] = [];
+      let failed = 0;
+
+      const pushParsed = (
+        parsed: {
+          points: PlotPoint[];
+          errors: string[];
+          records: ImportedRecord[];
+        },
+        fileLabel: string,
+      ) => {
+        if (parsed.records.length) {
+          collected.push(...parsed.records);
+          return;
+        }
+        if (parsed.points.length) {
+          collected.push({
+            name: fileLabel.replace(/\.[^.]+$/, "") || "Imported plot",
+            referenceNumber: "",
+            notes: "",
+            points: parsed.points,
+            crs: null,
+          });
+          return;
+        }
+        failed += 1;
+      };
+
+      for (const file of dataFiles.length ? dataFiles : files) {
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const forcedName = forcedImportName(choice, file);
+          const parsed = parseAnyPlotBytes(bytes, forcedName);
+          pushParsed(parsed, file.name);
+        } catch {
+          failed += 1;
+        }
+      }
+
+      if (!collected.length) {
+        showToast(
+          failed
+            ? "Could not read coordinates from those files."
+            : "No coordinates found in those files.",
+          "warn",
+        );
         return;
       }
 
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      // Prefer extension from the menu when the name is generic.
-      const forcedName =
-        choice === "excel" && !/\.(xlsx|xls|csv)$/i.test(file.name)
-          ? `${file.name}.xlsx`
-          : choice === "kmz" && !/\.(kmz|kml)$/i.test(file.name)
-            ? `${file.name}.kmz`
-            : choice === "kml" && !/\.(kml|xml)$/i.test(file.name)
-              ? `${file.name}.kml`
-              : choice === "csv" && !/\.(csv|txt|tsv)$/i.test(file.name)
-                ? `${file.name}.csv`
-                : choice === "package" && !/\.(zip|json)$/i.test(file.name)
-                  ? `${file.name}.zip`
-                  : file.name;
-
-      const { parseAnyPlotBytes } = await loadIo();
-      const parsed = parseAnyPlotBytes(bytes, forcedName);
-      if (choice === "excel" && parsed.kind === "csv") {
-        await applyParsedImport(parsed, "CSV");
+      if (collected.length === 1 && (dataFiles.length || files.length) === 1) {
+        await applyParsedImport(
+          {
+            points: collected[0].points,
+            errors: [],
+            warnings: [],
+            records: collected,
+          },
+          (dataFiles[0] || files[0]).name,
+        );
+        if (imageFiles.length) {
+          showToast(
+            "Plot file imported. Pictures in that selection were skipped — use Import from gallery for photos.",
+            "info",
+          );
+        }
         return;
       }
-      const label =
-        parsed.kind === "xlsx"
-          ? "Excel"
-          : parsed.kind === "kmz"
-            ? "KMZ"
-            : parsed.kind === "kml"
-              ? "KML"
-              : parsed.kind === "package" || parsed.kind === "json"
-                ? "package"
-                : "file";
-      await applyParsedImport(parsed, label);
+
+      await applyImport(importedRecordsToMarkerText(collected));
+      if (failed > 0 || imageFiles.length > 0) {
+        const bits: string[] = [];
+        if (failed > 0) {
+          bits.push(
+            `${failed} file${failed === 1 ? "" : "s"} skipped`,
+          );
+        }
+        if (imageFiles.length > 0) {
+          bits.push(
+            `${imageFiles.length} picture${imageFiles.length === 1 ? "" : "s"} skipped`,
+          );
+        }
+        showToast(
+          `Imported ${collected.length} plot${collected.length === 1 ? "" : "s"}; ${bits.join(", ")}.`,
+          "warn",
+        );
+      }
     } catch {
-      showToast("Could not read that file.", "error");
+      showToast("Could not read those files.", "error");
     }
   };
 
