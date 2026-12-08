@@ -304,10 +304,13 @@ function AdsterraBanner({
   slot,
   className,
   fillRail = false,
+  /** Fill a parent shell without changing outer layout size. */
+  embed = false,
 }: {
   slot: AdSlotKind;
   className: string;
   fillRail?: boolean;
+  embed?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const key = adsterraKeyFor(slot);
@@ -354,6 +357,18 @@ function AdsterraBanner({
   }, [key, width, height, slot]);
 
   if (!key) return null;
+
+  if (embed) {
+    return (
+      <div
+        ref={hostRef}
+        className={`absolute inset-0 overflow-hidden ${className}`}
+        style={{ touchAction: "none" }}
+        data-lp-ad-adsterra="1"
+        aria-label="Advertisement"
+      />
+    );
+  }
 
   return (
     <div
@@ -538,21 +553,17 @@ export default function WebAdSlot({
     };
   }, [canAdSense, mode, unit, insKey, slot]);
 
-  if (mode === "adsterra" && hasAdsterra(slot)) {
-    return (
-      <AdsterraBanner slot={slot} className={className} fillRail={fillRail} />
-    );
-  }
-
-  if (!canAdSense || mode === "house") {
-    if (collapseUntilReady && !canAdSense) return null;
-    return (
-      <HouseAd slot={slot} className={className} fillRail={fillRail} />
-    );
+  if (collapseUntilReady && !canAdSense && mode === "house") {
+    return null;
   }
 
   const isVertical = slot === "vertical";
   const isBanner = slot === "banner";
+  const showAdSense = mode === "adsense" && canAdSense;
+  const showAdsterra = mode === "adsterra" && hasAdsterra(slot);
+
+  // One stable outer shell for every mode — swapping roots was collapsing the
+  // map (black half-screen) when real ads replaced house creatives.
   return (
     <div
       ref={hostRef}
@@ -568,31 +579,47 @@ export default function WebAdSlot({
         touchAction: "none",
       }}
       data-lp-ad-slot={slot}
-      data-lp-ad-unit={unit}
+      data-lp-ad-unit={unit || undefined}
+      data-lp-ad-mode={mode}
     >
-      {/* Keep a house creative under the probe so the slot never looks empty. */}
-      <div className="absolute inset-0 z-0 pointer-events-none opacity-90">
+      <div
+        className={`absolute inset-0 z-0 ${
+          showAdSense || showAdsterra ? "pointer-events-none opacity-90" : ""
+        }`}
+      >
         <HouseAd
           slot={slot}
           fillRail={fillRail}
-          className="!max-w-none !w-full !h-full !min-h-0 !max-h-none"
+          className="!max-w-none !w-full !h-full !min-h-0 !max-h-none !rounded-none !border-0 !shadow-none"
         />
       </div>
-      <ins
-        key={`${reactId}-${insKey}`}
-        className="adsbygoogle relative z-[1]"
-        style={{
-          display: "block",
-          width: isVertical ? `${width}px` : "100%",
-          height: isBanner ? "90px" : stretch ? "100%" : `${height}px`,
-          minWidth: isBanner ? "320px" : isVertical ? `${width}px` : "250px",
-          minHeight: isBanner ? "90px" : `${height}px`,
-        }}
-        data-ad-client={client}
-        data-ad-slot={unit}
-        data-ad-format={isVertical ? "vertical" : "auto"}
-        data-full-width-responsive={isVertical ? "false" : "true"}
-      />
+
+      {showAdSense ? (
+        <ins
+          key={`${reactId}-${insKey}`}
+          className="adsbygoogle absolute inset-0 z-[1] m-0"
+          style={{
+            display: "block",
+            width: isVertical ? `${width}px` : "100%",
+            height: isBanner ? "90px" : stretch ? "100%" : `${height}px`,
+            minWidth: isBanner ? "320px" : isVertical ? `${width}px` : "250px",
+            minHeight: isBanner ? "90px" : `${height}px`,
+          }}
+          data-ad-client={client}
+          data-ad-slot={unit}
+          data-ad-format={isVertical ? "vertical" : "auto"}
+          data-full-width-responsive={isVertical ? "false" : "true"}
+        />
+      ) : null}
+
+      {showAdsterra ? (
+        <AdsterraBanner
+          slot={slot}
+          fillRail={fillRail}
+          embed
+          className="z-[1]"
+        />
+      ) : null}
     </div>
   );
 }

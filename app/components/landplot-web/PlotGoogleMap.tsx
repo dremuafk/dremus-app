@@ -99,6 +99,26 @@ function haversineMeters(
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+/** Ray-cast: PlotPoint ring uses x=lng, y=lat (WGS84). */
+function pointInPlotRing(
+  lat: number,
+  lng: number,
+  ring: PlotPoint[],
+): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const yi = ring[i].y;
+    const xi = ring[i].x;
+    const yj = ring[j].y;
+    const xj = ring[j].x;
+    const denom = yj - yi || 1e-12;
+    const intersect =
+      yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / denom + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
 export default function PlotGoogleMap({
   points,
   mode,
@@ -143,6 +163,8 @@ export default function PlotGoogleMap({
   onPickPointRef.current = onPickPoint;
   const onPlotTapRef = useRef(onPlotTap);
   onPlotTapRef.current = onPlotTap;
+  const plotOverlaysRef = useRef(plotOverlays);
+  plotOverlaysRef.current = plotOverlays;
   const pickModeRef = useRef(pickMode);
   pickModeRef.current = pickMode;
   const onViewChangeRef = useRef(onViewChange);
@@ -668,7 +690,8 @@ export default function PlotGoogleMap({
         if (allBounds.length === 1) map.setView(allBounds[0], 17);
         else map.fitBounds(L.latLngBounds(allBounds).pad(0.18));
       }
-      map.invalidateSize();
+      // Do not invalidateSize here — it black-flashes the map whenever a plot
+      // is selected (selectedPlotId rebuild) or ads reflow the layout.
     })();
 
     return () => {
@@ -697,11 +720,10 @@ export default function PlotGoogleMap({
     introDone,
   ]);
 
-  // Map click for drawing or single-point pick (stable listener via refs).
+  // Map click: pick / draw / tap inside a saved plot (point-in-polygon).
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    if (!enableDraw && !pickMode) return;
 
     const onClick = (e: { latlng: { lat: number; lng: number } }) => {
       const next = { lat: e.latlng.lat, lng: e.latlng.lng };
@@ -709,20 +731,43 @@ export default function PlotGoogleMap({
         onPickPointRef.current?.(next);
         return;
       }
-      if (!drawingRef.current || closedRef.current) return;
-      const prev = draftRef.current;
-      const zoom = map.getZoom?.() ?? 15;
-      const hit = Math.max(12, 55 * Math.pow(2, 15 - zoom));
+      if (drawingRef.current && !closedRef.current) {
+        const prev = draftRef.current;
+        const zoom = map.getZoom?.() ?? 15;
+        const hit = Math.max(12, 55 * Math.pow(2, 15 - zoom));
 
-      if (prev.length >= 3 && haversineMeters(prev[0], next) <= hit) {
-        closedRef.current = true;
+        if (prev.length >= 3 && haversineMeters(prev[0], next) <= hit) {
+          closedRef.current = true;
+          syncDraftUi();
+          void redrawDraft();
+          return;
+        }
+        draftRef.current = [...prev, next];
         syncDraftUi();
         void redrawDraft();
         return;
       }
-      draftRef.current = [...prev, next];
-      syncDraftUi();
-      void redrawDraft();
+
+      // Tap inside a saved plot → open the home popup (edit / photos / report).
+      if (!drawingRef.current && onPlotTapRef.current) {
+        const overlays = plotOverlaysRef.current;
+        if (overlays?.length) {
+          for (let i = overlays.length - 1; i >= 0; i--) {
+            const o = overlays[i];
+            if (!o.id) continue;
+            const ring = o.points.filter(
+              (p) =>
+                Number.isFinite(p.x) &&
+                Number.isFinite(p.y) &&
+                !(p.x === 0 && p.y === 0),
+            );
+            if (ring.length >= 3 && pointInPlotRing(next.lat, next.lng, ring)) {
+              onPlotTapRef.current(o.id);
+              return;
+            }
+          }
+        }
+      }
     };
 
     map.on("click", onClick);
