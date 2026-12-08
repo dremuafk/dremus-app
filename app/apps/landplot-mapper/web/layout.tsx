@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /**
  * Full-window web app shell (no marketing chrome).
- * Side rails may show contained house ads; overlay/vignette networks stay off.
+ * Contained side/banner units + occasional Monetag vignette; no sticky bottom Anchor bar.
  */
 export default function LandPlotWebLayout({ children }: { children: ReactNode }) {
   return (

@@ -10,10 +10,12 @@ function isLandPlotWebPath(pathname: string | null): boolean {
 }
 
 /**
- * Loads the AdSense script so <ins class="adsbygoogle"> units can fill.
- * On LandPlot web we still load it (needed for side/banner units) but we never
- * enable Monetag overlays. Turn OFF “Auto ads” for that URL in AdSense if
- * Google starts injecting full-page overlays.
+ * Loads adsbygoogle for display units.
+ *
+ * On LandPlot web we intentionally omit `?client=` so AdSense Auto ads
+ * (especially sticky bottom Anchor bars) do not cover the map. Manual
+ * `<ins data-ad-client>` units in the side/banner rails still fill.
+ * Occasional Monetag vignette popups are loaded separately.
  */
 export default function DeferredAdSense() {
   const pathname = usePathname();
@@ -35,7 +37,10 @@ export default function DeferredAdSense() {
       injected = true;
       const s = document.createElement("script");
       s.async = true;
-      s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`;
+      // LandPlot: units-only script (no Auto ads / Anchor). Marketing: full client URL.
+      s.src = onLandPlot
+        ? "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"
+        : `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`;
       s.crossOrigin = "anonymous";
       s.dataset.lpAdsense = "1";
       if (onLandPlot) s.dataset.lpAdsenseUnitsOnly = "1";
