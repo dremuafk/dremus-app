@@ -95,7 +95,7 @@ export default function PlotMapOverlay({
               onPlotTap={() => setPopupOpen(true)}
             />
             {popupOpen ? (
-              <div className="absolute left-3 right-3 bottom-3 z-[50] max-w-md mx-auto rounded-2xl bg-white/98 shadow-xl border border-[#E2DDD4] p-3">
+              <div className="absolute left-3 right-3 bottom-3 z-[1100] max-w-md mx-auto rounded-2xl bg-white/98 shadow-xl border border-[#E2DDD4] p-3">
                 <div className="flex items-start gap-2">
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-[15px] truncate" style={{ color: ink }}>
