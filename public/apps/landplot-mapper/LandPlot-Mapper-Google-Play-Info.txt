@@ -1,0 +1,242 @@
+================================================================================
+LANDPLOT MAPPER — GOOGLE PLAY STORE LISTING INFO
+Prepared for production / open testing after closed test
+Developer: Murtessa Afework · Dremu's App
+Last updated: 2026-12-08
+================================================================================
+
+------------------------------------------------------------------------------
+1) APP IDENTITY
+------------------------------------------------------------------------------
+App name (title):          LandPlot Mapper
+Developer / studio:        Dremu's App
+Developer (person):        Murtessa Afework
+Package name (applicationId):
+  com.landplotmapper.landplot_mapper
+
+Play Store URL (once live):
+  https://play.google.com/store/apps/details?id=com.landplotmapper.landplot_mapper
+
+Current version (site / Windows / web):  1.0.0
+Category (Play):           Maps & Navigation
+Content type:              App
+Default language:          English (en-US)
+Also useful languages:     English; consider Amharic later if you localize
+
+Platforms also available:
+  - Android (this Play listing)
+  - Windows desktop installer
+  - Web / online browser tool
+
+
+------------------------------------------------------------------------------
+2) SHORT DESCRIPTION (Play limit: 80 characters)
+------------------------------------------------------------------------------
+Save land plots, measure area, and share a map report.
+
+
+------------------------------------------------------------------------------
+3) FULL DESCRIPTION (paste into Play Console “Full description”)
+------------------------------------------------------------------------------
+LandPlot Mapper helps you record a land plot, see it on the map, and keep its coordinates, area, perimeter, notes, and pictures together.
+
+Record a land plot on your phone. Enter coordinates, draw on the map, or import Excel, CSV, KML, or KMZ. Save notes and pictures, measure area and perimeter, and export a shareable map report. Includes Ethiopia coordinate systems used in the field.
+
+This is a field notebook for plots — not a survey-grade instrument.
+
+WHAT YOU CAN DO
+• Enter corner coordinates or draw the plot on the map
+• Import Excel, CSV, KML, or KMZ (including multiple files)
+• Calculate area and perimeter
+• Attach notes and site pictures
+• Export KML, CSV, Excel, KMZ, and PDF map reports
+• Use Ethiopia-oriented coordinate systems (including WGS 84 and Adindan where selected)
+• Keep plots on your device — no account required
+
+HOW YOUR WORK IS KEPT
+Plots stay on your phone. The app does not ask for an account. A plot leaves the device only when you save or share a file. Map imagery needs an internet connection.
+
+HOW MEASUREMENTS ARE MADE
+Area on a projected grid uses the shoelace method in meters. Geographic coordinates are transformed with published datum parameters, including WGS 84 and Adindan where that system is selected, and a local transverse Mercator. The international foot is the exact factor 0.3048 m.
+
+ALSO AVAILABLE
+• Windows PC download from Dremu’s App
+• Use online in the browser at dremuafk.github.io
+
+Developer: Murtessa Afework — Addis Ababa, Ethiopia
+Studio: Dremu’s App
+
+
+------------------------------------------------------------------------------
+4) FEATURE BULLETS (marketing / “About this app” highlights)
+------------------------------------------------------------------------------
+• Enter coordinates or draw plots on the map
+• Import Excel, CSV, KML, or KMZ files
+• Area and perimeter calculations
+• Notes, pictures, and PDF map reports
+• Windows desktop, Android, and use online in the browser
+
+
+------------------------------------------------------------------------------
+5) WHAT’S NEW (version 1.0.0 — first public release notes)
+------------------------------------------------------------------------------
+First public release of LandPlot Mapper for Android.
+
+• Draw or enter land plot corners
+• Import Excel, CSV, KML, and KMZ
+• Area and perimeter with field CRS options
+• Notes, pictures, and map reports
+• Save/export KML, CSV, Excel, and KMZ
+
+
+------------------------------------------------------------------------------
+6) CONTACT & SUPPORT (Play Console → Store settings / Contact details)
+------------------------------------------------------------------------------
+Developer name:            Murtessa Afework
+Organization / brand:      Dremu's App
+Email (primary):           murtessaafework@gmail.com
+Phone:                     +251 92 033 0498
+Telegram:                  @dremu  ·  https://t.me/dremu
+Website:                   https://dremuafk.github.io/dremus-app/
+App page on website:       https://dremuafk.github.io/dremus-app/apps/view/?id=landplot-mapper
+Web / online tool:         https://dremuafk.github.io/dremus-app/apps/landplot-mapper/web/
+Windows download page:     https://dremuafk.github.io/dremus-app/apps/view/?id=landplot-mapper
+Windows installer (site):  https://dremuafk.github.io/dremus-app/downloads/LandPlotMapper-Setup-1.0.0.exe
+
+Privacy policy URL:
+  If Play asks for a dedicated privacy policy page, publish one on your site
+  and paste that URL here. Until then, summarize for Data safety (section 8):
+  plots stay on-device; no account; network used for maps (and optional ads on web).
+
+
+------------------------------------------------------------------------------
+7) GRAPHICS & MEDIA (files in this folder on the website repo)
+------------------------------------------------------------------------------
+Folder (site):
+  public/apps/landplot-mapper/
+
+Live base URL:
+  https://dremuafk.github.io/dremus-app/apps/landplot-mapper/
+
+App icon / hi-res icon candidates:
+  icon-512.png
+  icon-512.webp
+  icon-transparent.png
+  icon-transparent.webp
+  NOTE: current icon-512.png in the site repo is 128×128. Play Console usually
+  wants a 512×512 high-res icon — export a true 512×512 from your Flutter/Android
+  assets if the console rejects this file.
+
+Feature graphic (Play: 1024 × 500 recommended):
+  feature-graphic.jpg
+  feature-graphic.webp
+  NOTE: current feature-graphic.jpg measures about 960×469. Prefer a true
+  1024×500 PNG/JPEG for Console upload.
+
+Promo / marketing:
+  promo-landscape.jpg / .webp
+  promo-square.jpg / .webp
+  promo-banner.jpg / .webp
+
+Phone screenshots (upload phone captures; these are web promo shots):
+  screenshot-home.jpg / .webp
+  screenshot-draw.jpg / .webp
+  screenshot-coordinates.jpg / .webp
+  screenshot-import.jpg / .webp
+  screenshot-report.jpg / .webp
+  screenshot-saved.jpg / .webp
+  screenshot-pictures.jpg / .webp
+  screenshot-about.jpg / .webp
+
+Tip: For production review, also upload real Android device screenshots
+(portrait) from the closed-test build so they match the APK under review.
+
+
+------------------------------------------------------------------------------
+8) DATA SAFETY / PRIVACY SUMMARY (for Play Data safety form)
+------------------------------------------------------------------------------
+Account creation:          No
+Sign-in required:          No
+Plots / notes / pictures:  Stored on the device (local). Leave the device when
+                           the user exports or shares a file.
+Location:                  Used for map display / plot mapping as the user works
+                           with the map (not a background tracking product).
+                           Confirm exact permissions against your AndroidManifest.
+Internet:                  Needed for map tiles / imagery. Web version may show ads.
+Ads (Android app):         Confirm in your Flutter/Android build whether AdMob or
+                           another SDK is enabled; answer Data safety accordingly.
+Data sold:                 No
+Data shared for ads:       Only if an ads SDK is present — declare accurately.
+Children:                  Not directed at children under 13 (confirm your target
+                           age group in Console).
+
+
+------------------------------------------------------------------------------
+9) CONTENT RATING / TARGET AUDIENCE (guidance)
+------------------------------------------------------------------------------
+Primary audience:          Adults / professionals (survey helpers, land offices,
+                           contractors, property owners) — general productivity
+                           / maps utility.
+Violence / dating / etc.:  None
+User-generated content:    User’s own plot notes and photos stored locally
+Suggested rating path:     Complete IARC questionnaire in Play Console honestly;
+                           expect a low utility / maps rating for this type of app.
+
+
+------------------------------------------------------------------------------
+10) STORE LISTING CHECKLIST (before open production)
+------------------------------------------------------------------------------
+[ ] App name: LandPlot Mapper
+[ ] Short description (≤80 chars) pasted
+[ ] Full description pasted
+[ ] High-res icon 512×512 uploaded
+[ ] Feature graphic 1024×500 uploaded
+[ ] At least 2 phone screenshots (prefer 4–8)
+[ ] App category: Maps & Navigation
+[ ] Contact email: murtessaafework@gmail.com
+[ ] Privacy policy URL live (if required for your declarations)
+[ ] Data safety form completed to match the APK
+[ ] Content rating questionnaire completed
+[ ] Target countries / pricing set (free vs paid)
+[ ] Closed testing feedback reviewed
+[ ] Production / open testing release submitted and waiting for review
+
+
+------------------------------------------------------------------------------
+11) RELATED PRODUCT LINKS (cross-promote)
+------------------------------------------------------------------------------
+Studio site:     https://dremuafk.github.io/dremus-app/
+Apps catalog:    https://dremuafk.github.io/dremus-app/apps/
+About:           https://dremuafk.github.io/dremus-app/about/
+Contact:         https://dremuafk.github.io/dremus-app/contact/
+GitHub org/user: https://github.com/dremuafk
+GitHub site repo:https://github.com/dremuafk/dremus-app
+
+Sister Android app (example):
+  Smart CV — https://play.google.com/store/apps/details?id=com.smartcv.resumeapp
+
+
+------------------------------------------------------------------------------
+12) TAGS / SEARCH KEYWORDS (optional inspiration — not a separate Play field)
+------------------------------------------------------------------------------
+land plot, land mapping, plot mapper, area calculator, perimeter, KML, KMZ,
+CSV, Excel import, cadastral notebook, Ethiopia coordinates, Adindan, WGS 84,
+field map, property boundary, map report, PDF report, land survey helper
+
+
+------------------------------------------------------------------------------
+13) ONE-LINE PITCHES (social / website)
+------------------------------------------------------------------------------
+Short:  Save land plots, measure area, and share a map report.
+Medium: Record plots on your phone — draw, import KML/CSV/Excel, measure area,
+        and export a map report. Built for field use in Ethiopia and beyond.
+Long:   LandPlot Mapper is a practical field notebook for land plots on Android,
+        Windows, and the web. Enter or draw corners, import common GIS and
+        spreadsheet formats, keep notes and pictures, and export shareable
+        reports — without creating an account.
+
+
+================================================================================
+END OF FILE
+Copy any section above into Google Play Console as needed.
+================================================================================
