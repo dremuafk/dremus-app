@@ -1663,13 +1663,12 @@ export default function LandPlotWebApp() {
             <WebAdSlot
               slot="vertical"
               fillRail
-              adsenseOnly
               className="h-full w-full"
             />
           </aside>
           <div className="flex-1 min-h-0 min-w-0 h-full relative z-20 flex flex-col gap-2">
             <div className="lg:hidden sticky top-0 z-[15] shrink-0 px-0 py-1 bg-[#F7F5F2] overflow-hidden">
-              <WebAdSlot slot="banner" adsenseOnly />
+              <WebAdSlot slot="banner" />
             </div>
             <div className="flex-1 min-h-0 min-w-0 h-full relative">
             <PlotGoogleMap
@@ -1867,7 +1866,6 @@ export default function LandPlotWebApp() {
             <WebAdSlot
               slot="vertical"
               fillRail
-              adsenseOnly
               className="h-full w-full"
             />
           </aside>
@@ -1883,14 +1881,13 @@ export default function LandPlotWebApp() {
             <WebAdSlot
               slot="vertical"
               fillRail
-              adsenseOnly
               className="h-full w-full"
             />
           </aside>
 
           <main className="flex-1 min-w-0 min-h-0 relative z-20 flex flex-col overflow-hidden">
             <div className="lg:hidden sticky top-0 z-[15] shrink-0 px-0 pb-2 bg-[#F7F5F2] overflow-hidden">
-              <WebAdSlot slot="banner" adsenseOnly />
+              <WebAdSlot slot="banner" />
             </div>
             {tab === "new" && (
               <>
@@ -2649,7 +2646,6 @@ Addis Ababa`}
             <WebAdSlot
               slot="vertical"
               fillRail
-              adsenseOnly
               className="h-full w-full"
             />
           </aside>

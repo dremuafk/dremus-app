@@ -37,7 +37,7 @@ const LandPlotWebApp = dynamic(
 
 /**
  * LandPlot web: map stays interactive.
- * - Side/banner rails: AdSense display units (house underlay while loading).
+ * - Side/banner rails: AdSense → Adsterra (house underlay while loading).
  * - Center: occasional Monetag vignette popup (closable).
  * - No sticky full-width bottom Anchor bars (stripped if Auto ads inject them).
  */

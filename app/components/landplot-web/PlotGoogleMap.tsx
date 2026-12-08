@@ -843,10 +843,14 @@ export default function PlotGoogleMap({
       ) : (
         <div
           ref={hostRef}
-          className="w-full h-full bg-[#e8eef1]"
+          className={
+            fill || expanded
+              ? "absolute inset-0 w-full h-full bg-[#e8eef1]"
+              : "w-full h-full bg-[#e8eef1]"
+          }
           style={
             expanded || fill
-              ? { height: "100%", minHeight: expanded ? "100vh" : 280 }
+              ? { minHeight: expanded ? "100vh" : 280 }
               : { height, minHeight: 360 }
           }
         />

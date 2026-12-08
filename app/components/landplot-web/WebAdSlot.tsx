@@ -549,12 +549,7 @@ export default function WebAdSlot({
           setProbing(false);
           return;
         }
-        // adsenseOnly: keep probing with house underlay — don't yank the unit
-        // unless Google explicitly marked unfilled (handled above).
-        if (adsenseOnly) {
-          setProbing(false);
-          return;
-        }
+        // Keep house underlay visible; move to Adsterra (or house) after patience.
         giveUp();
       }, waitMs) as unknown as number;
     };
