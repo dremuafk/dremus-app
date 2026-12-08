@@ -487,11 +487,21 @@ export default function PlotGoogleMap({
 
   useEffect(() => {
     const map = mapRef.current;
+    const host = hostRef.current;
     if (!map || !mapReady || !visible) return;
-    requestAnimationFrame(() => map.invalidateSize());
-    const t = window.setTimeout(() => map.invalidateSize(), 80);
+    const refresh = () => map.invalidateSize();
+    requestAnimationFrame(refresh);
+    const t = window.setTimeout(refresh, 80);
+    const t2 = window.setTimeout(refresh, 400);
+    let ro: ResizeObserver | undefined;
+    if (host && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => refresh());
+      ro.observe(host);
+    }
     return () => {
       window.clearTimeout(t);
+      window.clearTimeout(t2);
+      ro?.disconnect();
     };
   }, [expanded, fill, mapReady, visible]);
 
