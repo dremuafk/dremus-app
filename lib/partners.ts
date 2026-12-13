@@ -15,6 +15,8 @@ export type PartnerLogo = {
   id: string;
   name: string;
   logo: string;
+  /** When false, the partner stays in admin but is hidden on the home strip. Default true. */
+  visible: boolean;
   /** Optional per-partner overrides; missing fields fall back to nameStyleDefaults. */
   nameStyle?: Partial<PartnerNameStyle>;
 };
@@ -128,6 +130,7 @@ function mapLogo(item: unknown): PartnerLogo | null {
     id?: string;
     name?: string;
     logo?: string;
+    visible?: unknown;
     nameStyle?: unknown;
   };
   const logo = row.logo ? resolveMediaUrl(String(row.logo)) : "";
@@ -137,10 +140,17 @@ function mapLogo(item: unknown): PartnerLogo | null {
     id: String(row.id || `partner-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
     name: String(row.name || "Partner").trim() || "Partner",
     logo,
+    // Missing flag = visible (older Firestore docs before this field existed).
+    visible: row.visible !== false,
     ...(hasStyle
       ? { nameStyle: mapNameStyle(row.nameStyle, defaultPartnerNameStyle) }
       : {}),
   };
+}
+
+/** Logos that should appear on the public home partners strip. */
+export function visiblePartnerLogos(logos: PartnerLogo[]): PartnerLogo[] {
+  return logos.filter((p) => p.visible !== false && !!p.logo);
 }
 
 export function getDefaultPartners(): PartnersContent {
@@ -203,6 +213,7 @@ export async function savePartnersContent(content: PartnersContent): Promise<voi
           id: p.id || `partner-${Date.now()}`,
           name: (p.name || "").trim() || "Partner",
           logo: (p.logo || "").trim(),
+          visible: p.visible !== false,
           ...(p.nameStyle
             ? { nameStyle: mapNameStyle(p.nameStyle, defaults) }
             : {}),

@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import {
   loadPartnersContent,
   resolvePartnerNameStyle,
+  visiblePartnerLogos,
   type PartnersContent,
 } from "@/lib/partners";
 
@@ -20,9 +21,10 @@ export default function PartnersSection() {
     };
   }, []);
 
-  if (!content?.logos.length) return null;
+  const logos = content ? visiblePartnerLogos(content.logos) : [];
+  if (!content || !logos.length) return null;
 
-  const loop = [...content.logos, ...content.logos];
+  const loop = [...logos, ...logos];
   const width = content.tileWidth;
   const height = content.tileHeight;
   const lgWidth = Math.round(width * 1.25);

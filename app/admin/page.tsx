@@ -3265,7 +3265,8 @@ export default function AdminPage() {
                   <div>
                     <h3 className="font-medium">Company logos</h3>
                     <p className="text-xs opacity-60">
-                      Upload icons, set names, and optionally style each name.
+                      Upload icons, set names, and use Visible to show or hide each
+                      partner on the home strip.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-3 items-center">
@@ -3295,6 +3296,7 @@ export default function AdminPage() {
                                 id: `partner-${Date.now()}-${index}`,
                                 name: base || `Partner ${index + 1}`,
                                 logo: url,
+                                visible: true,
                               };
                             }),
                           )
@@ -3333,6 +3335,7 @@ export default function AdminPage() {
                               id: `partner-${Date.now()}`,
                               name: "",
                               logo: "",
+                              visible: true,
                             },
                           ],
                         })
@@ -3350,7 +3353,9 @@ export default function AdminPage() {
                   {partnersForm.logos.map((logo, index) => (
                     <li
                       key={logo.id}
-                      className="rounded-lg border p-3 flex flex-col sm:flex-row gap-3 items-stretch sm:items-start min-w-0 overflow-hidden"
+                      className={`rounded-lg border p-3 flex flex-col sm:flex-row gap-3 items-stretch sm:items-start min-w-0 overflow-hidden ${
+                        logo.visible === false ? "opacity-60 border-dashed" : ""
+                      }`}
                     >
                       {logo.logo ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -3365,16 +3370,36 @@ export default function AdminPage() {
                         </div>
                       )}
                       <div className="flex-1 min-w-0 grid gap-2">
-                        <input
-                          className="h-9 rounded-lg border px-2 text-sm"
-                          placeholder="Company name"
-                          value={logo.name}
-                          onChange={(e) => {
-                            const logos = [...partnersForm.logos];
-                            logos[index] = { ...logo, name: e.target.value };
-                            setPartnersForm({ ...partnersForm, logos });
-                          }}
-                        />
+                        <div className="flex flex-wrap items-center gap-3">
+                          <input
+                            className="h-9 flex-1 min-w-[10rem] rounded-lg border px-2 text-sm"
+                            placeholder="Company name"
+                            value={logo.name}
+                            onChange={(e) => {
+                              const logos = [...partnersForm.logos];
+                              logos[index] = { ...logo, name: e.target.value };
+                              setPartnersForm({ ...partnersForm, logos });
+                            }}
+                          />
+                          <label className="inline-flex items-center gap-2 text-sm shrink-0 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 accent-[#3d7ea6]"
+                              checked={logo.visible !== false}
+                              onChange={(e) => {
+                                const logos = [...partnersForm.logos];
+                                logos[index] = {
+                                  ...logo,
+                                  visible: e.target.checked,
+                                };
+                                setPartnersForm({ ...partnersForm, logos });
+                              }}
+                            />
+                            <span>
+                              {logo.visible !== false ? "Visible" : "Hidden"}
+                            </span>
+                          </label>
+                        </div>
                         {(() => {
                           const defaults =
                             partnersForm.nameStyleDefaults || defaultPartnerNameStyle;

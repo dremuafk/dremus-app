@@ -322,39 +322,52 @@ function AdsterraBanner({
     if (!host || !key) return;
     host.innerHTML = "";
 
-    // Adsterra’s invoke.js reads window.atOptions at load time.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (window as any).atOptions = {
-      key,
-      format: "iframe",
-      height,
-      width,
-      params: {},
-    };
+    // Adsterra’s invoke.js uses document.write + a shared atOptions global.
+    // appendChild on the main page fails after React mounts (document closed),
+    // and two rails overwrite each other’s options. Write into a fresh iframe
+    // document so each zone is isolated and document.write still works.
+    const scriptUrl = adsterraScriptUrl(key);
+    const frame = document.createElement("iframe");
+    frame.title = "Advertisement";
+    frame.setAttribute("scrolling", "no");
+    frame.setAttribute("referrerpolicy", "no-referrer-when-downgrade");
+    frame.style.cssText = [
+      "border:0",
+      "margin:0",
+      "padding:0",
+      "overflow:hidden",
+      "display:block",
+      `width:${width}px`,
+      `height:${height}px`,
+      "max-width:100%",
+      stretch ? "margin-inline:auto" : "",
+    ]
+      .filter(Boolean)
+      .join(";");
+    host.appendChild(frame);
 
-    const conf = document.createElement("script");
-    conf.type = "text/javascript";
-    conf.text = `atOptions = ${JSON.stringify({
-      key,
-      format: "iframe",
-      height,
-      width,
-      params: {},
-    })};`;
-
-    const script = document.createElement("script");
-    script.type = "text/javascript";
-    script.src = adsterraScriptUrl(key);
-    script.async = true;
-    script.setAttribute("data-cfasync", "false");
-
-    host.appendChild(conf);
-    host.appendChild(script);
+    const doc = frame.contentWindow?.document;
+    if (doc) {
+      doc.open();
+      doc.write(
+        `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style></head><body>` +
+          `<script type="text/javascript">atOptions=${JSON.stringify({
+            key,
+            format: "iframe",
+            height,
+            width,
+            params: {},
+          })};<\/script>` +
+          `<script type="text/javascript" src="${scriptUrl}"><\/script>` +
+          `</body></html>`,
+      );
+      doc.close();
+    }
 
     return () => {
       host.innerHTML = "";
     };
-  }, [key, width, height, slot]);
+  }, [key, width, height, slot, stretch]);
 
   if (!key) return null;
 
