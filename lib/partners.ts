@@ -41,6 +41,7 @@ export const defaultPartnerNameStyle: PartnerNameStyle = {
   textTransform: "none",
 };
 
+/** Layout defaults only. Logos come from Firestore (`site_content/partners`). */
 export const defaultPartners: PartnersContent = {
   eyebrow: "Partners",
   title: "Companies we work alongside",
@@ -48,14 +49,7 @@ export const defaultPartners: PartnersContent = {
   tileHeight: 180,
   speedSeconds: 42,
   nameStyleDefaults: { ...defaultPartnerNameStyle },
-  logos: [
-    { id: "nova-grid", name: "Nova Grid", logo: "/partners/logo-1.webp" },
-    { id: "orbit-labs", name: "Orbit Labs", logo: "/partners/logo-2.webp" },
-    { id: "ribbon-soft", name: "Ribbon Soft", logo: "/partners/logo-3.webp" },
-    { id: "field-pin", name: "Field Pin", logo: "/partners/logo-4.webp" },
-    { id: "shield-rise", name: "Shield Rise", logo: "/partners/logo-5.webp" },
-    { id: "node-arc", name: "Node Arc", logo: "/partners/logo-6.webp" },
-  ],
+  logos: [],
 };
 
 export function clampPartnerSize(value: unknown, fallback: number): number {
@@ -176,7 +170,7 @@ function mapPartners(data: Record<string, unknown> | undefined): PartnersContent
       data.nameStyleDefaults,
       defaultPartnerNameStyle,
     ),
-    logos: logos.length ? logos : getDefaultPartners().logos,
+    logos,
   };
 }
 

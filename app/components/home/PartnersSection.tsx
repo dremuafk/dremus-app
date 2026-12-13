@@ -2,14 +2,13 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import {
-  getDefaultPartners,
   loadPartnersContent,
   resolvePartnerNameStyle,
   type PartnersContent,
 } from "@/lib/partners";
 
 export default function PartnersSection() {
-  const [content, setContent] = useState<PartnersContent>(() => getDefaultPartners());
+  const [content, setContent] = useState<PartnersContent | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -21,7 +20,7 @@ export default function PartnersSection() {
     };
   }, []);
 
-  if (!content.logos.length) return null;
+  if (!content?.logos.length) return null;
 
   const loop = [...content.logos, ...content.logos];
   const width = content.tileWidth;

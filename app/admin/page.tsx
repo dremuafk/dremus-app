@@ -363,10 +363,8 @@ export default function AdminPage() {
   const [aboutForm, setAboutForm] = useState<AboutContent>(defaultAbout);
   const [partnersForm, setPartnersForm] = useState<PartnersContent>(() => ({
     ...defaultPartners,
-    nameStyleDefaults: {
-      ...(defaultPartners.nameStyleDefaults || defaultPartnerNameStyle),
-    },
-    logos: defaultPartners.logos.map((p) => ({ ...p })),
+    nameStyleDefaults: { ...defaultPartnerNameStyle },
+    logos: [],
   }));
   const [homeForm, setHomeForm] = useState<HomeSettings>({ ...defaultHomeSettings });
   const [downloadQuery, setDownloadQuery] = useState("");
