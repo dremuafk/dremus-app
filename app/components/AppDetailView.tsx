@@ -5,6 +5,13 @@ import { Icon } from "@iconify/react";
 import AppDownloadActions from "./AppDownloadActions";
 import SiteImg from "./SiteImg";
 import { formatAppLastUpdated, type SiteApp } from "@/lib/catalog";
+import {
+  LANDPLOT_CHANGELOG,
+  LANDPLOT_INSTALLER_FILE,
+  LANDPLOT_INSTALLER_SHA256,
+  LANDPLOT_SYSTEM_REQUIREMENTS,
+} from "@/lib/trust";
+import { CONTACT_EMAIL, CONTACT_TELEGRAM } from "@/lib/apps";
 
 function youtubeEmbed(url: string): string | null {
   try {
@@ -62,7 +69,7 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
             {app.icon && (
               <SiteImg
                 src={app.icon}
-                alt=""
+                alt={`${app.name} icon`}
                 width={72}
                 height={72}
                 loading="eager"
@@ -146,6 +153,55 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
               </li>
             ))}
           </ul>
+        )}
+
+        {app.id === "landplot-mapper" && (
+          <div className="mt-12 max-w-[60ch] space-y-6">
+            <h2 className="text-[24px] font-medium">Windows license</h2>
+            <p className="text-[15px] leading-[1.7] text-[#152238]/90">
+              The Windows installer is a paid one-PC license. Message {CONTACT_TELEGRAM} or{" "}
+              {CONTACT_EMAIL} to buy a phrase code. Current price is confirmed when you order.
+              After you receive the phrase, use Windows PC on this page, enter the code, and
+              activate the same phrase once in the app.
+            </p>
+            <div>
+              <h3 className="text-[18px] font-medium">System requirements</h3>
+              <ul className="mt-3 list-disc pl-5 space-y-1 text-[15px] text-[#152238]/85">
+                {LANDPLOT_SYSTEM_REQUIREMENTS.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3 className="text-[18px] font-medium">Installer checksum</h3>
+              <p className="mt-2 text-[14px] leading-relaxed text-[#152238]/85">
+                {LANDPLOT_INSTALLER_FILE}
+              </p>
+              <p className="mt-1 break-all font-mono text-[12px] text-[#152238]/80">
+                SHA-256 {LANDPLOT_INSTALLER_SHA256}
+              </p>
+              <p className="mt-2 text-[14px] text-[#152238]/75">
+                Windows may warn that the installer is from an unknown publisher until a
+                code-signing certificate or Microsoft Store listing is in place. Check the
+                SHA-256 after download if you want to confirm the file.
+              </p>
+            </div>
+            <div>
+              <h3 className="text-[18px] font-medium">Changelog</h3>
+              {LANDPLOT_CHANGELOG.map((entry) => (
+                <div key={entry.version} className="mt-3">
+                  <p className="text-[15px] font-medium">
+                    {entry.version} · {entry.date}
+                  </p>
+                  <ul className="mt-2 list-disc pl-5 space-y-1 text-[15px] text-[#152238]/85">
+                    {entry.notes.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
 
         {(app.notes || []).length > 0 && (

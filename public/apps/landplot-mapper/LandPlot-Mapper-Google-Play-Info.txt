@@ -98,10 +98,10 @@ Email (primary):           murtessaafework@gmail.com
 Phone:                     +251 92 033 0498
 Telegram:                  @dremu  ·  https://t.me/dremu
 Website:                   https://dremuafk.github.io/dremus-app/
-App page on website:       https://dremuafk.github.io/dremus-app/apps/view/?id=landplot-mapper
+App page on website:       https://dremuafk.github.io/dremus-app/apps/landplot-mapper/
 Web / online tool:         https://dremuafk.github.io/dremus-app/apps/landplot-mapper/web/
-Windows download page:     https://dremuafk.github.io/dremus-app/apps/view/?id=landplot-mapper
-Windows installer (site):  https://dremuafk.github.io/dremus-app/downloads/LandPlotMapper-Setup-1.0.0.exe
+Windows download page:     https://dremuafk.github.io/dremus-app/apps/landplot-mapper/
+Windows installer (site):  phrase-gated download from https://dremuafk.github.io/dremus-app/apps/landplot-mapper/
 
 Privacy policy URL:
   If Play asks for a dedicated privacy policy page, publish one on your site

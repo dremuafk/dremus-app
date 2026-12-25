@@ -34,7 +34,7 @@ export default function HeroFirstPaint() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={icon}
-            alt=""
+            alt="LandPlot Mapper icon"
             width={200}
             height={200}
             fetchPriority="high"

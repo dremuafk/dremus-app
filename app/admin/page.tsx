@@ -243,16 +243,21 @@ export default function AdminPage() {
         },
         () => {
           window.clearTimeout(stuckTimer);
+          const finish = (url: string) => {
+            patchUploadJob(id, { progress: 100, status: "done", task: undefined });
+            window.setTimeout(() => {
+              setUploadJobs((prev) =>
+                prev.filter((job) => !(job.id === id && job.status === "done")),
+              );
+            }, 1800);
+            resolve(url);
+          };
+          if (path.startsWith("site_installers/")) {
+            finish("private");
+            return;
+          }
           void getDownloadURL(task.snapshot.ref)
-            .then((url) => {
-              patchUploadJob(id, { progress: 100, status: "done", task: undefined });
-              window.setTimeout(() => {
-                setUploadJobs((prev) =>
-                  prev.filter((job) => !(job.id === id && job.status === "done")),
-                );
-              }, 1800);
-              resolve(url);
-            })
+            .then((url) => finish(url))
             .catch((err) => fail(err));
         },
       );
@@ -606,8 +611,12 @@ export default function AdminPage() {
     const safeName = file.name.replace(/[^\w.\-]+/g, "_");
     setError("");
     try {
+      const storagePath =
+        kind === "exe"
+          ? `site_installers/${appId}/installer.exe`
+          : `site_apps/${appId}/${kind}-${Date.now()}-${safeName}`;
       const url = await uploadToStorage(
-        `site_apps/${appId}/${kind}-${Date.now()}-${safeName}`,
+        storagePath,
         file,
         `${kind}: ${file.name}`,
         `app-${kind}`,
@@ -620,7 +629,7 @@ export default function AdminPage() {
         if (kind === "exe") {
           return {
             ...prev,
-            windowsDownloadUrl: url,
+            windowsDownloadUrl: "private",
             lastUpdatedAt: new Date().toISOString(),
           };
         }
@@ -1801,7 +1810,7 @@ export default function AdminPage() {
                     className="h-10 rounded-xl border px-3"
                     value={appForm.windowsDownloadUrl || ""}
                     onChange={(e) => setAppForm({ ...appForm, windowsDownloadUrl: e.target.value })}
-                    placeholder="Windows download URL"
+                    placeholder="Windows installer is private — upload the .exe above"
                   />
                   <div className="rounded-xl border p-3 grid gap-2">
                     <p className="text-sm font-medium">Platforms</p>

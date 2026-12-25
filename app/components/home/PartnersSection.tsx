@@ -70,7 +70,7 @@ export default function PartnersSection() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={partner.logo}
-                    alt=""
+                    alt={partner.name || "Partner logo"}
                     className="max-w-full max-h-full object-contain opacity-95"
                     loading="lazy"
                     decoding="async"

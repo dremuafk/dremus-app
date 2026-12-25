@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "./AuthProvider";
+import { useLang } from "./LanguageProvider";
 
 function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const { isAdmin } = useAuth();
+  const { lang, setLang, tx } = useLang();
   const pathname = usePathname();
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isHome = pathname === "/" || pathname === "";
@@ -36,7 +38,7 @@ function Navbar() {
               href="/about/"
               className="py-[2px] lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center uppercase text-[#f4f7fb]"
             >
-              About
+              {tx("about")}
             </Link>
           </li>
           <li className="px-[12px]">
@@ -44,7 +46,7 @@ function Navbar() {
               href="/apps/"
               className="py-[2px] lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center uppercase text-[#f4f7fb]"
             >
-              Apps
+              {tx("apps")}
             </Link>
           </li>
           <li className="px-[12px]">
@@ -52,7 +54,7 @@ function Navbar() {
               href="/#platforms"
               className="py-[2px] lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center uppercase text-[#f4f7fb]"
             >
-              Platforms
+              {tx("platforms")}
             </Link>
           </li>
         </ul>
@@ -75,15 +77,25 @@ function Navbar() {
               href="/contact/"
               className="lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center uppercase text-[#f4f7fb] whitespace-nowrap"
             >
-              Get In Touch
+              {tx("contact")}
             </Link>
+          </li>
+          <li className="px-[8px]">
+            <button
+              type="button"
+              className="lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center text-[#f4f7fb]/90 whitespace-nowrap"
+              onClick={() => setLang(lang === "am" ? "en" : "am")}
+              aria-label={lang === "am" ? "Switch to English" : "Switch to Amharic"}
+            >
+              {tx("language")}
+            </button>
           </li>
           <li className="pl-[8px]">
             <Link
               href="/admin/"
               className="lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center uppercase text-[#f4f7fb]/80 whitespace-nowrap"
             >
-              {isAdmin ? "Admin panel" : "Admin"}
+              {isAdmin ? tx("adminPanel") : tx("admin")}
             </Link>
           </li>
         </ul>

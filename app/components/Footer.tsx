@@ -5,8 +5,10 @@ import Link from "next/link";
 import { Icon } from "@iconify/react";
 import { defaultAbout, loadAboutContent, telegramProfileUrl } from "@/lib/about";
 import { SITE_URL } from "@/lib/site";
+import { useLang } from "./LanguageProvider";
 
 function Footer() {
+  const { tx } = useLang();
   const [email, setEmail] = useState(defaultAbout.email);
   const [phone, setPhone] = useState(defaultAbout.phone);
   const [telegram, setTelegram] = useState(defaultAbout.telegram);
@@ -80,7 +82,7 @@ function Footer() {
             <div className="flex lg:justify-end">
               <div className="lg:w-[70%] w-full flex lg:flex-row flex-col justify-between gap-10">
                 <div>
-                  <div className="text-[#7a8ba0] lg:text-[0.7vw] text-[11px] font-normal leading-[1vw] tracking-[.08em] text-left uppercase">
+                  <div className="text-[#a8b6c8] lg:text-[0.7vw] text-[11px] font-normal leading-[1vw] tracking-[.08em] text-left uppercase">
                     Explore
                   </div>
                   <ul className="flex mt-[20px] flex-col">
@@ -99,11 +101,21 @@ function Footer() {
                         Contact
                       </Link>
                     </li>
+                    <li className="mt-[10px]">
+                      <Link className="lg:text-[0.9vw] text-[14px] text-[#a8b6c8]" href="/privacy/">
+                        {tx("privacy")}
+                      </Link>
+                    </li>
+                    <li className="mt-[10px]">
+                      <Link className="lg:text-[0.9vw] text-[14px] text-[#a8b6c8]" href="/terms/">
+                        {tx("terms")}
+                      </Link>
+                    </li>
                   </ul>
                 </div>
 
                 <div>
-                  <div className="text-[#7a8ba0] lg:text-[0.7vw] text-[11px] font-normal leading-[1vw] tracking-[.08em] text-left uppercase">
+                  <div className="text-[#a8b6c8] lg:text-[0.7vw] text-[11px] font-normal leading-[1vw] tracking-[.08em] text-left uppercase">
                     Platforms
                   </div>
                   <ul className="flex mt-[20px] flex-col">
@@ -119,10 +131,10 @@ function Footer() {
 
         <div className="mt-[20px]">
           <div className="flex lg:flex-row flex-col flex-wrap justify-between gap-4">
-            <div className="text-[12px] leading-[18px] text-left text-[#7a8ba0] lg:w-[50%] w-full">
+            <div className="text-[12px] leading-[18px] text-left text-[#a8b6c8] lg:w-[50%] w-full">
               © {new Date().getFullYear()} Dremu&apos;s App · Murtessa Afework
             </div>
-            <div className="lg:w-[40%] w-full text-[12px] leading-[18px] lg:text-right text-left text-[#7a8ba0] flex lg:justify-end items-center gap-5">
+            <div className="lg:w-[40%] w-full text-[12px] leading-[18px] lg:text-right text-left text-[#a8b6c8] flex lg:justify-end items-center gap-5">
               <button
                 type="button"
                 className="hover:text-white transition-colors tracking-[0.12em] uppercase"
@@ -131,7 +143,7 @@ function Footer() {
                   window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
                 }}
               >
-                Back to top
+                {tx("backTop")}
               </button>
               <a href={SITE_URL + "/"} className="hover:text-white transition-colors">
                 {SITE_URL.replace(/^https?:\/\//, "")}

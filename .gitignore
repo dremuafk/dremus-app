@@ -24,6 +24,12 @@
 .env*
 !.env.example
 
+# Paid Windows installer — never publish from /public or git
+/private/
+/public/downloads/*.exe
+/public/downloads/*.msi
+/public/downloads/*.msix
+
 # debug
 npm-debug.log*
 yarn-debug.log*

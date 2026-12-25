@@ -16,6 +16,7 @@ import {
 } from "@/lib/adsterra";
 import { appDetailPath, apps } from "@/lib/apps";
 import { asset } from "@/lib/paths";
+import { adsAllowed } from "@/lib/consent";
 
 export type AdSlotKind = "banner" | "rectangle" | "vertical";
 
@@ -86,19 +87,25 @@ function creativeFromApp(
   app: (typeof apps)[number],
   variant: "default" | "windows" = "default",
 ): HouseCreative {
+  const windowsHref =
+    app.windowsDownloadUrl && app.windowsDownloadUrl !== "private"
+      ? app.windowsDownloadUrl
+      : asset(appDetailPath(app.id));
   if (variant === "windows" && app.windowsDownloadUrl) {
     return {
       brand: `${app.name} for Windows`,
       line: app.tagline,
       cta: "Download",
-      href: app.windowsDownloadUrl,
+      href: windowsHref,
       iconSrc: app.icon,
       monogram: monogramFor(app.name),
     };
   }
   const href =
     app.playStoreUrl ||
-    app.windowsDownloadUrl ||
+    (app.windowsDownloadUrl && app.windowsDownloadUrl !== "private"
+      ? app.windowsDownloadUrl
+      : "") ||
     asset(appDetailPath(app.id));
   const cta = app.playStoreUrl
     ? "Get app"
@@ -319,7 +326,7 @@ function AdsterraBanner({
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host || !key) return;
+    if (!host || !key || !adsAllowed()) return;
     host.innerHTML = "";
 
     // Adsterra’s invoke.js uses document.write + a shared atOptions global.
@@ -438,17 +445,22 @@ export default function WebAdSlot({
   // so the rail size does not thrash (black half-screen flash).
   useEffect(() => {
     if (sample || ADSENSE_SAMPLE) return;
-    if (canAdSense) {
-      const start = window.setTimeout(() => {
+    const startAds = () => {
+      if (!adsAllowed()) return;
+      if (canAdSense) {
         setProbing(true);
         setMode("adsense");
-      }, 1800);
-      return () => window.clearTimeout(start);
-    }
-    if (hasAdsterra(slot)) {
-      const start = window.setTimeout(() => setMode("adsterra"), 1800);
-      return () => window.clearTimeout(start);
-    }
+        return;
+      }
+      if (hasAdsterra(slot)) setMode("adsterra");
+    };
+    const start = window.setTimeout(startAds, 1800);
+    const onConsent = () => startAds();
+    window.addEventListener("dremu-consent", onConsent);
+    return () => {
+      window.clearTimeout(start);
+      window.removeEventListener("dremu-consent", onConsent);
+    };
   }, [canAdSense, sample, slot]);
 
   useEffect(() => {

@@ -2,25 +2,27 @@
 
 import { useEffect } from "react";
 import { ADSENSE_CLIENT } from "@/lib/adsense";
+import { adsAllowed } from "@/lib/consent";
 
 /**
  * Loads AdSense after first paint and only once the user has scrolled
  * or a few seconds have passed — keeps ads working without fighting
- * the home hero for bandwidth.
+ * the home hero for bandwidth. Waits for cookie consent.
  */
 export default function DeferredAdSense() {
   useEffect(() => {
     if (!ADSENSE_CLIENT) return;
     if (typeof document === "undefined") return;
-    if (document.querySelector("script[data-lp-adsense]")) return;
 
     let cancelled = false;
     let idleId: number | undefined;
     let timeoutId: number | undefined;
     let injected = false;
+    let armed = false;
 
     const inject = () => {
       if (cancelled || injected) return;
+      if (!adsAllowed()) return;
       if (document.querySelector("script[data-lp-adsense]")) return;
       injected = true;
       const s = document.createElement("script");
@@ -44,19 +46,27 @@ export default function DeferredAdSense() {
       if (timeoutId != null) clearTimeout(timeoutId);
     };
 
-    window.addEventListener("scroll", onScroll, { passive: true, once: true });
-    window.addEventListener("pointerdown", onPointer, { once: true });
+    const arm = () => {
+      if (cancelled || armed || !adsAllowed()) return;
+      if (document.querySelector("script[data-lp-adsense]")) return;
+      armed = true;
+      window.addEventListener("scroll", onScroll, { passive: true, once: true });
+      window.addEventListener("pointerdown", onPointer, { once: true });
+      if ("requestIdleCallback" in window) {
+        idleId = window.requestIdleCallback(inject, { timeout: 5000 });
+      } else {
+        timeoutId = setTimeout(inject, 4500) as unknown as number;
+      }
+    };
 
-    // Fallback so ads still appear for users who never scroll.
-    if ("requestIdleCallback" in window) {
-      idleId = window.requestIdleCallback(inject, { timeout: 5000 });
-    } else {
-      timeoutId = setTimeout(inject, 4500) as unknown as number;
-    }
+    const onConsent = () => arm();
+    window.addEventListener("dremu-consent", onConsent);
+    arm();
 
     return () => {
       cancelled = true;
       cleanupTriggers();
+      window.removeEventListener("dremu-consent", onConsent);
     };
   }, []);
 

@@ -40,9 +40,9 @@ export interface AppItem {
   storyRevision?: number;
 }
 
-/** Public detail URL for an app (works with static GitHub Pages export). */
+/** Public detail URL for an app (static page per product). */
 export function appDetailPath(id: string): string {
-  return `/apps/view/?id=${encodeURIComponent(id)}`;
+  return `/apps/${encodeURIComponent(id)}/`;
 }
 
 export const CONTACT_EMAIL = "murtessaafework@gmail.com";
@@ -63,7 +63,8 @@ export const apps: AppItem[] = [
     version: "1.0.0",
     category: "Maps & Navigation",
     platforms: ["windows", "android", "web"],
-    windowsDownloadUrl: asset("/downloads/LandPlotMapper-Setup-1.0.0.exe"),
+    /** Private installer — Cloud Function issues a short-lived download URL. */
+    windowsDownloadUrl: "private",
     playStoreUrl:
       "https://play.google.com/store/apps/details?id=com.landplotmapper.landplot_mapper",
     webAppUrl: "/apps/landplot-mapper/web/",

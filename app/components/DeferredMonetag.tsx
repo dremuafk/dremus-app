@@ -6,6 +6,7 @@ import {
   MONETAG_SCRIPT_SRC,
   MONETAG_VIGNETTE_ZONE,
 } from "@/lib/monetag";
+import { adsAllowed } from "@/lib/consent";
 
 /**
  * Loads Monetag Vignette once (safe-ish overlay with Close).
@@ -15,6 +16,7 @@ export default function DeferredMonetag() {
   useEffect(() => {
     if (!hasMonetagVignette()) return;
     if (typeof document === "undefined") return;
+    if (!adsAllowed()) return;
     if (document.querySelector("script[data-lp-monetag]")) return;
 
     let cancelled = false;

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Montserrat } from "next/font/google";
+import localFont from "next/font/local";
 import {
   GOOGLE_SITE_VERIFICATION,
   SITE_ALTERNATE_NAMES,
@@ -10,8 +11,12 @@ import {
 } from "@/lib/site";
 import { CONTACT_EMAIL, CONTACT_TELEGRAM } from "@/lib/apps";
 import { AuthProvider } from "./components/AuthProvider";
+import CookieConsentBanner from "./components/CookieConsent";
 import DeferredAdSense from "./components/DeferredAdSense";
+import { LanguageProvider } from "./components/LanguageProvider";
 import RouteProgressHost from "./components/RouteProgressHost";
+import SkipLink from "./components/SkipLink";
+import { ogImageUrl } from "@/lib/seo";
 import "./globals.css";
 
 const montserrat = Montserrat({
@@ -21,6 +26,14 @@ const montserrat = Montserrat({
   weight: ["400", "500", "900"],
   preload: true,
   adjustFontFallback: true,
+});
+
+const ethiopic = localFont({
+  src: "./fonts/NotoSansEthiopic-Ethiopic.woff2",
+  variable: "--font-ethiopic",
+  display: "swap",
+  weight: "400 700",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -61,11 +74,13 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: `${SITE_NAME} — Desktop, Android & web`,
     description: SITE_DESCRIPTION,
+    images: [{ url: ogImageUrl(), width: 1200, height: 630, alt: SITE_NAME }],
   },
   twitter: {
     card: "summary_large_image",
     title: `${SITE_NAME} — Desktop, Android & web`,
     description: SITE_DESCRIPTION,
+    images: [ogImageUrl()],
   },
   robots: {
     index: true,
@@ -132,10 +147,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </head>
-      <body className={`${montserrat.variable} antialiased`}>
-        <DeferredAdSense />
-        <RouteProgressHost />
-        <AuthProvider>{children}</AuthProvider>
+      <body className={`${montserrat.variable} ${ethiopic.variable} antialiased`}>
+        <LanguageProvider>
+          <SkipLink />
+          <DeferredAdSense />
+          <RouteProgressHost />
+          <AuthProvider>
+            <div id="main">{children}</div>
+          </AuthProvider>
+          <CookieConsentBanner />
+        </LanguageProvider>
       </body>
     </html>
   );

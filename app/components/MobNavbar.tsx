@@ -6,11 +6,13 @@ import { usePathname } from "next/navigation";
 import { Icon } from "@iconify/react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAuth } from "./AuthProvider";
+import { useLang } from "./LanguageProvider";
 
 function MobNavbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const { isAdmin } = useAuth();
+  const { lang, setLang, tx } = useLang();
   const pathname = usePathname();
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isHome = pathname === "/" || pathname === "";
@@ -66,19 +68,32 @@ function MobNavbar() {
 
             <nav className="flex flex-col gap-8 text-[#f4f7fb] text-[18px] tracking-[0.2em] uppercase">
               <Link href="/about/" onClick={close}>
-                About
+                {tx("about")}
               </Link>
               <Link href="/apps/" onClick={close}>
-                Apps
+                {tx("apps")}
               </Link>
               <Link href="/#platforms" onClick={close}>
-                Platforms
+                {tx("platforms")}
               </Link>
               <Link href="/contact/" onClick={close}>
-                Contact
+                {tx("contact")}
               </Link>
+              <Link href="/privacy/" onClick={close}>
+                {tx("privacy")}
+              </Link>
+              <button
+                type="button"
+                className="text-left"
+                onClick={() => {
+                  setLang(lang === "am" ? "en" : "am");
+                  close();
+                }}
+              >
+                {tx("language")}
+              </button>
               <Link href="/admin/" onClick={close} className="text-[14px] opacity-80">
-                {isAdmin ? "Admin panel" : "Admin"}
+                {isAdmin ? tx("adminPanel") : tx("admin")}
               </Link>
             </nav>
           </motion.div>

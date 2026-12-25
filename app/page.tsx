@@ -50,7 +50,7 @@ const softwareJsonLd = {
       name: "Murtessa Afework",
     },
     ...(app.playStoreUrl ? { installUrl: app.playStoreUrl } : {}),
-    ...(app.windowsDownloadUrl
+    ...(app.windowsDownloadUrl && app.windowsDownloadUrl !== "private"
       ? { downloadUrl: absoluteAsset(app.windowsDownloadUrl) }
       : {}),
   })),

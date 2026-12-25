@@ -295,23 +295,21 @@ Stop the server with Ctrl + C when finished.
 --------------------------------------------------------------------------------
 
 1. Build or copy your installer, e.g. MyApp-Setup-1.0.0.exe
-2. Put it in:
-     public\downloads\
-3. In lib\apps.ts set:
-     windowsDownloadUrl: asset("/downloads/MyApp-Setup-1.0.0.exe")
-4. Commit and push.
+2. Keep paid installers out of public\downloads (that folder is public).
+3. Sign in at /admin/, open the app, and upload the .exe. It is stored privately.
+4. Visitors download only after a valid phrase. The link expires in a few minutes.
 
-Current LandPlot Mapper installer:
-  public\downloads\LandPlotMapper-Setup-1.0.0.exe
-  Live URL:
-  https://dremuafk.github.io/dremus-app/downloads/LandPlotMapper-Setup-1.0.0.exe
+Current LandPlot Mapper installer (local private copy, not on the public site):
+  private\LandPlotMapper-Setup-1.0.0.exe
+  Public app page:
+  https://dremuafk.github.io/dremus-app/apps/landplot-mapper/
 
 
 --------------------------------------------------------------------------------
 9) CONTACT EMAIL
 --------------------------------------------------------------------------------
 
-Visitor messages use mailto to:
+Visitor messages are checked by a Cloud Function and saved for the admin. Direct email still goes to:
   murtessaafework@gmail.com
 
 To change it later, edit CONTACT_EMAIL in:

@@ -115,10 +115,11 @@ export function formatAppLastUpdated(value?: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
+    timeZone: "UTC",
   });
 }
 
@@ -215,6 +216,15 @@ function mapLinks(raw: unknown): AppItem["extraLinks"] {
     .filter((v): v is NonNullable<typeof v> => !!v);
 }
 
+function sanitizeWindowsDownloadUrl(id: string, raw: unknown): string | undefined {
+  const value = raw ? String(raw).trim() : "";
+  if (id === "landplot-mapper") return "private";
+  if (!value) return undefined;
+  if (/github\.io\/.+\/downloads\/.+\.exe/i.test(value)) return undefined;
+  if (/\/downloads\/.+\.exe/i.test(value)) return undefined;
+  return resolvePublicUrl(value);
+}
+
 function mapApp(id: string, data: DocumentData): SiteApp {
   const screenshots = Array.isArray(data.screenshots)
     ? data.screenshots.map((s) => resolveMediaUrl(String(s))).filter(Boolean)
@@ -230,9 +240,7 @@ function mapApp(id: string, data: DocumentData): SiteApp {
     version: String(data.version || ""),
     category: String(data.category || "Apps"),
     platforms: Array.isArray(data.platforms) ? data.platforms : [],
-    windowsDownloadUrl: data.windowsDownloadUrl
-      ? resolvePublicUrl(String(data.windowsDownloadUrl))
-      : undefined,
+    windowsDownloadUrl: sanitizeWindowsDownloadUrl(id, data.windowsDownloadUrl),
     playStoreUrl: data.playStoreUrl ? String(data.playStoreUrl) : undefined,
     webAppUrl: data.webAppUrl
       ? resolvePublicUrl(String(data.webAppUrl))
@@ -307,6 +315,8 @@ export function mergeWithLocalMedia(
       : {}),
     platforms,
     webAppUrl: base.webAppUrl || remote.webAppUrl,
+    windowsDownloadUrl:
+      base.id === "landplot-mapper" ? "private" : remote.windowsDownloadUrl,
     icon: base.icon || remote.icon,
     cover: base.cover || remote.cover,
     screenshots: base.screenshots?.length ? base.screenshots : remote.screenshots,
@@ -468,7 +478,8 @@ export async function saveSiteApp(app: SiteApp): Promise<void> {
     category: rest.category || "Apps",
     platforms: rest.platforms || [],
     accent: rest.accent || "#3d7ea6",
-    windowsDownloadUrl: optionalUrl(rest.windowsDownloadUrl),
+    windowsDownloadUrl:
+      id === "landplot-mapper" ? "private" : optionalUrl(rest.windowsDownloadUrl),
     playStoreUrl: optionalUrl(rest.playStoreUrl),
     webAppUrl: optionalUrl(rest.webAppUrl),
     icon: optionalUrl(rest.icon),
@@ -827,15 +838,6 @@ export async function beginPhraseDownload(rawCode: string, appId: string): Promi
   const code = normalizePhrase(rawCode);
   if (!code) return { ok: false, error: "Enter a download phrase." };
 
-  let ip = "unknown";
-  try {
-    const res = await fetch("https://api.ipify.org?format=json");
-    const json = (await res.json()) as { ip?: string };
-    if (json.ip) ip = json.ip;
-  } catch {
-    /* ignore */
-  }
-
   try {
     const data = await postFunction<{
       ok?: boolean;
@@ -847,17 +849,18 @@ export async function beginPhraseDownload(rawCode: string, appId: string): Promi
     }>("beginPhraseDownload", {
       phraseCode: code,
       appId,
-      ip,
       userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
     });
     if (!data.ok) {
       return { ok: false, error: data.error || "Could not start download." };
     }
-    const rawUrl = data.downloadUrl || data.windowsDownloadUrl || "";
-    const downloadUrl = resolvePublicUrl(
-      rawUrl || undefined,
-      "/downloads/LandPlotMapper-Setup-1.0.0.exe",
-    );
+    const downloadUrl = String(data.downloadUrl || data.windowsDownloadUrl || "").trim();
+    if (!downloadUrl || !/^https:\/\//i.test(downloadUrl)) {
+      return { ok: false, error: "The installer is not available for download yet." };
+    }
+    if (/github\.io\/.+\/downloads\//i.test(downloadUrl) || /\/downloads\/.+\.exe/i.test(downloadUrl)) {
+      return { ok: false, error: "The installer is not available for download yet." };
+    }
     if (!data.reservationId) {
       return { ok: false, error: "Could not start download." };
     }

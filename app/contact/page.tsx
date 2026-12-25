@@ -86,8 +86,9 @@ export default async function ContactPage() {
 
           {email ? (
             <p className="text-[13px] leading-[1.6] text-[#152238]/70 mb-8">
-              Use the form below. When you press Send, Gmail opens in a new tab with the message ready for{" "}
-              <strong className="normal-case">{email}</strong> — review it there and click Send.
+              Use the form below. Messages are checked on the server and saved privately for me
+              to read. You can also write to{" "}
+              <strong className="normal-case">{email}</strong>.
             </p>
           ) : null}
 

@@ -211,7 +211,7 @@ function Banner() {
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={slides[0].icon}
-                        alt=""
+                        alt={slides[0].appName || "App icon"}
                         width={200}
                         height={200}
                         fetchPriority="high"
@@ -257,7 +257,7 @@ function Banner() {
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={slide.icon}
-                          alt=""
+                          alt={slide.appName || "App icon"}
                           width={200}
                           height={200}
                           decoding="async"

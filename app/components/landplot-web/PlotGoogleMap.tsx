@@ -309,6 +309,18 @@ export default function PlotGoogleMap({
         mapRef.current = map;
         tilesRef.current = tiles;
         skipStyleReloadRef.current = true;
+        let tileFails = 0;
+        tiles.on("tileerror", () => {
+          tileFails += 1;
+          if (tileFails === 6) {
+            onToastRef.current?.(
+              navigator.onLine === false
+                ? "You are offline. Map pictures need an internet connection."
+                : "Map pictures could not load. Check your connection and try again.",
+              "warn",
+            );
+          }
+        });
         // First paint as soon as any tile arrives (don't wait for full viewport).
         tiles.once("load", () => {
           if (!cancelled) setTilesPainted(true);

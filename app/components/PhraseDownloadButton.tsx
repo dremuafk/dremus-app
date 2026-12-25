@@ -41,8 +41,8 @@ export default function PhraseDownloadButton({
   const inProgress = app.inProgress === true;
   // LandPlot Mapper installer always requires an admin-issued phrase.
   const needsPhrase =
-    !!app.windowsDownloadUrl &&
-    (app.requiresPhrase || app.id === "landplot-mapper");
+    app.platforms.includes("windows") &&
+    (app.requiresPhrase || app.id === "landplot-mapper" || !!app.windowsDownloadUrl);
 
   function resetForm() {
     setPhrase("");
@@ -75,23 +75,35 @@ export default function PhraseDownloadButton({
 
       // Fetch the installer, then hand it to the browser download UI.
       // (Direct <a download> often fails for cross-origin Storage / CDN URLs.)
-      const response = await fetch(started.downloadUrl);
-      if (!response.ok) {
-        await cancelPhraseDownload(reservationId);
-        reservationId = "";
-        setError("Could not download the installer from the site. Your phrase was not used.");
-        setStatus("");
-        setBusy(false);
-        return;
+      let blob: Blob | null = null;
+      try {
+        const response = await fetch(started.downloadUrl);
+        if (response.ok) blob = await response.blob();
+      } catch {
+        blob = null;
       }
 
-      const blob = await response.blob();
-      if (!blob.size) {
-        await cancelPhraseDownload(reservationId);
+      if (!blob || !blob.size) {
+        // Cross-origin signed URLs may block fetch; opening the short-lived link still downloads.
+        const confirmed = await confirmPhraseDownload(reservationId);
         reservationId = "";
-        setError("The installer file was empty. Your phrase was not used.");
-        setStatus("");
-        setBusy(false);
+        if (!confirmed.ok) {
+          setError(confirmed.error);
+          setStatus("");
+          setBusy(false);
+          return;
+        }
+        const a = document.createElement("a");
+        a.href = started.downloadUrl;
+        a.download = installerFileName(started.downloadUrl);
+        a.rel = "noopener";
+        a.target = "_blank";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => {
+          closeModal();
+        }, 450);
         return;
       }
 
@@ -131,7 +143,7 @@ export default function PhraseDownloadButton({
   }
 
   if (inProgress) return null;
-  if (!app.windowsDownloadUrl) return null;
+  if (!app.platforms.includes("windows") && !app.windowsDownloadUrl) return null;
 
   if (paused) {
     return (
@@ -200,14 +212,20 @@ export default function PhraseDownloadButton({
             </div>
 
             <form onSubmit={onSubmit} className="mt-5 flex flex-col gap-3">
-              <input
-                value={phrase}
-                onChange={(e) => setPhrase(e.target.value)}
-                placeholder="PHRASE-CODE"
-                disabled={busy}
-                className="h-11 rounded-xl border border-[#152238]/20 px-4 text-[#152238] uppercase tracking-wider outline-none focus:border-[#3d7ea6] disabled:opacity-60"
-                autoFocus
-              />
+              <label className="flex flex-col gap-2">
+                <span className="text-[11px] tracking-[0.16em] uppercase text-[#152238]/70">
+                  Phrase code
+                </span>
+                <input
+                  value={phrase}
+                  onChange={(e) => setPhrase(e.target.value)}
+                  placeholder="PHRASE-CODE"
+                  disabled={busy}
+                  autoComplete="off"
+                  className="h-11 rounded-xl border border-[#152238]/20 px-4 text-[#152238] uppercase tracking-wider outline-none focus:border-[#3d7ea6] disabled:opacity-60"
+                  autoFocus
+                />
+              </label>
               {error && <p className="text-sm text-red-700">{error}</p>}
               {status && <p className="text-sm text-emerald-800">{status}</p>}
               <button

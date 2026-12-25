@@ -346,6 +346,7 @@ export default function LandPlotWebApp() {
     return { ...countryMapView(country), countryCode: country.code };
   });
   const [mapSeed, setMapSeed] = useState(0);
+  const [offline, setOffline] = useState(false);
   const [reportPlot, setReportPlot] = useState<ReportInput | null>(null);
   const [exportFolderLabel, setExportFolderLabel] = useState<string | null>(
     null,
@@ -679,6 +680,17 @@ export default function LandPlotWebApp() {
   // Prefetch Leaflet (also started earlier from LandPlotWebLoader).
   useEffect(() => {
     preloadLeaflet();
+  }, []);
+
+  useEffect(() => {
+    const sync = () => setOffline(navigator.onLine === false);
+    sync();
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
   }, []);
 
   // Hydrate picture blobs after first paint so the map isn't blocked.
@@ -1743,6 +1755,15 @@ export default function LandPlotWebApp() {
       className="h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden"
       style={{ background: paper, color: ink }}
     >
+      {offline ? (
+        <div
+          role="status"
+          className="shrink-0 bg-[#8A5A00] text-white text-center text-[12px] px-3 py-2"
+        >
+          You are offline. Saved plots still open on this device. Maps and picture reading need
+          internet.
+        </div>
+      ) : null}
       {tab !== "home" ? (
         <header
           className="sticky top-0 z-20 text-white px-4 py-3 flex items-center justify-between gap-3 shrink-0"
@@ -1775,7 +1796,7 @@ export default function LandPlotWebApp() {
               </button>
             ) : null}
             <a
-              href="../../view/?id=landplot-mapper"
+              href="../../landplot-mapper/"
               className="text-[11px] tracking-[0.12em] uppercase opacity-90 hover:opacity-100"
             >
               ← App page
@@ -2758,7 +2779,7 @@ Addis Ababa`}
                       Version web · 1.0.0 (2026)
                     </p>
                     <a
-                      href="../../view/?id=landplot-mapper"
+                      href="../../landplot-mapper/"
                       className="inline-flex h-11 items-center px-5 rounded-xl text-white text-[12px] font-semibold"
                       style={{ background: ink }}
                     >
