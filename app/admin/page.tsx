@@ -17,6 +17,8 @@ import {
 import { auth, googleProvider, storage } from "@/lib/firebase";
 import { useAuth } from "../components/AuthProvider";
 import InnerPageShell from "../components/InnerPageShell";
+import AppPageEditor from "../components/admin/AppPageEditor";
+import { resolveAppPage } from "@/lib/app-page";
 import {
   bulkCreatePhrases,
   deleteActivation,
@@ -393,6 +395,7 @@ export default function AdminPage() {
         gallery: appForm.gallery || [],
         features: appForm.features || [],
         screenshots: appForm.screenshots || [],
+        page: resolveAppPage(appForm),
       });
       await refresh({ quiet: true });
       return true;
@@ -1678,6 +1681,20 @@ export default function AdminPage() {
                       notes: [],
                       promoVideos: [],
                       extraLinks: [],
+                      page: resolveAppPage({
+                        id: "new",
+                        name: "New app",
+                        tagline: "",
+                        description: "",
+                        version: "1.0.0",
+                        category: "Apps",
+                        screenshots: [],
+                        gallery: [],
+                        features: [],
+                        notes: [],
+                        promoVideos: [],
+                        inProgress: false,
+                      }),
                     })
                   }
                 >
@@ -1701,6 +1718,7 @@ export default function AdminPage() {
                             gallery: app.gallery || [],
                             screenshots: app.screenshots || [],
                             features: app.features || [],
+                            page: resolveAppPage(app),
                           })
                         }
                       >
@@ -2047,6 +2065,11 @@ export default function AdminPage() {
                       Add link
                     </button>
                   </div>
+
+                  <AppPageEditor
+                    app={appForm}
+                    onChange={(page) => setAppForm({ ...appForm, page })}
+                  />
 
                   <div id="app-media-section" className="rounded-xl border border-[#152238]/15 bg-[#f7fafc] p-4 grid gap-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">

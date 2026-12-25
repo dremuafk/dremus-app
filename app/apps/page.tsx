@@ -13,7 +13,7 @@ export default function AppsPage() {
         subtitle="Windows downloads and Google Play links for every product we publish."
       />
 
-      <section className="lg:px-[80px] px-[24px] lg:py-[100px] py-[70px] bg-[#f0f4f8]">
+      <section className="site-motion lg:px-[80px] px-[24px] lg:py-[100px] py-[70px] bg-[#f0f4f8]">
         <AppsCatalog mode="page" />
       </section>
     </InnerPageShell>

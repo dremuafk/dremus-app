@@ -4,30 +4,46 @@ import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppDetailSkeleton } from "../../components/Skeleton";
 import InnerPageShell from "../../components/InnerPageShell";
-import { appDetailPath } from "@/lib/apps";
+import AppDetailPageClient from "../../components/AppDetailPageClient";
+import { appDetailPath, apps } from "@/lib/apps";
 
-function RedirectToStaticApp() {
+function AppViewInner() {
   const params = useSearchParams();
   const router = useRouter();
   const id = (params.get("id") || "").trim();
+  const builtIn = apps.some((app) => app.id === id);
 
   useEffect(() => {
     if (!id) {
       router.replace("/apps/");
       return;
     }
-    router.replace(appDetailPath(id));
-  }, [id, router]);
+    if (builtIn) {
+      router.replace(appDetailPath(id));
+    }
+  }, [id, builtIn, router]);
 
-  return <AppDetailSkeleton />;
+  if (!id || builtIn) {
+    return (
+      <InnerPageShell>
+        <AppDetailSkeleton />
+      </InnerPageShell>
+    );
+  }
+
+  return <AppDetailPageClient id={id} />;
 }
 
 export default function AppViewPage() {
   return (
-    <InnerPageShell>
-      <Suspense fallback={<AppDetailSkeleton />}>
-        <RedirectToStaticApp />
-      </Suspense>
-    </InnerPageShell>
+    <Suspense
+      fallback={
+        <InnerPageShell>
+          <AppDetailSkeleton />
+        </InnerPageShell>
+      }
+    >
+      <AppViewInner />
+    </Suspense>
   );
 }

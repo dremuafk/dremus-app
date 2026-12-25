@@ -268,3 +268,60 @@ select:disabled,
 html[lang="am"] body {
   font-family: var(--font-ethiopic), var(--font-montserrat), sans-serif;
 }
+
+/* Home and app pages: scroll reveal, card lift, icon float, tap press */
+.site-motion [data-rv] {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.6s ease, transform 0.6s ease, box-shadow 0.25s ease;
+}
+.site-motion [data-rv][data-in] {
+  opacity: 1;
+  transform: none;
+}
+.site-motion article,
+.site-motion .site-card,
+.site-motion .app-card {
+  transition: transform 0.25s ease, box-shadow 0.25s ease, opacity 0.6s ease;
+}
+.site-motion article[data-in]:hover,
+.site-motion .site-card[data-in]:hover,
+.site-motion .app-card[data-in]:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.15);
+}
+img.site-icon-float,
+img.app-icon-float {
+  animation: site-icon-float 3s ease-in-out infinite;
+}
+@keyframes site-icon-float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.site-motion a,
+.site-motion button {
+  transition: transform 0.15s ease;
+}
+.site-motion a:active,
+.site-motion button:active {
+  transform: scale(0.95);
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-motion [data-rv],
+  .site-motion [data-rv][data-in],
+  .site-motion article,
+  .site-motion .site-card,
+  .site-motion .app-card,
+  img.site-icon-float,
+  img.app-icon-float,
+  .site-motion a,
+  .site-motion button {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+  .site-motion [data-rv] {
+    opacity: 1;
+  }
+}

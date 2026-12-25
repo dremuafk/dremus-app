@@ -40,9 +40,13 @@ export interface AppItem {
   storyRevision?: number;
 }
 
-/** Public detail URL for an app (static page per product). */
+/** Public detail URL for an app. Built-in apps keep a static page; later admin apps use the view route. */
 export function appDetailPath(id: string): string {
-  return `/apps/${encodeURIComponent(id)}/`;
+  const encoded = encodeURIComponent(id);
+  if (apps.some((app) => app.id === id)) {
+    return `/apps/${encoded}/`;
+  }
+  return `/apps/view/?id=${encoded}`;
 }
 
 export const CONTACT_EMAIL = "murtessaafework@gmail.com";

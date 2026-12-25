@@ -216,7 +216,7 @@ function Banner() {
                         height={200}
                         fetchPriority="high"
                         decoding="async"
-                        className="w-[26vw] max-w-[200px] min-w-[110px] h-auto drop-shadow-2xl opacity-95 rounded-[22%]"
+                        className="site-icon-float w-[26vw] max-w-[200px] min-w-[110px] h-auto drop-shadow-2xl opacity-95 rounded-[22%]"
                       />
                     </div>
                   </div>
@@ -261,7 +261,7 @@ function Banner() {
                           width={200}
                           height={200}
                           decoding="async"
-                          className="w-[26vw] max-w-[200px] min-w-[110px] h-auto drop-shadow-2xl opacity-95 rounded-[22%]"
+                          className="site-icon-float w-[26vw] max-w-[200px] min-w-[110px] h-auto drop-shadow-2xl opacity-95 rounded-[22%]"
                         />
                       </div>
                     </motion.div>

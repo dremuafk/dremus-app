@@ -39,7 +39,7 @@ export default function HeroFirstPaint() {
             height={200}
             fetchPriority="high"
             decoding="async"
-            className="w-[26vw] max-w-[200px] min-w-[110px] h-auto drop-shadow-2xl opacity-95 rounded-[22%]"
+            className="site-icon-float w-[26vw] max-w-[200px] min-w-[110px] h-auto drop-shadow-2xl opacity-95 rounded-[22%]"
           />
         </div>
         <div className="relative z-50 text-center w-full px-[4vw] md:m-0 md:mb-0 mb-[17.5vw]">

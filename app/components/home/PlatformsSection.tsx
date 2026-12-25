@@ -32,7 +32,7 @@ function PlatformsSection() {
 
       <div className="mt-[60px] grid lg:grid-cols-3 grid-cols-1 gap-[40px]">
         {platforms.map((item) => (
-          <div key={item.title} className="border-t border-[#152238]/20 pt-8">
+          <div key={item.title} className="site-card border-t border-[#152238]/20 pt-8">
             <Icon icon={item.icon} className="w-10 h-10 text-[#3d7ea6] mb-6" />
             <h3 className="lg:text-[1.4vw] text-[24px] font-medium text-[#152238]">{item.title}</h3>
             <p className="mt-4 lg:text-[1vw] text-[15px] leading-[1.6] text-[#152238]/80 max-w-[40ch]">

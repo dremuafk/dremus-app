@@ -17,6 +17,11 @@ import {
 import { db, FUNCTIONS_BASE } from "./firebase";
 import { apps as staticApps, type AppItem } from "./apps";
 import { resolveMediaUrl, resolvePublicUrl } from "./paths";
+import {
+  mapAppPage,
+  sanitizeAppPage,
+  type AppPageContent,
+} from "./app-page";
 
 export type SiteApp = AppItem & {
   visible: boolean;
@@ -37,6 +42,8 @@ export type SiteApp = AppItem & {
   lastUpdatedAt?: string;
   /** Internal Firestore save timestamp. */
   updatedAt?: string;
+  /** Editable marketing page sections for this app. */
+  page?: AppPageContent;
 };
 
 export type PcActivation = {
@@ -254,6 +261,21 @@ function mapApp(id: string, data: DocumentData): SiteApp {
     notes: Array.isArray(data.notes) ? data.notes.map(String).filter((n) => n.trim()) : [],
     promoVideos: mapVideos(data.promoVideos),
     extraLinks: mapLinks(data.extraLinks),
+    page: mapAppPage(data.page, {
+      id,
+      name: String(data.name || id),
+      tagline: String(data.tagline || ""),
+      description: String(data.description || ""),
+      version: String(data.version || ""),
+      category: String(data.category || "Apps"),
+      webAppUrl: data.webAppUrl ? String(data.webAppUrl) : undefined,
+      screenshots,
+      gallery,
+      features: Array.isArray(data.features) ? data.features.map(String) : [],
+      notes: Array.isArray(data.notes) ? data.notes.map(String) : [],
+      promoVideos: mapVideos(data.promoVideos),
+      inProgress: data.inProgress === true,
+    }),
     visible: data.visible !== false,
     downloadsPaused: data.downloadsPaused === true,
     inProgress: data.inProgress === true,
@@ -500,6 +522,7 @@ export async function saveSiteApp(app: SiteApp): Promise<void> {
         url: (l.url || "").trim(),
       }))
       .filter((l) => !!l.url),
+    page: sanitizeAppPage(rest.page, { ...rest, id }),
     visible: rest.visible !== false,
     downloadsPaused: !!rest.downloadsPaused,
     inProgress: !!rest.inProgress,

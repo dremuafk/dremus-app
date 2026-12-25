@@ -15,6 +15,7 @@ import CookieConsentBanner from "./components/CookieConsent";
 import DeferredAdSense from "./components/DeferredAdSense";
 import { LanguageProvider } from "./components/LanguageProvider";
 import RouteProgressHost from "./components/RouteProgressHost";
+import SiteMotion from "./components/SiteMotion";
 import SkipLink from "./components/SkipLink";
 import { ogImageUrl } from "@/lib/seo";
 import "./globals.css";
@@ -150,6 +151,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${montserrat.variable} ${ethiopic.variable} antialiased`}>
         <LanguageProvider>
           <SkipLink />
+          <SiteMotion />
           <DeferredAdSense />
           <RouteProgressHost />
           <AuthProvider>

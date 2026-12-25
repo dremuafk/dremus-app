@@ -75,7 +75,7 @@ export default function Home() {
       <HeroFirstPaint />
       <HomeBanner />
 
-      <div className="w-full absolute bg-black mt-[100vh] z-10" data-scroll-extent>
+      <div className="site-motion w-full absolute bg-black mt-[100vh] z-10" data-scroll-extent>
         <IntroSection />
         <DeferredAppsSection />
         <DeferredHomeSections />
