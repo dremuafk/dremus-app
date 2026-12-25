@@ -1,27 +1,24 @@
-export const CONSENT_KEY = "dremu-cookie-consent-v1";
+/** Remembers that the visitor closed the ads notice. Ads still load either way. */
+export const NOTICE_KEY = "dremu-ads-notice-v2";
 
-export type CookieConsent = "accepted" | "rejected";
-
-export function readCookieConsent(): CookieConsent | null {
-  if (typeof window === "undefined") return null;
+export function readAdsNoticeDismissed(): boolean {
+  if (typeof window === "undefined") return false;
   try {
-    const raw = window.localStorage.getItem(CONSENT_KEY);
-    if (raw === "accepted" || raw === "rejected") return raw;
+    return window.localStorage.getItem(NOTICE_KEY) === "seen";
+  } catch {
+    return false;
+  }
+}
+
+export function dismissAdsNotice(): void {
+  try {
+    window.localStorage.setItem(NOTICE_KEY, "seen");
   } catch {
     /* private mode */
   }
-  return null;
 }
 
-export function writeCookieConsent(value: CookieConsent): void {
-  try {
-    window.localStorage.setItem(CONSENT_KEY, value);
-  } catch {
-    /* ignore */
-  }
-  window.dispatchEvent(new Event("dremu-consent"));
-}
-
+/** Ads run for every visitor who stays on the site. */
 export function adsAllowed(): boolean {
-  return readCookieConsent() === "accepted";
+  return true;
 }

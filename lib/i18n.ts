@@ -18,9 +18,8 @@ const en: Dict = {
   skip: "Skip to content",
   cookieTitle: "Cookies and ads",
   cookieBody:
-    "We use essential storage to run this site. Optional ads (Google AdSense, Adsterra, Monetag) load only if you accept. See the privacy policy for details.",
-  accept: "Accept ads",
-  reject: "Essential only",
+    "This site shows ads from Google AdSense, Adsterra, and Monetag while you use it. Those networks may use cookies and similar data. See the privacy policy for details.",
+  cookieOk: "OK",
   backTop: "Back to top",
   notFoundTitle: "Page not found",
   notFoundBody: "That address is not on Dremu's App. Try the home page or the apps catalog.",
@@ -42,9 +41,8 @@ const am: Dict = {
   skip: "ወደ ይዘት ዝለል",
   cookieTitle: "ኩኪዎች እና ማስታወቂያዎች",
   cookieBody:
-    "ይህ ጣቢያ ለመሥራት አስፈላጊ ማከማቻ ይጠቀማል። አማራጭ ማስታወቂያዎች የሚጫኑት ከተቀበሉ ብቻ ነው። ዝርዝር በግላዊነት ፖሊሲው ላይ አለ።",
-  accept: "ማስታወቂያ ተቀበል",
-  reject: "አስፈላጊ ብቻ",
+    "ይህ ጣቢያ ሲጠቀሙ ማስታወቂያዎች ይታያሉ። የማስታወቂያ አውታሮች ኩኪዎችን ሊጠቀሙ ይችላሉ። ዝርዝር በግላዊነት ፖሊሲው ላይ አለ።",
+  cookieOk: "እሺ",
   backTop: "ወደ ላይ",
   notFoundTitle: "ገጹ አልተገኘም",
   notFoundBody: "ያ አድራሻ በድሬሙ መተግበሪያ ላይ የለም። መነሻ ገጹን ወይም የመተግበሪያ ዝርዝሩን ይሞክሩ።",

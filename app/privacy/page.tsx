@@ -43,20 +43,20 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-2xl font-medium">Ads and visitor lookups</h2>
           <p className="mt-3">
-            The free LandPlot Mapper web tool is supported by ads. After you accept cookies we
+            The free LandPlot Mapper web tool is supported by ads. While you use the site we
             may load Google AdSense, and if Google does not fill a slot we may load Adsterra or
             Monetag. Those networks can use cookies, device data, and your IP address to choose
             and measure ads. Adsterra and Monetag are lower-trust networks than AdSense; we use
-            them only as a fallback when a slot stays empty. You can reject ads in the cookie
-            banner and still use the site.
+            them only as a fallback when a slot stays empty. The ads notice tells you this; it
+            does not turn ads off.
           </p>
         </section>
         <section>
           <h2 className="text-2xl font-medium">Cookies and local storage</h2>
           <p className="mt-3">
-            Essential storage remembers cookie choice, language, LandPlot drafts, and similar
-            on-device settings. Ad cookies load only after you accept. You can clear site data
-            in your browser at any time.
+            Essential storage remembers the ads notice, language, LandPlot drafts, and similar
+            on-device settings. Ad networks may also set their own cookies while ads are shown.
+            You can clear site data in your browser at any time.
           </p>
         </section>
         <section>

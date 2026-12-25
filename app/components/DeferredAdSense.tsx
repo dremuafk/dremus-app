@@ -7,7 +7,7 @@ import { adsAllowed } from "@/lib/consent";
 /**
  * Loads AdSense after first paint and only once the user has scrolled
  * or a few seconds have passed — keeps ads working without fighting
- * the home hero for bandwidth. Waits for cookie consent.
+ * the home hero for bandwidth.
  */
 export default function DeferredAdSense() {
   useEffect(() => {
