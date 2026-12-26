@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import {
-  loadAdsterraSocialBar,
+  fullscreenNetworkFrames,
   networkInterstitialVisible,
+  restoreFullscreenNetworkFrames,
+  suppressFullscreenNetworkFrames,
 } from "@/lib/adsterra";
 import { adsAllowed } from "@/lib/consent";
 import { loadMonetagVignette } from "@/lib/monetag";
@@ -40,14 +42,14 @@ export default function WebInterstitialAd() {
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    const already = networkInterstitialVisible();
-    setPhase(already ? "network" : "wait");
-    if (!already) {
-      loadAdsterraSocialBar({ reload: true });
-      loadMonetagVignette({ reload: true });
-    }
+    // Social Bar already injects a full-page iframe for a small card.
+    // That leftover must not count as the export fullscreen ad.
+    const baseline = fullscreenNetworkFrames();
+    suppressFullscreenNetworkFrames(baseline);
+    setPhase("wait");
+    loadMonetagVignette({ reload: true });
 
-    let sawNetwork = already;
+    let sawNetwork = false;
     const started = Date.now();
     const sync = () => {
       if (networkInterstitialVisible()) {
@@ -77,6 +79,7 @@ export default function WebInterstitialAd() {
       document.body.style.overflow = previous;
       window.clearInterval(timer);
       observer.disconnect();
+      restoreFullscreenNetworkFrames();
     };
   }, [open]);
 
@@ -97,10 +100,8 @@ export default function WebInterstitialAd() {
     <div
       className={`fixed inset-0 ${
         network
-          ? "z-[2147482000] bg-transparent pointer-events-none"
-          : waiting
-            ? "z-[2147482500]"
-            : "z-[2147483000]"
+          ? "z-[2147483646] bg-transparent pointer-events-none"
+          : "z-[2147483646]"
       }`}
       style={
         network
@@ -137,7 +138,7 @@ export default function WebInterstitialAd() {
         </div>
       ) : null}
       {canClose ? (
-        <div className="absolute inset-x-0 top-0 z-[2147483646] flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/80 to-transparent pointer-events-auto">
+        <div className="absolute inset-x-0 top-0 z-[2147483647] flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/80 to-transparent pointer-events-auto">
           <p className="text-[12px] uppercase tracking-[0.14em] text-white/85">
             Advertisement
           </p>
@@ -151,7 +152,7 @@ export default function WebInterstitialAd() {
           </button>
         </div>
       ) : (
-        <div className="absolute inset-x-0 top-0 z-[2147483646] flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/80 to-transparent pointer-events-none">
+        <div className="absolute inset-x-0 top-0 z-[2147483647] flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/80 to-transparent pointer-events-none">
           <p className="text-[12px] uppercase tracking-[0.14em] text-white/85">
             Advertisement
           </p>

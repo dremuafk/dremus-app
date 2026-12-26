@@ -8,6 +8,7 @@ import {
 } from "@/lib/adsense";
 import { apps } from "@/lib/apps";
 import { adsAllowed } from "@/lib/consent";
+import { HOUSE_AD_TAB } from "@/lib/landplot-web/ad-click";
 import { houseAdHref, openHouseAd } from "@/lib/landplot-web/house-ad";
 
 const ADSENSE_WAIT_MS = 2400;
@@ -85,8 +86,8 @@ export default function WebInterstitialFill() {
     >
       <a
         href={href}
-        target="_blank"
-        rel="noopener noreferrer sponsored"
+        target={HOUSE_AD_TAB}
+        rel="noreferrer sponsored"
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();

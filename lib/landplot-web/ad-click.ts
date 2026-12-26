@@ -1,6 +1,12 @@
 /** Open an ad landing page in a new focused tab. Never replace the mapper tab. */
 
 const PATCH_FLAG = "data-lp-ad-open-patched";
+const AD_TAB_NAME = "lp-ad-landing";
+const OPEN_DEBOUNCE_MS = 1200;
+
+let lastHref = "";
+let lastOpenedAt = 0;
+let lastWindow: Window | null = null;
 
 function focusWindow(win: Window | null): Window | null {
   if (!win) return null;
@@ -17,21 +23,41 @@ function focusWindow(win: Window | null): Window | null {
   return win;
 }
 
+function recentWindow(href: string): Window | null {
+  if (!lastWindow || lastWindow.closed) return null;
+  if (href !== lastHref) return null;
+  if (Date.now() - lastOpenedAt > OPEN_DEBOUNCE_MS) return null;
+  return lastWindow;
+}
+
 /** Open href in a new tab and move focus there. Returns false only if blocked. */
 export function openAdInNewTab(href: string): boolean {
   if (!href || typeof window === "undefined") return false;
-  const opened = focusWindow(window.open(href, "_blank"));
-  if (opened) return true;
+  const existing = recentWindow(href);
+  if (existing) {
+    focusWindow(existing);
+    return true;
+  }
+  const opened = focusWindow(window.open(href, AD_TAB_NAME));
+  if (opened) {
+    lastHref = href;
+    lastOpenedAt = Date.now();
+    lastWindow = opened;
+    return true;
+  }
   try {
     const link = document.createElement("a");
     link.href = href;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
+    link.target = AD_TAB_NAME;
+    link.rel = "noreferrer";
     link.setAttribute("data-lp-ad-open-helper", "1");
     link.style.display = "none";
     document.body.appendChild(link);
     link.click();
     link.remove();
+    lastHref = href;
+    lastOpenedAt = Date.now();
+    lastWindow = null;
     return true;
   } catch {
     return false;
@@ -81,10 +107,10 @@ export function installAdOpenPatch(): () => void {
   const original = window.open.bind(window);
   window.open = ((url?: string | URL, target?: string, features?: string) => {
     if (looksLikeAdNavigation(url) && (!target || target === "_self" || target === "_top" || target === "_parent")) {
-      return focusWindow(original(url as string, "_blank", features));
+      return focusWindow(original(url as string, AD_TAB_NAME, features));
     }
     if (!target || target === "_blank") {
-      return focusWindow(original(url as string, "_blank", features));
+      return focusWindow(original(url as string, target || "_blank", features));
     }
     return original(url as string, target, features);
   }) as typeof window.open;
@@ -114,3 +140,5 @@ export function installAdOpenPatch(): () => void {
     document.documentElement.removeAttribute(PATCH_FLAG);
   };
 }
+
+export const HOUSE_AD_TAB = AD_TAB_NAME;

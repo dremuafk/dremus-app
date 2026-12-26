@@ -15,6 +15,7 @@ import {
   hasAdsterra,
 } from "@/lib/adsterra";
 import { apps } from "@/lib/apps";
+import { HOUSE_AD_TAB } from "@/lib/landplot-web/ad-click";
 import { houseAdHref, openHouseAd } from "@/lib/landplot-web/house-ad";
 import { asset } from "@/lib/paths";
 import { adsAllowed } from "@/lib/consent";
@@ -197,8 +198,8 @@ function HouseAd({
   return (
     <a
       href={copy.href}
-      target="_blank"
-      rel="noopener noreferrer sponsored"
+      target={HOUSE_AD_TAB}
+      rel="noreferrer sponsored"
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();

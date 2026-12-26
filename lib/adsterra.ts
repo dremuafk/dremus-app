@@ -87,30 +87,64 @@ function overlayStack(el: Element): { layered: boolean; z: number } {
   return { layered, z: maxZ };
 }
 
+const EXPORT_SUPPRESSED_ATTR = "data-lp-export-suppressed";
+
+function isNetworkOverlayFrame(el: HTMLIFrameElement): boolean {
+  if (el.closest("[data-lp-interstitial]")) return false;
+  if (el.closest("[data-lp-ad-slot], [data-lp-ad-adsterra]")) return false;
+  if (el.getAttribute(EXPORT_SUPPRESSED_ATTR) === "1") return false;
+  const box = visibleBox(el);
+  if (!box) return false;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  // Monetag vignette uses a full-page iframe. Adsterra Social Bar also
+  // injects a full-page iframe, even when the visible creative is a card.
+  const coversPage = box.width >= vw * 0.7 && box.height >= vh * 0.55;
+  if (!coversPage) return false;
+  const stack = overlayStack(el);
+  if (!stack.layered && stack.z < 10000) return false;
+  return true;
+}
+
+/** Full-page network iframes currently covering the mapper. */
+export function fullscreenNetworkFrames(): HTMLIFrameElement[] {
+  if (typeof document === "undefined") return [];
+  return [...document.querySelectorAll("iframe")].filter(isNetworkOverlayFrame);
+}
+
 /** True when a network interstitial / vignette is covering the page. */
 export function networkInterstitialVisible(): boolean {
   if (typeof document === "undefined") return false;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   if (vw < 8 || vh < 8) return false;
+  return fullscreenNetworkFrames().length > 0;
+}
 
-  return [...document.querySelectorAll("iframe")].some((el) => {
-    if (el.closest("[data-lp-interstitial]")) return false;
-    if (el.closest("[data-lp-ad-slot], [data-lp-ad-adsterra]")) return false;
-    const box = visibleBox(el);
-    if (!box) return false;
-    // Monetag vignette uses a full-page iframe. Adsterra interstitial
-    // creatives cover about 45–80% of the viewport.
-    const coversPage = box.width >= vw * 0.7 && box.height >= vh * 0.55;
-    const interstitialCard =
-      box.width >= vw * 0.45 &&
-      box.height >= vh * 0.35 &&
-      box.width * box.height >= vw * vh * 0.18;
-    if (!coversPage && !interstitialCard) return false;
-    const stack = overlayStack(el);
-    if (!stack.layered && stack.z < 10000) return false;
-    return coversPage || interstitialCard;
-  });
+/**
+ * Social Bar uses a max z-index full-page iframe. Hide those leftovers
+ * during export so the loading screen and house ad can sit on top.
+ */
+export function suppressFullscreenNetworkFrames(
+  frames: Iterable<HTMLIFrameElement> = fullscreenNetworkFrames(),
+): void {
+  for (const frame of frames) {
+    frame.setAttribute(EXPORT_SUPPRESSED_ATTR, "1");
+    frame.style.setProperty("visibility", "hidden", "important");
+    frame.style.setProperty("pointer-events", "none", "important");
+  }
+}
+
+export function restoreFullscreenNetworkFrames(): void {
+  if (typeof document === "undefined") return;
+  document
+    .querySelectorAll(`iframe[${EXPORT_SUPPRESSED_ATTR}="1"]`)
+    .forEach((node) => {
+      const frame = node as HTMLIFrameElement;
+      frame.removeAttribute(EXPORT_SUPPRESSED_ATTR);
+      frame.style.removeProperty("visibility");
+      frame.style.removeProperty("pointer-events");
+    });
 }
 
 /** @deprecated Use networkInterstitialVisible. */
