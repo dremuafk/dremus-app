@@ -736,7 +736,7 @@ export default function AdminPage() {
 
   return (
     <InnerPageShell bare>
-      <div className="min-h-screen bg-[#f0f4f8] text-[#152238] relative">
+      <div className="admin-panel min-h-screen bg-[#f0f4f8] text-[#152238] relative">
       {busy && (
         <div
           className={`fixed left-5 z-[95] rounded-2xl bg-[#152238] text-white px-4 py-3 shadow-lg text-sm flex items-center gap-2 pointer-events-none ${
@@ -813,7 +813,7 @@ export default function AdminPage() {
         {error && <p className="mb-3 text-sm text-red-700">{error}</p>}
 
         {tab === "phrases" && (
-          <section className="grid lg:grid-cols-2 gap-6">
+          <section className="grid lg:grid-cols-2 gap-6 items-start">
             <div className="bg-white rounded-2xl p-5 shadow-sm">
               <h2 className="text-lg font-medium">
                 {phraseForm.id ? "Edit phrase" : "Generate one-time phrases"}
@@ -1651,7 +1651,7 @@ export default function AdminPage() {
         )}
 
         {tab === "apps" && (
-          <section className="grid lg:grid-cols-2 gap-6">
+          <section className="grid lg:grid-cols-2 gap-6 items-start">
             <div className="bg-white rounded-2xl p-5 shadow-sm">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-lg font-medium">{appForm ? "Edit app" : "Select an app"}</h2>
@@ -2390,7 +2390,7 @@ export default function AdminPage() {
               )}
             </div>
 
-            <div className="bg-white rounded-2xl p-5 shadow-sm grid gap-4">
+            <div className="bg-white rounded-2xl p-5 shadow-sm grid gap-4 content-start">
               <div>
                 <h2 className="text-lg font-medium">Home page apps & hero</h2>
                 <p className="mt-1 text-sm opacity-70">
@@ -2400,8 +2400,8 @@ export default function AdminPage() {
                 </p>
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-3">
-                <label className="grid gap-1 text-sm">
+              <div className="grid sm:grid-cols-2 gap-3 content-start">
+                <label className="grid gap-1 text-sm content-start">
                   <span className="opacity-70">Apps shown on home</span>
                   <input
                     type="number"
@@ -2418,7 +2418,7 @@ export default function AdminPage() {
                   />
                   <span className="text-xs opacity-60">0 = show all visible apps</span>
                 </label>
-                <label className="grid gap-1 text-sm">
+                <label className="grid gap-1 text-sm content-start">
                   <span className="opacity-70">Hero seconds per slide</span>
                   <input
                     type="number"
@@ -2434,7 +2434,7 @@ export default function AdminPage() {
                     }
                   />
                 </label>
-                <label className="grid gap-1 text-sm">
+                <label className="grid gap-1 text-sm content-start">
                   <span className="opacity-70">Max hero slides</span>
                   <input
                     type="number"
@@ -2451,7 +2451,7 @@ export default function AdminPage() {
                   />
                   <span className="text-xs opacity-60">0 = no cap</span>
                 </label>
-                <label className="grid gap-1 text-sm">
+                <label className="grid gap-1 text-sm content-start">
                   <span className="opacity-70">Extra screenshots per app</span>
                   <input
                     type="number"
@@ -3096,7 +3096,7 @@ export default function AdminPage() {
 
         {tab === "partners" && (
           <section className="admin-partners max-w-4xl w-full min-w-0">
-            <div className="bg-white rounded-2xl p-5 shadow-sm grid gap-4 overflow-hidden">
+            <div className="bg-white rounded-2xl p-5 shadow-sm grid gap-4 content-start overflow-hidden">
               <h2 className="text-lg font-medium">Home partners strip</h2>
               <p className="text-sm opacity-70">
                 Controls the sliding company logos under Platforms on the home page. Save to update

@@ -156,6 +156,12 @@ html {
   box-sizing: border-box;
 }
 
+/* Stretched admin columns must not pull labels, inputs, and hints apart. */
+.admin-panel .grid,
+.admin-panel label.grid {
+  align-content: start;
+}
+
 .partners-tile {
   width: var(--partner-w, 180px);
   min-height: var(--partner-h, 180px);
