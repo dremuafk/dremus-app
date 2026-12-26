@@ -38,16 +38,84 @@ export const ADSTERRA_SOCIAL_BAR_SRC =
 
 const SOCIAL_BAR_ATTR = "data-lp-adsterra-social";
 
-/** Load the Social Bar script once, on the mapper export interstitial. */
-export function loadAdsterraSocialBar(): void {
+export function hasAdsterraSocialBar(): boolean {
+  return ADSTERRA_SOCIAL_BAR_KEY.length > 8;
+}
+
+/** Load the Social Bar / interstitial script. Pass reload to request it again on export. */
+export function loadAdsterraSocialBar(opts?: { reload?: boolean }): void {
   if (typeof document === "undefined") return;
-  if (!ADSTERRA_SOCIAL_BAR_KEY) return;
-  if (document.querySelector(`script[${SOCIAL_BAR_ATTR}="1"]`)) return;
+  if (!hasAdsterraSocialBar()) return;
+  const existing = document.querySelector(`script[${SOCIAL_BAR_ATTR}="1"]`);
+  if (existing && !opts?.reload) return;
+  document
+    .querySelectorAll(`script[${SOCIAL_BAR_ATTR}="1"]`)
+    .forEach((node) => node.remove());
   const script = document.createElement("script");
   script.setAttribute(SOCIAL_BAR_ATTR, "1");
   script.setAttribute("data-cfasync", "false");
   script.src = ADSTERRA_SOCIAL_BAR_SRC;
   document.body.appendChild(script);
+}
+
+function visibleBox(el: Element): DOMRect | null {
+  const style = window.getComputedStyle(el);
+  if (style.display === "none" || style.visibility === "hidden") return null;
+  if (Number.parseFloat(style.opacity || "1") < 0.05) return null;
+  const box = el.getBoundingClientRect();
+  if (box.width < 8 || box.height < 8) return null;
+  return box;
+}
+
+/** Highest overlay stacking among an element and its ancestors. */
+function overlayStack(el: Element): { layered: boolean; z: number } {
+  let node: Element | null = el;
+  let layered = false;
+  let maxZ = 0;
+  while (node && node !== document.documentElement) {
+    const style = window.getComputedStyle(node);
+    if (style.display === "none" || style.visibility === "hidden") {
+      return { layered: false, z: 0 };
+    }
+    if (style.position === "fixed" || style.position === "sticky") {
+      layered = true;
+    }
+    const z = Number.parseInt(style.zIndex, 10);
+    if (Number.isFinite(z) && z > maxZ) maxZ = z;
+    node = node.parentElement;
+  }
+  return { layered, z: maxZ };
+}
+
+/** True when a network interstitial / vignette is covering the page. */
+export function networkInterstitialVisible(): boolean {
+  if (typeof document === "undefined") return false;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  if (vw < 8 || vh < 8) return false;
+
+  return [...document.querySelectorAll("iframe")].some((el) => {
+    if (el.closest("[data-lp-interstitial]")) return false;
+    if (el.closest("[data-lp-ad-slot], [data-lp-ad-adsterra]")) return false;
+    const box = visibleBox(el);
+    if (!box) return false;
+    // Monetag vignette uses a full-page iframe. Adsterra interstitial
+    // creatives cover about 45–80% of the viewport.
+    const coversPage = box.width >= vw * 0.7 && box.height >= vh * 0.55;
+    const interstitialCard =
+      box.width >= vw * 0.45 &&
+      box.height >= vh * 0.35 &&
+      box.width * box.height >= vw * vh * 0.18;
+    if (!coversPage && !interstitialCard) return false;
+    const stack = overlayStack(el);
+    if (!stack.layered && stack.z < 10000) return false;
+    return coversPage || interstitialCard;
+  });
+}
+
+/** @deprecated Use networkInterstitialVisible. */
+export function adsterraFullscreenVisible(): boolean {
+  return networkInterstitialVisible();
 }
 
 export function adsterraKeyFor(kind: AdsterraSlotKind): string {

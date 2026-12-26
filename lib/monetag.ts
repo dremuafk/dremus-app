@@ -7,6 +7,9 @@
  *
  * We only support Vignette (overlay with a Close button) — never popunder/push.
  * Paste the numeric zone id from Monetag → Zones → Get tag.
+ *
+ * Official tag is inserted near the end of the page. Export requests the
+ * vignette again if it is not already covering the screen.
  */
 
 export const MONETAG_VIGNETTE_ZONE =
@@ -19,4 +22,26 @@ export const MONETAG_SCRIPT_SRC =
 
 export function hasMonetagVignette(): boolean {
   return /^\d{4,}$/.test(MONETAG_VIGNETTE_ZONE);
+}
+
+const MONETAG_ATTR = "data-lp-monetag";
+
+/** Load Monetag Vignette. Pass reload to request another fullscreen overlay on export. */
+export function loadMonetagVignette(opts?: { reload?: boolean }): void {
+  if (typeof document === "undefined") return;
+  if (!hasMonetagVignette()) return;
+  const existing = document.querySelector(`script[${MONETAG_ATTR}]`);
+  if (existing && !opts?.reload) return;
+  document
+    .querySelectorAll(`script[${MONETAG_ATTR}]`)
+    .forEach((node) => node.remove());
+  const script = document.createElement("script");
+  // Official Monetag snippet uses the bare vignette URL and data-zone.
+  script.src = MONETAG_SCRIPT_SRC;
+  script.async = true;
+  script.setAttribute("data-zone", MONETAG_VIGNETTE_ZONE);
+  script.setAttribute(MONETAG_ATTR, "1");
+  script.dataset.zone = MONETAG_VIGNETTE_ZONE;
+  script.dataset.lpMonetag = "1";
+  (document.body || document.documentElement).appendChild(script);
 }

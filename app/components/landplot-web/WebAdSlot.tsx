@@ -14,7 +14,8 @@ import {
   adsterraSizeFor,
   hasAdsterra,
 } from "@/lib/adsterra";
-import { appDetailPath, apps } from "@/lib/apps";
+import { apps } from "@/lib/apps";
+import { houseAdHref, openHouseAd } from "@/lib/landplot-web/house-ad";
 import { asset } from "@/lib/paths";
 import { adsAllowed } from "@/lib/consent";
 
@@ -75,6 +76,23 @@ function alreadyFilled(ins: Element | null): boolean {
   return false;
 }
 
+function adsterraFilled(host: Element | null): boolean {
+  const frame = host?.querySelector("[data-lp-ad-adsterra] iframe") as
+    | HTMLIFrameElement
+    | null;
+  if (!frame) return false;
+  try {
+    const doc = frame.contentDocument;
+    if (!doc?.body) return false;
+    return Boolean(
+      doc.querySelector("iframe, img, a, ins, canvas") ||
+        doc.body.children.length > 2,
+    );
+  } catch {
+    return frame.getBoundingClientRect().height > 20;
+  }
+}
+
 function monogramFor(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length >= 2) {
@@ -87,26 +105,17 @@ function creativeFromApp(
   app: (typeof apps)[number],
   variant: "default" | "windows" = "default",
 ): HouseCreative {
-  const windowsHref =
-    app.windowsDownloadUrl && app.windowsDownloadUrl !== "private"
-      ? app.windowsDownloadUrl
-      : asset(appDetailPath(app.id));
   if (variant === "windows" && app.windowsDownloadUrl) {
     return {
       brand: `${app.name} for Windows`,
       line: app.tagline,
       cta: "Download",
-      href: windowsHref,
+      href: houseAdHref(app, "windows"),
       iconSrc: app.icon,
       monogram: monogramFor(app.name),
     };
   }
-  const href =
-    app.playStoreUrl ||
-    (app.windowsDownloadUrl && app.windowsDownloadUrl !== "private"
-      ? app.windowsDownloadUrl
-      : "") ||
-    asset(appDetailPath(app.id));
+  const href = houseAdHref(app);
   const cta = app.playStoreUrl
     ? "Get app"
     : app.windowsDownloadUrl
@@ -190,6 +199,11 @@ function HouseAd({
       href={copy.href}
       target="_blank"
       rel="noopener noreferrer sponsored"
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openHouseAd(copy.href);
+      }}
       className={`mx-auto relative overflow-hidden overscroll-none rounded-md border border-[#d5cbb8] shadow-sm block no-underline ${className}`}
       style={{
         width: isVertical ? width : "100%",
@@ -439,6 +453,7 @@ export default function WebAdSlot({
   // House first so the slot is never empty while AdSense is “Getting ready”.
   const [mode, setMode] = useState<"house" | "adsense" | "adsterra">("house");
   const [probing, setProbing] = useState(false);
+  const [networkFilled, setNetworkFilled] = useState(false);
   const stretch = fillRail && slot === "vertical";
 
   // After mount: try AdSense, else Adsterra. Wait for map first paint to settle
@@ -578,6 +593,41 @@ export default function WebAdSlot({
     };
   }, [canAdSense, mode, unit, insKey, slot]);
 
+  useEffect(() => {
+    if (mode === "house") {
+      setNetworkFilled(false);
+      return;
+    }
+    const host = hostRef.current;
+    if (!host) return;
+    let cancelled = false;
+    const check = () => {
+      if (cancelled) return;
+      if (mode === "adsense") {
+        setNetworkFilled(alreadyFilled(host.querySelector("ins.adsbygoogle")));
+        return;
+      }
+      if (mode === "adsterra") {
+        setNetworkFilled(adsterraFilled(host));
+      }
+    };
+    check();
+    const poll = window.setInterval(check, 400);
+    const fallback = window.setTimeout(() => {
+      if (cancelled) return;
+      check();
+      if (mode === "adsterra" && !adsterraFilled(host)) {
+        setMode("house");
+        setNetworkFilled(false);
+      }
+    }, 2800);
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+      window.clearTimeout(fallback);
+    };
+  }, [mode, slot]);
+
   if (collapseUntilReady && !canAdSense && mode === "house") {
     return null;
   }
@@ -601,15 +651,16 @@ export default function WebAdSlot({
         height: isBanner ? 90 : stretch ? "100%" : height,
         maxHeight: isBanner ? 90 : stretch ? "none" : height,
         background: "#f3eee6",
-        touchAction: "none",
+        touchAction: "manipulation",
       }}
       data-lp-ad-slot={slot}
       data-lp-ad-unit={unit || undefined}
       data-lp-ad-mode={mode}
+      data-lp-ad-filled={networkFilled ? "1" : "0"}
     >
       <div
         className={`absolute inset-0 z-0 ${
-          showAdSense || showAdsterra ? "pointer-events-none opacity-90" : ""
+          networkFilled ? "pointer-events-none opacity-90" : ""
         }`}
       >
         <HouseAd
@@ -631,6 +682,8 @@ export default function WebAdSlot({
             minWidth: isBanner ? "320px" : isVertical ? `${width}px` : "250px",
             minHeight: isBanner ? "90px" : `${height}px`,
             maxHeight: isBanner ? "90px" : `${height}px`,
+            pointerEvents: networkFilled ? "auto" : "none",
+            opacity: networkFilled ? 1 : 0,
           }}
           data-ad-client={client}
           data-ad-slot={unit}
@@ -644,7 +697,7 @@ export default function WebAdSlot({
           slot={slot}
           fillRail={fillRail}
           embed
-          className="z-[1]"
+          className={`z-[1] ${networkFilled ? "" : "pointer-events-none opacity-0"}`}
         />
       ) : null}
     </div>

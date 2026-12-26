@@ -13,6 +13,7 @@ import { CONTACT_EMAIL, CONTACT_TELEGRAM } from "@/lib/apps";
 import { AuthProvider } from "./components/AuthProvider";
 import CookieConsentBanner from "./components/CookieConsent";
 import DeferredAdSense from "./components/DeferredAdSense";
+import DeferredAdsterraSocialBar from "./components/DeferredAdsterraSocialBar";
 import { LanguageProvider } from "./components/LanguageProvider";
 import RouteProgressHost from "./components/RouteProgressHost";
 import SiteMotion from "./components/SiteMotion";
@@ -153,6 +154,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <SkipLink />
           <SiteMotion />
           <DeferredAdSense />
+          <DeferredAdsterraSocialBar />
           <RouteProgressHost />
           <AuthProvider>
             <div id="main">{children}</div>
