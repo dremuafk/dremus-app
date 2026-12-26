@@ -234,7 +234,10 @@ export async function verifyFolderWritable(dir: DirHandle): Promise<boolean> {
   }
 }
 
+let pickerBlocked = false;
+
 async function showPicker(): Promise<DirHandle | null> {
+  pickerBlocked = false;
   if (!supportsDirectoryPicker()) return null;
   try {
     const w = window as unknown as {
@@ -251,6 +254,14 @@ async function showPicker(): Promise<DirHandle | null> {
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
+      return null;
+    }
+    // PDF building is async, so Chrome may refuse the folder picker without a fresh click.
+    if (
+      err instanceof DOMException &&
+      (err.name === "NotAllowedError" || err.name === "SecurityError")
+    ) {
+      pickerBlocked = true;
       return null;
     }
     throw err;
@@ -271,7 +282,7 @@ export async function chooseExportFolder(): Promise<ChooseFolderResult> {
     return { status: "unsupported" };
   }
   const dir = await showPicker();
-  if (!dir) return { status: "cancelled" };
+  if (!dir) return pickerBlocked ? { status: "unsupported" } : { status: "cancelled" };
 
   const permitted = await ensureWritePermission(dir);
   if (!permitted) {

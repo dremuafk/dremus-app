@@ -341,11 +341,11 @@ export default function PlotDetailView({
             onClick={() => onSave(plot)}
             className="w-full h-11 rounded-xl border text-[13px] font-semibold inline-flex items-center justify-center gap-2"
             style={{ borderColor: ink, color: ink }}
-            title="Save on this computer"
+            title="Save"
             busyLabel="Saving…"
           >
             <Icon icon="mdi:content-save-outline" className="w-5 h-5" />
-            Save on this computer
+            Save
           </ActionButton>
           <ActionButton
             onClick={() => onEditCoordinates(plot)}

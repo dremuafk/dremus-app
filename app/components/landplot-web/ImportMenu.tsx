@@ -33,7 +33,7 @@ const ITEMS: {
   {
     id: "files",
     label: "Import files",
-    accept: ".csv,.txt,.tsv,.kml,.kmz,.xlsx,.xls,image/*",
+    accept: ".csv,.txt,.tsv,.kml,.kmz,.xlsx,.xls,.zip,.lpkg,.json,image/*",
     multiple: true,
   },
   {
@@ -63,7 +63,7 @@ const ITEMS: {
   {
     id: "package",
     label: "Import saved plots",
-    accept: ".json,.zip,.csv",
+    accept: ".json,.zip,.csv,.lpkg",
     multiple: true,
   },
 ];

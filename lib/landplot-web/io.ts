@@ -49,6 +49,7 @@ export type ExportPlot = {
   /** ARGB int (Flutter) or CSS hex string. */
   fillColor?: number | string;
   strokeColor?: number | string;
+  pictures?: string[];
 };
 
 export type ImportedRecord = {
@@ -59,6 +60,7 @@ export type ImportedRecord = {
   crs: CoordinateSettings | null;
   fillColor?: number | string;
   strokeColor?: number | string;
+  pictures?: string[];
 };
 
 export type ExportFileKind = "csv" | "kml" | "kmz" | "xlsx";
@@ -105,7 +107,8 @@ export function settingsToPackageJson(
           ? "epsg-1100"
           : "epsg-1103"
         : null,
-    linearUnit: "meters",
+    linearUnit:
+      crs.linearUnit === "internationalFeet" ? "internationalFeet" : "meters",
   };
 }
 
@@ -136,15 +139,26 @@ export function settingsFromPackageJson(
     json.hemisphere === "south" || json.hemisphere === "S" ? "S" : "N";
   const shift =
     typeof json.transformationId === "string" ? json.transformationId : null;
+  const linearUnit =
+    json.linearUnit === "internationalFeet" ? "internationalFeet" : "meters";
   if (projection === "geographic") {
-    return makeGeographic(datum, datum === "adindan" ? shift ?? "epsg-1103" : null);
+    return {
+      ...makeGeographic(
+        datum,
+        datum === "adindan" ? shift ?? "epsg-1103" : null,
+      ),
+      linearUnit,
+    };
   }
-  return makeUtm(
-    datum,
-    zone,
-    hemi,
-    datum === "adindan" ? shift ?? "epsg-1103" : null,
-  );
+  return {
+    ...makeUtm(
+      datum,
+      zone,
+      hemi,
+      datum === "adindan" ? shift ?? "epsg-1103" : null,
+    ),
+    linearUnit,
+  };
 }
 
 export function plotPackageJson(plot: ExportPlot): Record<string, unknown> {
@@ -200,7 +214,43 @@ function recordFromPackage(
       typeof decoded.strokeColor === "string"
         ? decoded.strokeColor
         : undefined,
+    pictures: Array.isArray(decoded.pictures)
+      ? decoded.pictures.filter((p): p is string => typeof p === "string")
+      : undefined,
   };
+}
+
+function dataUrlToBytes(dataUrl: string): Uint8Array | null {
+  const match = /^data:([^;,]+)?(?:;charset=[^;,]+)?;base64,(.+)$/i.exec(
+    dataUrl.trim(),
+  );
+  if (!match) return null;
+  try {
+    const binary = atob(match[2]);
+    const out = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+function bytesToDataUrl(bytes: Uint8Array, mime = "image/jpeg"): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return `data:${mime};base64,${btoa(binary)}`;
+}
+
+function mimeForImageName(name: string): string {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".gif")) return "image/gif";
+  return "image/jpeg";
+}
+
+function safeImageStem(name: string): string {
+  return name.replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 40) || "plot";
 }
 
 /** PC `TableExportService.csv` — comment header + LandPlot marker + 5 columns. */
@@ -429,14 +479,44 @@ export function plotToKmz(plot: ExportPlot): Uint8Array {
 }
 
 export function plotsPackageZip(plots: ExportPlot[]): Uint8Array {
-  const records = plots.map((p) => plotPackageJson(p));
-  const payload = JSON.stringify({ plots: records });
-  return zipSync({
-    "plots.json": strToU8(payload),
+  const files: Record<string, Uint8Array> = {};
+  const records = plots.map((plot, plotIndex) => {
+    const json = plotPackageJson(plot);
+    const names: string[] = [];
+    const pictures = plot.pictures ?? [];
+    pictures.forEach((src, index) => {
+      const bytes = dataUrlToBytes(src);
+      if (!bytes?.length) return;
+      const imageName = `images/${safeImageStem(plot.name)}-${plotIndex + 1}-${index + 1}.jpg`;
+      files[imageName] = bytes;
+      names.push(imageName);
+    });
+    if (names.length) {
+      json.image = names[0];
+      json.images = names;
+    }
+    return json;
   });
+  files["plots.json"] = strToU8(JSON.stringify({ plots: records }));
+  return zipSync(files);
 }
 
-function triggerAnchorDownload(blob: Blob, filename: string) {
+async function triggerAnchorDownload(blob: Blob, filename: string) {
+  const file = new File([blob], filename, {
+    type: blob.type || "application/octet-stream",
+  });
+  const nav = navigator as Navigator & {
+    canShare?: (data: ShareData) => boolean;
+    share?: (data: ShareData) => Promise<void>;
+  };
+  if (typeof nav.share === "function" && nav.canShare?.({ files: [file] })) {
+    try {
+      await nav.share({ files: [file], title: filename });
+      return;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+    }
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -451,7 +531,10 @@ async function saveExportBlob(blob: Blob, filename: string) {
     const { saveBlobToDownloadFolder, supportsDirectoryPicker } = await import(
       "@/lib/landplot-web/download-folder"
     );
-    if (supportsDirectoryPicker()) {
+    const activation = (
+      navigator as Navigator & { userActivation?: { isActive: boolean } }
+    ).userActivation;
+    if (supportsDirectoryPicker() && activation?.isActive !== false) {
       const result = await saveBlobToDownloadFolder(blob, filename);
       if (result.status === "saved" || result.status === "cancelled") {
         return result.status;
@@ -463,7 +546,7 @@ async function saveExportBlob(blob: Blob, filename: string) {
   } catch {
     /* fall through */
   }
-  triggerAnchorDownload(blob, filename);
+  await triggerAnchorDownload(blob, filename);
   return "downloaded" as const;
 }
 
@@ -796,7 +879,21 @@ export function parsePackageZip(bytes: Uint8Array): ImportedRecord[] {
     const out: ImportedRecord[] = [];
     for (const item of list) {
       const rec = recordFromPackage(item);
-      if (rec) out.push(rec);
+      if (!rec) continue;
+      const names = Array.isArray(item.images)
+        ? item.images.filter((n): n is string => typeof n === "string")
+        : typeof item.image === "string"
+          ? [item.image]
+          : [];
+      const pictures: string[] = [];
+      for (const name of names) {
+        const bytes =
+          files[name] ||
+          files[Object.keys(files).find((k) => k.endsWith(name)) ?? ""];
+        if (bytes?.length) pictures.push(bytesToDataUrl(bytes, mimeForImageName(name)));
+      }
+      if (pictures.length) rec.pictures = pictures;
+      out.push(rec);
     }
     return out;
   } catch {
@@ -1023,7 +1120,7 @@ export type ParsedImportFile = {
 
 /**
  * Auto-detect phone/PC outputs by extension + magic bytes.
- * Handles .xlsx/.xls, .kmz, .kml, .csv/.txt, package .zip/.json.
+ * Handles .xlsx/.xls, .kmz, .kml, .csv/.txt, package .zip/.json/.lpkg.
  */
 export function parseAnyPlotBytes(
   bytes: Uint8Array,
@@ -1049,6 +1146,7 @@ export function parseAnyPlotBytes(
     (isXlsxExt ||
       (!lower.endsWith(".kmz") &&
         !lower.endsWith(".zip") &&
+        !lower.endsWith(".lpkg") &&
         !/plots\.json/i.test(text.slice(0, 200))));
 
   if (isXlsxExt || (looksXlsxZip && isXlsxExt)) {
@@ -1061,7 +1159,7 @@ export function parseAnyPlotBytes(
     return { ...parsed, kind: "kmz" };
   }
 
-  if (lower.endsWith(".zip") || (isZip && !isXlsxExt)) {
+  if (lower.endsWith(".zip") || lower.endsWith(".lpkg") || (isZip && !isXlsxExt)) {
     const records = parsePackageZip(bytes);
     if (records.length) {
       return {

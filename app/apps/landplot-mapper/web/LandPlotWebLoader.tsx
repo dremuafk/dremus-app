@@ -2,6 +2,8 @@
 
 import dynamic from "next/dynamic";
 import DeferredMonetag from "@/app/components/DeferredMonetag";
+import InstallWebAppHint from "@/app/components/landplot-web/InstallWebAppHint";
+import WebInterstitialAd from "@/app/components/landplot-web/WebInterstitialAd";
 import { preloadLeaflet } from "@/lib/landplot-web/leaflet-loader";
 
 // Start Leaflet + Google tile DNS while the app chunk is still downloading.
@@ -40,6 +42,8 @@ export default function LandPlotWebLoader() {
     <>
       <DeferredMonetag />
       <LandPlotWebApp />
+      <WebInterstitialAd />
+      <InstallWebAppHint />
     </>
   );
 }

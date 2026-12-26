@@ -25,7 +25,7 @@ import {
   isGeographic,
   sameCrs,
   systemsForCountry,
-  utmFromLngLat,
+  utmZoneKeepingDatum,
   type CoordinateSettings,
   type CountryRegion,
 } from "@/lib/landplot-web/crs";
@@ -57,12 +57,17 @@ import AppToast, {
 } from "./AppToast";
 import WebAdSlot from "./WebAdSlot";
 import ActionButton from "./ActionButton";
+import WebNotifications from "./WebNotifications";
+import PasteCoordinatesPanel from "./PasteCoordinatesPanel";
+import { deviceCopy } from "@/lib/landplot-web/device-copy";
+import { showWebInterstitial } from "@/lib/landplot-web/web-interstitial";
 
 const SAVE_FILE_KINDS = [
   ["kml", "Save KML"],
   ["csv", "Save CSV"],
   ["xlsx", "Save Excel"],
   ["kmz", "Save KMZ"],
+  ["package", "Save saved plots"],
 ] as const;
 
 /** Heavy panels — keep them out of the home-map first paint chunk. */
@@ -327,6 +332,7 @@ export default function LandPlotWebApp() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [savedQuery, setSavedQuery] = useState("");
   const [crsSearch, setCrsSearch] = useState("");
+  const [countryListOpen, setCountryListOpen] = useState(false);
   const [display, setDisplay] = useState<DisplayPrefs>(() =>
     typeof window !== "undefined" ? loadDisplay() : DEFAULT_DISPLAY,
   );
@@ -334,6 +340,10 @@ export default function LandPlotWebApp() {
   const [zonePickMapOpen, setZonePickMapOpen] = useState(false);
   const [pictureBusy, setPictureBusy] = useState<string | null>(null);
   const [draftPictures, setDraftPictures] = useState<string[]>([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [unreadNotes, setUnreadNotes] = useState(0);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const copy = deviceCopy();
   const [detail, setDetail] = useState<DetailPlot | null>(null);
   const [detailFromSaved, setDetailFromSaved] = useState(false);
   const [homeMapView, setHomeMapView] = useState<MapView>(() => {
@@ -641,41 +651,25 @@ export default function LandPlotWebApp() {
     setHomeMapView(next);
     persistMapView(next);
   }, [display.countryCode]);
-  /** Search alone drives country + system list (no separate country dropdown). */
-  const filteredSystems = useMemo(() => {
+  const countrySuggestions = useMemo(() => {
     const q = crsSearch.trim().toLowerCase();
-    const seen = new Set<string>();
-    const list: CoordinateSettings[] = [];
-    const pushUnique = (preset: CoordinateSettings) => {
-      if (seen.has(preset.id)) return;
-      seen.add(preset.id);
-      list.push(preset);
-    };
-
-    if (!q) {
-      for (const preset of systemsForCountry(activeCountry)) pushUnique(preset);
-      return list;
-    }
-
-    const matchedCountries = COUNTRIES.filter(
+    if (!q) return COUNTRIES;
+    return COUNTRIES.filter(
       (c) =>
         c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q),
     );
-    if (matchedCountries.length) {
-      for (const country of matchedCountries) {
-        for (const preset of systemsForCountry(country)) pushUnique(preset);
-      }
-      return list;
-    }
+  }, [crsSearch]);
 
-    for (const country of COUNTRIES) {
-      for (const preset of systemsForCountry(country)) {
-        const hay = `${preset.title} ${preset.epsgCode}`.toLowerCase();
-        if (hay.includes(q)) pushUnique(preset);
-      }
-    }
-    return list;
-  }, [crsSearch, activeCountry]);
+  const filteredSystems = useMemo(() => {
+    const q = crsSearch.trim().toLowerCase();
+    const systems = systemsForCountry(activeCountry);
+    if (!q) return systems;
+    if (countrySuggestions.length) return systems;
+    return systems.filter((preset) => {
+      const hay = `${preset.title} ${preset.epsgCode}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [crsSearch, activeCountry, countrySuggestions.length]);
 
   // Prefetch Leaflet (also started earlier from LandPlotWebLoader).
   useEffect(() => {
@@ -736,18 +730,23 @@ export default function LandPlotWebApp() {
     });
   };
 
-  const applyCrs = (next: CoordinateSettings) => {
+  const applyCrs = (
+    next: CoordinateSettings,
+    opts?: { keepCountry?: boolean },
+  ) => {
     setCrs(next);
     persistCrs(next);
     setCrsPickerOpen(false);
     setZoneDetectOpen(false);
-    // Keep country in sync when the user picks a system from another country list.
-    for (const country of COUNTRIES) {
-      if (systemsForCountry(country).some((p) => p.id === next.id)) {
-        if (country.code !== display.countryCode) {
-          updateDisplay({ countryCode: country.code });
+    if (!opts?.keepCountry) {
+      // Keep country in sync when the user picks a system from another country list.
+      for (const country of COUNTRIES) {
+        if (systemsForCountry(country).some((p) => p.id === next.id)) {
+          if (country.code !== display.countryCode) {
+            updateDisplay({ countryCode: country.code });
+          }
+          break;
         }
-        break;
       }
     }
     showToast(`Using ${describeCrs(next)} for New plot.`, "success");
@@ -914,7 +913,8 @@ export default function LandPlotWebApp() {
       ),
     });
     setDetailFromSaved(true);
-    showToast("Saved on this computer.", "success");
+    showToast(copy.savedOnThisDevice, "success");
+    void showWebInterstitial();
   };
 
   const removeRow = (id: string) => {
@@ -984,9 +984,10 @@ export default function LandPlotWebApp() {
     setSelectedId(plot.id);
     rememberFocus(plot.id, plot);
     if (forceName) setName(plot.name);
-    showToast("Saved on this computer.", "success");
+    showToast(copy.savedOnThisDevice, "success");
     setReviewOpen(false);
-  }, [askName, buildPlotFromDraft, name, rememberFocus, showToast]);
+    void showWebInterstitial();
+  }, [askName, buildPlotFromDraft, copy.savedOnThisDevice, name, rememberFocus, showToast]);
 
   /** Review plot — full-screen page like phone/PC PlotPreviewScreen. */
   const reviewPlot = () => {
@@ -1233,6 +1234,7 @@ export default function LandPlotWebApp() {
   };
 
   const exportDraft = async (kind: ExportFileKind) => {
+    await showWebInterstitial({ force: true });
     const {
       downloadBytes,
       downloadText,
@@ -1290,7 +1292,11 @@ export default function LandPlotWebApp() {
     }
   };
 
-  const exportSaved = async (plot: SavedPlot, kind: ExportFileKind) => {
+  const exportSaved = async (
+    plot: SavedPlot,
+    kind: ExportFileKind | "package",
+  ) => {
+    await showWebInterstitial({ force: true });
     const {
       downloadBytes,
       downloadText,
@@ -1298,10 +1304,18 @@ export default function LandPlotWebApp() {
       plotToKml,
       plotToKmz,
       plotToXlsx,
+      plotsPackageZip,
     } = await loadIo();
     const base = safeFileBase(plot.name);
     const payload = toExportPlot(plot, crsForPlot(plot));
     try {
+      if (kind === "package") {
+        return await downloadBytes(
+          `${base}.zip`,
+          plotsPackageZip([payload]),
+          "application/zip",
+        );
+      }
       if (kind === "csv") {
         return await downloadText(
           `${base}.csv`,
@@ -1351,13 +1365,11 @@ export default function LandPlotWebApp() {
       if (scope === "one") {
         const plot = plots.find((p) => p.id === exportPickId) ?? plots[0];
         if (!plot) return;
-        const status = await exportSaved(
-          plot,
-          kind === "package" ? "kmz" : kind,
-        );
+        const status = await exportSaved(plot, kind);
         toastAfterExport(status, `Saved “${plot.name || "plot"}”.`);
         return;
       }
+      await showWebInterstitial({ force: true });
       const {
         downloadBytes,
         downloadText,
@@ -1731,6 +1743,7 @@ export default function LandPlotWebApp() {
         `Saved · ${formatAreaPref(plot.areaSquareMeters, display.areaUnit)} · ${formatLengthPref(plot.perimeterMeters, display.lengthUnit)}`,
         "success",
       );
+      void showWebInterstitial();
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Could not save the drawn plot.",
@@ -1784,6 +1797,20 @@ export default function LandPlotWebApp() {
             </h1>
           </div>
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setNotificationsOpen(true)}
+              className="relative opacity-95 hover:opacity-100"
+              title="Notifications"
+              aria-label="Notifications"
+            >
+              <Icon icon="mdi:bell-outline" className="w-6 h-6" />
+              {unreadNotes > 0 ? (
+                <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#1F8A4C] text-white text-[10px] leading-4">
+                  {unreadNotes}
+                </span>
+              ) : null}
+            </button>
             {tab === "new" ? (
               <button
                 type="button"
@@ -1821,6 +1848,20 @@ export default function LandPlotWebApp() {
               <WebAdSlot slot="banner" />
             </div>
             <div className="flex-1 min-h-0 min-w-0 relative">
+            <button
+              type="button"
+              onClick={() => setNotificationsOpen(true)}
+              className="absolute top-14 left-3 z-[20] w-10 h-10 rounded-full bg-white/95 shadow flex items-center justify-center"
+              title="Notifications"
+              aria-label="Notifications"
+            >
+              <Icon icon="mdi:bell-outline" className="w-5 h-5" style={{ color: ink }} />
+              {unreadNotes > 0 ? (
+                <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#1F8A4C] text-white text-[10px] leading-4">
+                  {unreadNotes}
+                </span>
+              ) : null}
+            </button>
             <PlotGoogleMap
               key={`home-map-${mapSeed}-${activeCountry.code}`}
               points={homeMapPoints}
@@ -1931,7 +1972,8 @@ export default function LandPlotWebApp() {
                                   id === "kml" ||
                                   id === "csv" ||
                                   id === "xlsx" ||
-                                  id === "kmz"
+                                  id === "kmz" ||
+                                  id === "package"
                                 ) {
                                   const status = await exportSaved(p, id);
                                   toastAfterExport(
@@ -2065,6 +2107,14 @@ export default function LandPlotWebApp() {
                 </div>
 
                 <ImportMenu onChoice={handleImportChoice} onToast={showToast} />
+                <button
+                  type="button"
+                  onClick={() => setPasteOpen(true)}
+                  className="h-11 w-full rounded-xl border text-[13px] font-semibold"
+                  style={{ borderColor: ink, color: ink }}
+                >
+                  Paste coordinates
+                </button>
 
                 <label className="block text-[13px]">
                   Plot name
@@ -2335,7 +2385,7 @@ export default function LandPlotWebApp() {
                 {filteredPlots.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-[#E2DDD4] p-8 text-center text-[14px] opacity-70">
                     {plots.length === 0
-                      ? "No plots are stored on this computer yet."
+                      ? copy.noPlotsYet
                       : "No saved plot matches that search."}
                   </div>
                 ) : (
@@ -2489,23 +2539,49 @@ export default function LandPlotWebApp() {
                       <input
                         value={crsSearch}
                         onChange={(e) => {
-                          const value = e.target.value;
-                          setCrsSearch(value);
-                          const q = value.trim().toLowerCase();
-                          const match = COUNTRIES.find(
-                            (c) =>
-                              c.name.toLowerCase() === q ||
-                              c.code.toLowerCase() === q ||
-                              c.name.toLowerCase().startsWith(q),
-                          );
-                          if (match && match.code !== display.countryCode) {
-                            updateDisplay({ countryCode: match.code });
-                          }
+                          setCrsSearch(e.target.value);
+                          setCountryListOpen(true);
                         }}
+                        onFocus={() => setCountryListOpen(true)}
                         placeholder="Search country or system"
+                        autoComplete="off"
                         className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E2DDD4] bg-white text-[14px]"
                       />
                     </label>
+                    {countryListOpen ? (
+                      <ul className="max-h-48 overflow-y-auto rounded-xl border border-[#E2DDD4] bg-white">
+                        {countrySuggestions.length ? (
+                          countrySuggestions.map((country) => {
+                            const active = country.code === display.countryCode;
+                            return (
+                              <li key={country.code}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    updateDisplay({ countryCode: country.code });
+                                    setCrsSearch(country.name);
+                                    setCountryListOpen(false);
+                                  }}
+                                  className="w-full text-left px-3 py-2.5 text-[14px] flex items-center justify-between"
+                                  style={{
+                                    background: active ? `${ink}14` : "#fff",
+                                  }}
+                                >
+                                  <span>{country.name}</span>
+                                  <span className="text-[12px] opacity-60">
+                                    {country.code}
+                                  </span>
+                                </button>
+                              </li>
+                            );
+                          })
+                        ) : (
+                          <li className="px-3 py-2.5 text-[13px] opacity-70">
+                            No country matches that search.
+                          </li>
+                        )}
+                      </ul>
+                    ) : null}
                     <ul className="space-y-2">
                       {filteredSystems.map((preset) => {
                         const active = sameCrs(preset, crs);
@@ -2580,8 +2656,7 @@ export default function LandPlotWebApp() {
                       </select>
                     </label>
                     <p className="text-[12px] opacity-70">
-                      Saved on this computer. Used for the coordinate list and
-                      as the home map destination when no plot is saved.
+                      {copy.savedDisplayHint}
                     </p>
                     <label className="block text-[13px]">
                       Default map
@@ -2688,7 +2763,8 @@ export default function LandPlotWebApp() {
                       Choose where PDF reports and exports are saved by default.
                       The folder is remembered across refreshes. After a refresh,
                       Chrome may ask once more to allow writing — that restores
-                      access without picking the folder again.
+                      access without picking the folder again. On iPhone, Safari
+                      uses the share sheet or Files instead of a folder picker.
                     </p>
                     {!exportFolderSupported ? (
                       <p className="text-[13px] rounded-xl border border-[#E2DDD4] bg-[#f7f5f2] px-3 py-2">
@@ -2766,7 +2842,10 @@ export default function LandPlotWebApp() {
 LandPlot Mapper helps you record a land plot, see it on the map, and keep its coordinates, area, perimeter, notes, and pictures together. You can enter the corners, draw them, or import a file, then save or share a report.
 
 How your work is kept
-Plots stay on this computer. The app does not ask for an account, and a plot leaves the computer only when you save or share a file. Map pictures, advertisements, and an optional photo reading use an internet connection.
+${copy.howWorkIsKept}
+
+iPhone
+Open this web app in Safari, tap Share, then Add to Home Screen. LandPlot Mapper then opens from the phone like an app. Plots stay in that browser.
 
 How the measurements are made
 Area on a projected grid uses the shoelace method in meters. Geographic coordinates are transformed with published datum parameters, including WGS 84 and Adindan where that system is selected, and a local transverse Mercator. The international foot is the exact factor 0.3048 m. These are the published formulas used for this kind of coordinate work.
@@ -2883,16 +2962,17 @@ Addis Ababa`}
                   }
                   navigator.geolocation.getCurrentPosition(
                     (pos) => {
-                      const next = utmFromLngLat(
+                      const next = utmZoneKeepingDatum(
+                        crs,
                         pos.coords.longitude,
                         pos.coords.latitude,
                       );
                       void askConfirm(
-                        `Use ${describeCrs(next)} for New plot?`,
-                        { confirmLabel: "Use", danger: false },
+                        `Use UTM zone ${next.utmZone}${next.hemisphere} with ${describeCrs(next)}?`,
+                        { confirmLabel: "Use this zone", danger: false },
                       ).then((ok) => {
                         if (!ok) return;
-                        applyCrs(next);
+                        applyCrs(next, { keepCountry: true });
                         setZoneDetectOpen(false);
                         setTab("new");
                       });
@@ -2965,13 +3045,16 @@ Addis Ababa`}
                 display.mapType === "normal" ? "roadmap" : display.mapType
               }
               onPickPoint={(pt) => {
-                const next = utmFromLngLat(pt.lng, pt.lat);
-                void askConfirm(`Use ${describeCrs(next)} for New plot?`, {
-                  confirmLabel: "Use",
-                  danger: false,
-                }).then((ok) => {
+                const next = utmZoneKeepingDatum(crs, pt.lng, pt.lat);
+                void askConfirm(
+                  `Use UTM zone ${next.utmZone}${next.hemisphere} with ${describeCrs(next)}?`,
+                  {
+                    confirmLabel: "Use this zone",
+                    danger: false,
+                  },
+                ).then((ok) => {
                   if (!ok) return;
-                  applyCrs(next);
+                  applyCrs(next, { keepCountry: true });
                   setZonePickMapOpen(false);
                   setTab("new");
                 });
@@ -3132,6 +3215,7 @@ Addis Ababa`}
               : undefined
           }
           onExport={async (d, kind) => {
+            await showWebInterstitial({ force: true });
             const {
               downloadBytes,
               downloadText,
@@ -3230,7 +3314,7 @@ Addis Ababa`}
           <div className="w-full max-w-sm rounded-2xl bg-white shadow-xl p-4 space-y-3">
             <h3 className="font-bold text-[16px]">Save file</h3>
             <p className="text-[13px] opacity-75">
-              Save one plot, or every plot on this computer?
+              {copy.everyPlotAsk}
             </p>
             <label className="block text-[13px]">
               Which plot
@@ -3281,6 +3365,27 @@ Addis Ababa`}
       ) : null}
 
       <AppToast toast={toast} onDismiss={() => setToast(null)} />
+
+      <WebNotifications
+        open={notificationsOpen}
+        onClose={() => setNotificationsOpen(false)}
+        onUnreadChange={setUnreadNotes}
+      />
+
+      {pasteOpen ? (
+        <PasteCoordinatesPanel
+          onClose={() => setPasteOpen(false)}
+          onUse={(points) => {
+            setRows(points);
+            setPasteOpen(false);
+            setTab("new");
+            showToast(
+              `Read ${points.length} points. Check the table, then Review plot.`,
+              "success",
+            );
+          }}
+        />
+      ) : null}
 
       {/* Draw save dialog — like PC/Android Save plot */}
       {drawSaveOpen ? (
@@ -3350,7 +3455,7 @@ Addis Ababa`}
                   className="h-11 flex-[1.3] rounded-xl text-white text-[13px] font-semibold"
                   style={{ background: ink }}
                 >
-                  Save on this computer
+                  {copy.saveOnThisDevice}
                 </button>
               </div>
             </div>

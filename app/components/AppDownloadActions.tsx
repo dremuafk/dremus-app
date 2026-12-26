@@ -115,6 +115,12 @@ export default function AppDownloadActions({
           </>
         )}
       </div>
+      {wantsWeb && app.id === "landplot-mapper" ? (
+        <p className="mt-3 max-w-[36rem] text-[13px] leading-relaxed text-[#f4f7fb]/80">
+          iPhone users can open the web version in Safari, then tap Share and
+          Add to Home Screen. That puts LandPlot Mapper on the phone like an app.
+        </p>
+      ) : null}
       {inProgress && showInterestPrompt ? (
         <AppInterestPrompt
           appId={app.id}

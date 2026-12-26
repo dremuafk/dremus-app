@@ -1,6 +1,6 @@
 /** Published checksum of LandPlotMapper-Setup-1.0.0.exe (SHA-256). */
 export const LANDPLOT_INSTALLER_SHA256 =
-  "60AC86BC82B6B11570451ABD3F68AC1E22503890E0A6D5DF1C174D61E9C4C780";
+  "A7F92FE962C0DB4F216A517ACBF96991EE6E9CFCE7C04D338C77A0C21886E18D";
 
 export const LANDPLOT_INSTALLER_FILE = "LandPlotMapper-Setup-1.0.0.exe";
 
@@ -19,6 +19,7 @@ export const LANDPLOT_CHANGELOG = [
       "First public Windows installer, Android app, and browser tool",
       "Coordinate entry, map drawing, Excel/CSV/KML/KMZ import",
       "Area, perimeter, pictures, and PDF map reports",
+      "Country search list, UTM zone detect that keeps the current datum, and export ads on the web mapper",
     ],
   },
 ];

@@ -1,6 +1,7 @@
 /**
- * Adsterra display banners (safe formats only — no popunder / social bar).
- * Keys come from Adsterra → Websites → Get code (`atOptions.key`).
+ * Adsterra display banners plus the Social Bar unit.
+ * Social Bar rotates In-Page Push, Interstitial, icons, and widgets.
+ * Keys come from Adsterra → Websites → Get code.
  */
 
 export type AdsterraSlotKind = "banner" | "rectangle" | "vertical";
@@ -25,6 +26,29 @@ export const ADSTERRA_KEY_RECTANGLE =
 export const ADSTERRA_KEY_VERTICAL =
   process.env.NEXT_PUBLIC_ADSTERRA_KEY_VERTICAL?.trim() ||
   "76c18c69d1c44f04aa99f450ce9356d5";
+
+/** Social Bar / Interstitial unit created for dremuafk.github.io (ID 33111878). */
+export const ADSTERRA_SOCIAL_BAR_KEY =
+  process.env.NEXT_PUBLIC_ADSTERRA_KEY_SOCIAL_BAR?.trim() ||
+  "e0ccfeea0a2df67eda6ffcb08e091057";
+
+export const ADSTERRA_SOCIAL_BAR_SRC =
+  process.env.NEXT_PUBLIC_ADSTERRA_SOCIAL_BAR_SRC?.trim() ||
+  `https://bauval.org/14/${ADSTERRA_SOCIAL_BAR_KEY}`;
+
+const SOCIAL_BAR_ATTR = "data-lp-adsterra-social";
+
+/** Load the Social Bar script once, on the mapper export interstitial. */
+export function loadAdsterraSocialBar(): void {
+  if (typeof document === "undefined") return;
+  if (!ADSTERRA_SOCIAL_BAR_KEY) return;
+  if (document.querySelector(`script[${SOCIAL_BAR_ATTR}="1"]`)) return;
+  const script = document.createElement("script");
+  script.setAttribute(SOCIAL_BAR_ATTR, "1");
+  script.setAttribute("data-cfasync", "false");
+  script.src = ADSTERRA_SOCIAL_BAR_SRC;
+  document.body.appendChild(script);
+}
 
 export function adsterraKeyFor(kind: AdsterraSlotKind): string {
   if (kind === "rectangle") return ADSTERRA_KEY_RECTANGLE;

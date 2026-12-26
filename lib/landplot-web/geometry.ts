@@ -1,7 +1,7 @@
 /** Planar plot geometry (shoelace + perimeter) for the web mapper. */
 
 import type { CoordinateSettings } from "./crs";
-import { isGeographic } from "./crs";
+import { isGeographic, pointsToMeters } from "./crs";
 
 export type PlotPoint = {
   id: string;
@@ -25,6 +25,65 @@ function hypot(dx: number, dy: number) {
 
 function samePoint(a: PlotPoint, b: PlotPoint) {
   return hypot(a.x - b.x, a.y - b.y) <= DUP_TOL;
+}
+
+function cross(ax: number, ay: number, bx: number, by: number) {
+  return ax * by - ay * bx;
+}
+
+function opposite(first: number, second: number, epsilon: number) {
+  return (first > epsilon && second < -epsilon) || (first < -epsilon && second > epsilon);
+}
+
+function pointOnSegment(
+  a: PlotPoint,
+  b: PlotPoint,
+  p: PlotPoint,
+  epsilon: number,
+) {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const apx = p.x - a.x;
+  const apy = p.y - a.y;
+  if (Math.abs(cross(abx, aby, apx, apy)) > epsilon) return false;
+  const dot = apx * abx + apy * aby;
+  if (dot < -epsilon) return false;
+  const len2 = abx * abx + aby * aby;
+  return dot <= len2 + epsilon;
+}
+
+function collinearOverlap(
+  a: PlotPoint,
+  b: PlotPoint,
+  c: PlotPoint,
+  d: PlotPoint,
+  epsilon: number,
+) {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  if (Math.abs(cross(abx, aby, c.x - a.x, c.y - a.y)) > epsilon) return false;
+  if (Math.abs(cross(abx, aby, d.x - a.x, d.y - a.y)) > epsilon) return false;
+  return (
+    pointOnSegment(a, b, c, epsilon) ||
+    pointOnSegment(a, b, d, epsilon) ||
+    pointOnSegment(c, d, a, epsilon) ||
+    pointOnSegment(c, d, b, epsilon)
+  );
+}
+
+function segmentsCross(a: PlotPoint, b: PlotPoint, c: PlotPoint, d: PlotPoint) {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const cdx = d.x - c.x;
+  const cdy = d.y - c.y;
+  const scale = Math.max(1, Math.abs(abx), Math.abs(aby), Math.abs(cdx), Math.abs(cdy));
+  const epsilon = 1e-8 * scale * scale;
+  const d1 = cross(abx, aby, c.x - a.x, c.y - a.y);
+  const d2 = cross(abx, aby, d.x - a.x, d.y - a.y);
+  const d3 = cross(cdx, cdy, a.x - c.x, a.y - c.y);
+  const d4 = cross(cdx, cdy, b.x - c.x, b.y - c.y);
+  if (opposite(d1, d2, epsilon) && opposite(d3, d4, epsilon)) return true;
+  return collinearOverlap(a, b, c, d, epsilon);
 }
 
 /** Convert WGS84 degrees to a local meter plane centered on the ring. */
@@ -94,6 +153,22 @@ export function assessPolygon(
     );
   }
 
+  for (let i = 0; i < metric.length; i++) {
+    for (let j = i + 1; j < metric.length; j++) {
+      if (j === i + 1) continue;
+      if (i === 0 && j === metric.length - 1) continue;
+      const a = metric[i];
+      const b = metric[(i + 1) % metric.length];
+      const c = metric[j];
+      const d = metric[(j + 1) % metric.length];
+      if (segmentsCross(a, b, c, d)) {
+        errors.push(
+          `The boundary crosses itself between ${a.name}–${b.name} and ${c.name}–${d.name}. The points were left in the order you entered. Change that order if the ring should not cross.`,
+        );
+      }
+    }
+  }
+
   const usable = errors.length === 0;
   return {
     areaSquareMeters: usable ? Math.abs(signed) : null,
@@ -122,7 +197,8 @@ export function assessFromCrs(
   points: PlotPoint[],
   crs: CoordinateSettings,
 ): GeometryResult {
-  return assessPolygon(points, isGeographic(crs) ? "wgs84" : "meters");
+  const working = isGeographic(crs) ? points : pointsToMeters(points, crs);
+  return assessPolygon(working, isGeographic(crs) ? "wgs84" : "meters");
 }
 
 export type SideLength = { label: string; meters: number };
@@ -135,7 +211,7 @@ export function sideLengths(
   if (points.length < 2) return [];
   const metric = isGeographic(crs)
     ? geographicToLocalMeters(points)
-    : points;
+    : pointsToMeters(points, crs);
   const out: SideLength[] = [];
   const edgeCount = metric.length >= 3 ? metric.length : metric.length - 1;
   for (let i = 0; i < edgeCount; i++) {

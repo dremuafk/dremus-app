@@ -9,6 +9,7 @@ import { assessFromCrs, sideLengths } from "@/lib/landplot-web/geometry";
 import { pointsForMap, toWgs84Vertices } from "@/lib/landplot-web/transform";
 import { buildReportPdfBlob } from "@/lib/landplot-web/build-report-pdf";
 import { saveBlobToDownloadFolder } from "@/lib/landplot-web/download-folder";
+import { showWebInterstitial } from "@/lib/landplot-web/web-interstitial";
 import {
   clearReportMapCache,
   getCachedReportMap,
@@ -312,6 +313,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
   const savePdf = async () => {
     if (pdfBusy || phase !== "report") return;
     setPdfBusy(true);
+    await showWebInterstitial({ force: true });
     setStatus("Building a clean PDF…");
     await yieldToPaint();
 
@@ -346,7 +348,12 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
       });
 
       const fileName = `${safeFileBase(title)}-report.pdf`;
-      const folderResult = await saveBlobToDownloadFolder(blob, fileName);
+      let folderResult: Awaited<ReturnType<typeof saveBlobToDownloadFolder>>;
+      try {
+        folderResult = await saveBlobToDownloadFolder(blob, fileName);
+      } catch {
+        folderResult = { status: "unsupported" };
+      }
       if (folderResult.status === "saved") {
         // Browsers cannot open File Explorer like Chrome's download shelf.
         onToast?.(
@@ -367,12 +374,32 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
         return;
       }
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = fileName;
-      a.click();
-      URL.revokeObjectURL(url);
+      const file = new File([blob], fileName, { type: "application/pdf" });
+      const nav = navigator as Navigator & {
+        canShare?: (data: ShareData) => boolean;
+        share?: (data: ShareData) => Promise<void>;
+      };
+      if (typeof nav.share === "function" && nav.canShare?.({ files: [file] })) {
+        try {
+          await nav.share({ files: [file], title: fileName });
+        } catch (err) {
+          if (!(err instanceof DOMException && err.name === "AbortError")) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = fileName;
+            a.click();
+            URL.revokeObjectURL(url);
+          }
+        }
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
       onToast?.("PDF downloaded.", "success");
       setStatus("");
     } catch (err) {

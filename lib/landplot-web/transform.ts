@@ -1,6 +1,6 @@
 import proj4 from "proj4";
 import type { CoordinateSettings } from "./crs";
-import { describeCrs, isGeographic } from "./crs";
+import { describeCrs, isGeographic, metersToEntered, pointsToMeters } from "./crs";
 import type { PlotPoint } from "./geometry";
 
 export type GeoVertex = {
@@ -72,13 +72,15 @@ export function toWgs84Vertices(
     /* already defined with same string is fine */
   }
 
-  return points.map((p) => {
+  const metric = pointsToMeters(points, crs);
+  return metric.map((p, i) => {
+    const entered = points[i] ?? p;
     try {
       const [lon, lat] = proj4(srcName, "EPSG:4326", [p.x, p.y]);
       return {
         name: p.name,
-        enteredX: p.x,
-        enteredY: p.y,
+        enteredX: entered.x,
+        enteredY: entered.y,
         longitude: lon,
         latitude: lat,
       };
@@ -90,6 +92,37 @@ export function toWgs84Vertices(
         longitude: NaN,
         latitude: NaN,
       };
+    }
+  });
+}
+
+/** Convert WGS 84 map clicks into the plot's stored coordinate system. */
+export function fromWgs84Points(
+  vertices: { name?: string; lat: number; lng: number }[],
+  crs: CoordinateSettings,
+): PlotPoint[] {
+  const source = buildSourceProj4(crs);
+  const srcName = `LP-SRC-${crs.datumFamily}-${crs.projection}-${crs.utmZone ?? 0}-${crs.hemisphere ?? "N"}-${crs.transformationId ?? "none"}`;
+  try {
+    proj4.defs(srcName, source);
+  } catch {
+    /* already defined */
+  }
+  return vertices.map((v, i) => {
+    const name = v.name?.trim() || `P${i + 1}`;
+    try {
+      if (isGeographic(crs) && crs.datumFamily === "wgs84") {
+        return { id: `wgs-${i}-${name}`, name, x: v.lng, y: v.lat };
+      }
+      const [x, y] = proj4("EPSG:4326", srcName, [v.lng, v.lat]);
+      return {
+        id: `src-${i}-${name}`,
+        name,
+        x: metersToEntered(x, crs),
+        y: metersToEntered(y, crs),
+      };
+    } catch {
+      return { id: `src-${i}-${name}`, name, x: NaN, y: NaN };
     }
   });
 }

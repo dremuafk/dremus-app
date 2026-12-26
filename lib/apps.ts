@@ -89,6 +89,7 @@ export const apps: AppItem[] = [
       "Area and perimeter calculations",
       "Notes, pictures, and PDF map reports",
       "Windows desktop, Android, and use online in the browser",
+      "iPhone: open the web app in Safari and Add to Home Screen",
     ],
   },
   {

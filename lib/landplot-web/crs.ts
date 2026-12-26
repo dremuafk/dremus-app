@@ -1,8 +1,11 @@
 /** Web CRS presets (aligned with PC/Android CrsCatalog / CountryCatalog). */
 
+import countryBoxes from "./country_boxes.json";
+
 export type ProjectionKind = "geographic" | "utm";
 export type DatumFamily = "wgs84" | "adindan";
 export type Hemisphere = "N" | "S";
+export type LinearUnit = "meters" | "internationalFeet";
 
 export type CoordinateSettings = {
   id: string;
@@ -14,6 +17,8 @@ export type CoordinateSettings = {
   title: string;
   /** Adindan→WGS 84 shift id (`epsg-1103` Ethiopia, `epsg-1100` regional mean). */
   transformationId?: string | null;
+  /** Entered unit for projected coordinates. Geographic always uses degrees. */
+  linearUnit?: LinearUnit;
 };
 
 export type CountryRegion = {
@@ -25,20 +30,43 @@ export type CountryRegion = {
   north: number;
 };
 
-/** Focused country list matching the apps’ East Africa + common picks. */
-export const COUNTRIES: CountryRegion[] = [
-  { code: "ET", name: "Ethiopia", west: 33.0, south: 3.4, east: 47.99, north: 14.89 },
-  { code: "ER", name: "Eritrea", west: 36.4, south: 12.4, east: 43.2, north: 18.0 },
-  { code: "SD", name: "Sudan", west: 21.8, south: 8.7, east: 38.6, north: 22.2 },
-  { code: "SS", name: "South Sudan", west: 24.1, south: 3.5, east: 35.9, north: 12.2 },
-  { code: "KE", name: "Kenya", west: 33.9, south: -4.7, east: 41.9, north: 5.0 },
-  { code: "UG", name: "Uganda", west: 29.6, south: -1.5, east: 35.0, north: 4.2 },
-  { code: "TZ", name: "Tanzania", west: 29.3, south: -11.7, east: 40.4, north: -1.0 },
-  { code: "SO", name: "Somalia", west: 41.0, south: -1.7, east: 51.4, north: 12.0 },
-  { code: "DJ", name: "Djibouti", west: 41.8, south: 10.9, east: 43.4, north: 12.7 },
-  { code: "US", name: "United States", west: -125.0, south: 24.5, east: -66.9, north: 49.4 },
-  { code: "GB", name: "United Kingdom", west: -8.6, south: 49.9, east: 1.8, north: 60.9 },
-].sort((a, b) => a.name.localeCompare(b.name));
+type CountryBoxFile = Record<string, [string, [number, number, number, number]]>;
+
+const EXTRA_COUNTRIES: CountryRegion[] = [
+  { code: "SG", name: "Singapore", west: 103.6, south: 1.2, east: 104.1, north: 1.5 },
+  { code: "MU", name: "Mauritius", west: 57.3, south: -20.5, east: 57.8, north: -19.9 },
+  { code: "SC", name: "Seychelles", west: 46.2, south: -10.2, east: 56.3, north: -4.2 },
+  { code: "MV", name: "Maldives", west: 72.6, south: -0.7, east: 73.8, north: 7.1 },
+  { code: "CV", name: "Cabo Verde", west: -25.4, south: 14.8, east: -22.6, north: 17.2 },
+];
+
+function countriesFromBoxes(): CountryRegion[] {
+  const list: CountryRegion[] = [];
+  for (const [code, value] of Object.entries(
+    countryBoxes as unknown as CountryBoxFile,
+  )) {
+    if (!value || value.length < 2) continue;
+    const name = value[0];
+    const box = value[1];
+    if (typeof name !== "string" || !Array.isArray(box) || box.length < 4) continue;
+    list.push({
+      code,
+      name,
+      west: box[0],
+      south: box[1],
+      east: box[2],
+      north: box[3],
+    });
+  }
+  const seen = new Set(list.map((c) => c.code));
+  for (const extra of EXTRA_COUNTRIES) {
+    if (!seen.has(extra.code)) list.push(extra);
+  }
+  return list.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** World country list matching the phone/PC CountryCatalog (~178). */
+export const COUNTRIES: CountryRegion[] = countriesFromBoxes();
 
 /** Approximate map center + zoom for a country (home map fallback). */
 export function countryMapView(country: CountryRegion): {
@@ -61,7 +89,7 @@ export function countryMapView(country: CountryRegion): {
   return { lat, lng, zoom };
 }
 
-function zoneOf(longitude: number): number {
+export function zoneOf(longitude: number): number {
   const zone = Math.floor((longitude + 180) / 6) + 1;
   return Math.min(60, Math.max(1, zone));
 }
@@ -81,6 +109,7 @@ function adindanEpsg(zone: number): string {
 export function makeGeographic(
   datumFamily: DatumFamily,
   transformationId: string | null = datumFamily === "adindan" ? "epsg-1103" : null,
+  linearUnit: LinearUnit = "meters",
 ): CoordinateSettings {
   if (datumFamily === "adindan") {
     const shift = transformationId ?? "epsg-1103";
@@ -93,6 +122,7 @@ export function makeGeographic(
       epsgCode: "EPSG:4201",
       title: "Adindan geographic",
       transformationId: shift,
+      linearUnit,
     };
   }
   return {
@@ -104,6 +134,7 @@ export function makeGeographic(
     epsgCode: "EPSG:4326",
     title: "WGS 84 geographic",
     transformationId: null,
+    linearUnit,
   };
 }
 
@@ -112,6 +143,7 @@ export function makeUtm(
   zone: number,
   hemisphere: Hemisphere,
   transformationId: string | null = datumFamily === "adindan" ? "epsg-1103" : null,
+  linearUnit: LinearUnit = "meters",
 ): CoordinateSettings {
   if (datumFamily === "adindan") {
     const shift = transformationId ?? "epsg-1103";
@@ -127,6 +159,7 @@ export function makeUtm(
       epsgCode: adindanEpsg(zone),
       title: `Adindan / UTM zone ${zone}N`,
       transformationId: shift,
+      linearUnit,
     };
   }
   const hemi = hemisphere;
@@ -139,6 +172,7 @@ export function makeUtm(
     epsgCode: wgsEpsg(zone, hemi),
     title: `WGS 84 / UTM zone ${zone}${hemi}`,
     transformationId: null,
+    linearUnit,
   };
 }
 
@@ -166,7 +200,7 @@ function hasAdindan(code: string): boolean {
 }
 
 /** Default Adindan shifts offered per country (phone CountryCatalog). */
-function adindanShiftsFor(code: string): string[] {
+export function adindanShiftsFor(code: string): string[] {
   switch (code) {
     case "ET":
       return ["epsg-1103", "epsg-1100"];
@@ -177,6 +211,23 @@ function adindanShiftsFor(code: string): string[] {
     default:
       return [];
   }
+}
+
+export function adindanAvailable(code: string): boolean {
+  return hasAdindan(code);
+}
+
+export function countryContains(
+  country: CountryRegion,
+  lat: number,
+  lng: number,
+): boolean {
+  return (
+    lng >= country.west &&
+    lng <= country.east &&
+    lat >= country.south &&
+    lat <= country.north
+  );
 }
 
 /** Same option list shape the Settings screen uses on PC/phone. */
@@ -214,20 +265,100 @@ export function utmFromLngLat(
   return makeUtm("wgs84", zone, hemi);
 }
 
+/**
+ * Detected UTM zone applied to the datum already in use.
+ * GPS / map pick only changes zone and hemisphere; it does not switch Adindan vs WGS 84.
+ */
+export function utmZoneKeepingDatum(
+  current: CoordinateSettings,
+  lng: number,
+  lat: number,
+): CoordinateSettings {
+  const zone = zoneOf(lng);
+  const hemi: Hemisphere = lat >= 0 ? "N" : "S";
+  const linearUnit = current.linearUnit ?? "meters";
+  if (current.datumFamily === "adindan") {
+    return makeUtm(
+      "adindan",
+      zone,
+      "N",
+      current.transformationId ?? "epsg-1103",
+      linearUnit,
+    );
+  }
+  return makeUtm("wgs84", zone, hemi, null, linearUnit);
+}
+
 export const CRS_PRESETS: CoordinateSettings[] = [
+  makeUtm("adindan", 37, "N", "epsg-1103"),
   makeGeographic("wgs84"),
   makeUtm("wgs84", 36, "N"),
   makeUtm("wgs84", 37, "N"),
   makeUtm("wgs84", 38, "N"),
-  makeUtm("adindan", 37, "N"),
   makeGeographic("adindan"),
 ];
 
-export const DEFAULT_CRS =
-  CRS_PRESETS.find((p) => p.id === "wgs84-geo") ?? CRS_PRESETS[0];
+/** Phone/PC default: Adindan / UTM zone 37N / EPSG:1103. */
+export const DEFAULT_CRS = makeUtm("adindan", 37, "N", "epsg-1103");
+
+export const INTERNATIONAL_FOOT_METERS = 0.3048;
+
+export function withLinearUnit(
+  settings: CoordinateSettings,
+  linearUnit: LinearUnit,
+): CoordinateSettings {
+  return { ...settings, linearUnit };
+}
+
+export function enteredToMeters(
+  value: number,
+  settings: CoordinateSettings,
+): number {
+  if (
+    settings.projection === "utm" &&
+    settings.linearUnit === "internationalFeet"
+  ) {
+    return value * INTERNATIONAL_FOOT_METERS;
+  }
+  return value;
+}
+
+export function metersToEntered(
+  meters: number,
+  settings: CoordinateSettings,
+): number {
+  if (
+    settings.projection === "utm" &&
+    settings.linearUnit === "internationalFeet"
+  ) {
+    return meters / INTERNATIONAL_FOOT_METERS;
+  }
+  return meters;
+}
+
+export function pointsToMeters<T extends { x: number; y: number }>(
+  points: T[],
+  settings: CoordinateSettings,
+): T[] {
+  if (
+    settings.projection !== "utm" ||
+    settings.linearUnit !== "internationalFeet"
+  ) {
+    return points;
+  }
+  return points.map((p) => ({
+    ...p,
+    x: p.x * INTERNATIONAL_FOOT_METERS,
+    y: p.y * INTERNATIONAL_FOOT_METERS,
+  }));
+}
 
 /** Same wording style as PC/Android `CrsCatalog.describe`. */
 export function describeCrs(settings: CoordinateSettings): string {
+  const unit =
+    settings.projection === "utm" && settings.linearUnit === "internationalFeet"
+      ? " · international feet"
+      : "";
   if (settings.projection === "geographic") {
     return settings.datumFamily === "adindan"
       ? `Adindan geographic (${settings.epsgCode})`
@@ -236,9 +367,9 @@ export function describeCrs(settings: CoordinateSettings): string {
   const zone = settings.utmZone ?? "?";
   const hemi = settings.hemisphere ?? "N";
   if (settings.datumFamily === "adindan") {
-    return `Adindan / UTM zone ${zone}${hemi} (${settings.epsgCode})`;
+    return `Adindan / UTM zone ${zone}${hemi} (${settings.epsgCode})${unit}`;
   }
-  return `WGS 84 / UTM zone ${zone}${hemi} (${settings.epsgCode})`;
+  return `WGS 84 / UTM zone ${zone}${hemi} (${settings.epsgCode})${unit}`;
 }
 
 export function isGeographic(settings: CoordinateSettings): boolean {
@@ -252,7 +383,9 @@ export function axisLabels(settings: CoordinateSettings): {
   if (isGeographic(settings)) {
     return { xLabel: "Longitude", yLabel: "Latitude" };
   }
-  return { xLabel: "Easting", yLabel: "Northing" };
+  const unit =
+    settings.linearUnit === "internationalFeet" ? "ft" : "m";
+  return { xLabel: `Easting (${unit})`, yLabel: `Northing (${unit})` };
 }
 
 export function sameCrs(
@@ -264,6 +397,7 @@ export function sameCrs(
     a.projection === b.projection &&
     a.utmZone === b.utmZone &&
     a.hemisphere === b.hemisphere &&
-    (a.transformationId ?? null) === (b.transformationId ?? null)
+    (a.transformationId ?? null) === (b.transformationId ?? null) &&
+    (a.linearUnit ?? "meters") === (b.linearUnit ?? "meters")
   );
 }
