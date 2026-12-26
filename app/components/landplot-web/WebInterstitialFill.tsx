@@ -33,7 +33,7 @@ function adsenseCoversViewport(ins: Element, host: HTMLElement): boolean {
 }
 
 /**
- * Full-viewport interstitial creative for export / save.
+ * Full-viewport interstitial creative for export / report files.
  * House fills the screen immediately. AdSense only covers it when the
  * filled creative is actually large enough to read as a fullscreen ad.
  */

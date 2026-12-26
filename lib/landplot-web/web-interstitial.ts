@@ -1,4 +1,4 @@
-/** Full-screen ad after a save or export, matching the phone interstitial. */
+/** Full-screen ad before a file export or report PDF, matching the phone interstitial. */
 
 const GAP_MS = 2 * 60 * 1000;
 
@@ -13,7 +13,7 @@ export function bindWebInterstitial(next: Host | null) {
 }
 
 export function showWebInterstitial(opts?: {
-  /** Export / save-file taps show the ad even inside the usual gap. */
+  /** Export and report-file taps show the ad even inside the usual gap. */
   force?: boolean;
 }): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();

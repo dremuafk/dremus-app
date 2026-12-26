@@ -914,7 +914,6 @@ export default function LandPlotWebApp() {
     });
     setDetailFromSaved(true);
     showToast(copy.savedOnThisDevice, "success");
-    void showWebInterstitial({ force: true });
   };
 
   const removeRow = (id: string) => {
@@ -986,7 +985,6 @@ export default function LandPlotWebApp() {
     if (forceName) setName(plot.name);
     showToast(copy.savedOnThisDevice, "success");
     setReviewOpen(false);
-    void showWebInterstitial({ force: true });
   }, [askName, buildPlotFromDraft, copy.savedOnThisDevice, name, rememberFocus, showToast]);
 
   /** Review plot — full-screen page like phone/PC PlotPreviewScreen. */
@@ -1743,7 +1741,6 @@ export default function LandPlotWebApp() {
         `Saved · ${formatAreaPref(plot.areaSquareMeters, display.areaUnit)} · ${formatLengthPref(plot.perimeterMeters, display.lengthUnit)}`,
         "success",
       );
-      void showWebInterstitial({ force: true });
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Could not save the drawn plot.",
