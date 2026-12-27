@@ -15,6 +15,7 @@ import {
   getCachedReportMap,
   prepareReportMaps,
 } from "@/lib/landplot-web/static-map";
+import { reportSourceCaption } from "@/lib/landplot-web/report-source";
 import { asset } from "@/lib/paths";
 import type { ToastTone } from "./AppToast";
 import PlotGoogleMap from "./PlotGoogleMap";
@@ -173,9 +174,17 @@ function ReportFooter({ logoSrc }: { logoSrc: string }) {
           className="w-10 h-10 object-contain shrink-0 bg-white"
           style={{ imageRendering: "auto" }}
         />
-        <span className="text-[13px] font-bold truncate" style={{ color: ink }}>
-          LandPlot Mapper
-        </span>
+        <div className="min-w-0">
+          <p className="text-[13px] font-bold leading-tight" style={{ color: ink }}>
+            LandPlot Mapper
+          </p>
+          <p
+            className="text-[11px] font-semibold leading-tight"
+            style={{ color: ink }}
+          >
+            {reportSourceCaption()}
+          </p>
+        </div>
       </div>
       <span className="text-[10px] opacity-60 shrink-0">dremuafk.github.io</span>
     </div>
@@ -345,6 +354,7 @@ export default function PlotReportView({ plot, onClose, onToast }: Props) {
         maps,
         pictures,
         logoDataUrl: logo,
+        sourceCaption: reportSourceCaption(),
       });
 
       const fileName = `${safeFileBase(title)}-report.pdf`;

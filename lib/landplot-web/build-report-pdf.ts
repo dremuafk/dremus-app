@@ -39,6 +39,7 @@ export type ReportPdfInput = {
   maps: ReportPdfMap[];
   pictures: string[];
   logoDataUrl?: string;
+  sourceCaption?: string;
 };
 
 function fmt(n: number, digits: number) {
@@ -96,6 +97,12 @@ export async function buildReportPdfBlob(
     pdf.setFontSize(9);
     pdf.setTextColor(...ink);
     pdf.text("LandPlot Mapper", margin + 7, fy);
+    const source = (input.sourceCaption || "").trim();
+    if (source) {
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(8);
+      pdf.text(source, margin + 44, fy);
+    }
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(8);
     pdf.setTextColor(...muted);
