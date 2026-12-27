@@ -3,20 +3,21 @@
  *
  * These networks do not expose a live bid price to the page, so each spot
  * runs a fill auction: networks take turns, a filled network keeps the spot,
- * and a miss passes it to the next network. Recent fills raise a network's
- * chance to get the first look. Vertical side rails try AdSense and Adsterra
- * before AdsJumbo.
+ * and a miss passes it to the next network. Adsterra, Monetag, and AdsJumbo
+ * get the first look. AdSense is requested last while Google is still
+ * reviewing the site and returning no ads.
  */
 
-export type BannerNetwork = "adsense" | "adsterra" | "adsjumbo";
+export type BannerNetwork = "adsense" | "adsterra" | "monetag" | "adsjumbo";
 export type FullscreenNetwork = "monetag" | "adsjumbo" | "adsterra";
 
 type Stats = { fills: number; misses: number };
 
 const BANNER_WEIGHT: Record<BannerNetwork, number> = {
-  adsense: 1.2,
-  adsterra: 1,
-  adsjumbo: 1.05,
+  adsense: 0.4,
+  adsterra: 1.08,
+  monetag: 1.05,
+  adsjumbo: 1,
 };
 
 const FULLSCREEN_WEIGHT: Record<FullscreenNetwork, number> = {
@@ -25,7 +26,7 @@ const FULLSCREEN_WEIGHT: Record<FullscreenNetwork, number> = {
   adsterra: 1,
 };
 
-const STORE_KEY = "lp-ad-mediation-v1";
+const STORE_KEY = "lp-ad-mediation-v2";
 
 function readStats(): Record<string, Stats> {
   if (typeof window === "undefined") return {};
@@ -72,19 +73,20 @@ export function bannerMediationOrder(
   slot: string,
   available: BannerNetwork[],
 ): BannerNetwork[] {
-  // Home, new plot, and saved side rails: other networks fill first.
-  // AdsJumbo only takes the rail after those networks miss.
-  if (slot === "vertical") {
-    const preferred = available.filter((network) => network !== "adsjumbo");
-    const ordered: BannerNetwork[] = orderByScore(
-      preferred,
-      BANNER_WEIGHT,
-      `banner:${slot}`,
-    );
-    if (available.includes("adsjumbo")) ordered.push("adsjumbo");
-    return ordered;
+  // Every mapper spot asks Adsterra, Monetag, then AdsJumbo. AdSense is last.
+  const preferred: BannerNetwork[] = ["adsterra", "monetag", "adsjumbo"];
+  const ordered = preferred.filter((network) => available.includes(network));
+  for (const network of orderByScore(
+    available.filter(
+      (network) => network !== "adsense" && !ordered.includes(network),
+    ),
+    BANNER_WEIGHT,
+    `banner:${slot}`,
+  )) {
+    ordered.push(network);
   }
-  return orderByScore(available, BANNER_WEIGHT, `banner:${slot}`);
+  if (available.includes("adsense")) ordered.push("adsense");
+  return ordered;
 }
 
 export function fullscreenMediationOrder(

@@ -25,6 +25,21 @@ export function hasMonetagVignette(): boolean {
   return /^\d{4,}$/.test(MONETAG_VIGNETTE_ZONE);
 }
 
+/**
+ * Optional Monetag display zone for mapper rails / banners.
+ * Vignette cannot fill a 160×600 side rail, so rails only request Monetag
+ * when a display zone is configured.
+ */
+export const MONETAG_DISPLAY_ZONE =
+  process.env.NEXT_PUBLIC_MONETAG_DISPLAY_ZONE?.trim() || "";
+
+export const MONETAG_DISPLAY_SRC =
+  process.env.NEXT_PUBLIC_MONETAG_DISPLAY_SRC?.trim() || "";
+
+export function hasMonetagDisplay(): boolean {
+  return /^\d{4,}$/.test(MONETAG_DISPLAY_ZONE) && MONETAG_DISPLAY_SRC.length > 8;
+}
+
 const MONETAG_ATTR = "data-lp-monetag";
 
 /** Load Monetag Vignette. Pass reload to insert the tag again if it is already on the page. */

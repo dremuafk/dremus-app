@@ -30,6 +30,11 @@ import { HOUSE_AD_TAB } from "@/lib/landplot-web/ad-click";
 import { houseAdHref, openHouseAd } from "@/lib/landplot-web/house-ad";
 import { asset } from "@/lib/paths";
 import { adsAllowed } from "@/lib/consent";
+import {
+  MONETAG_DISPLAY_SRC,
+  MONETAG_DISPLAY_ZONE,
+  hasMonetagDisplay,
+} from "@/lib/monetag";
 
 export type AdSlotKind = "banner" | "rectangle" | "vertical";
 
@@ -80,12 +85,13 @@ function unitFor(slot: AdSlotKind): string {
 
 function alreadyFilled(ins: Element | null): boolean {
   if (!ins) return false;
-  if (ins.getAttribute("data-ad-status") === "filled") return true;
-  if (ins.querySelector("iframe")) {
-    const status = ins.getAttribute("data-ad-status");
-    return status !== "unfilled";
-  }
-  return false;
+  // An AdSense iframe can appear before the request finishes. Only a filled
+  // status counts; unfilled / empty must pass the spot to the next network.
+  return ins.getAttribute("data-ad-status") === "filled";
+}
+
+function adsenseUnfilled(ins: Element | null): boolean {
+  return ins?.getAttribute("data-ad-status") === "unfilled";
 }
 
 function adsterraFilled(host: Element | null): boolean {
@@ -101,6 +107,7 @@ function adsterraFilled(host: Element | null): boolean {
         doc.body.children.length > 2,
     );
   } catch {
+    // Real Adsterra creatives navigate the frame cross-origin.
     return frame.getBoundingClientRect().height > 20;
   }
 }
@@ -509,20 +516,87 @@ function AdsJumboBanner({
   );
 }
 
+function MonetagBanner({
+  slot,
+  className,
+  onFilled,
+  onEmpty,
+}: {
+  slot: AdSlotKind;
+  className: string;
+  onFilled: () => void;
+  onEmpty: () => void;
+}) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const filledRef = useRef(onFilled);
+  const emptyRef = useRef(onEmpty);
+  filledRef.current = onFilled;
+  emptyRef.current = onEmpty;
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host || !adsAllowed()) return;
+    if (!hasMonetagDisplay()) {
+      emptyRef.current();
+      return;
+    }
+    let cancelled = false;
+    let settled = false;
+    const markFilled = () => {
+      if (cancelled || settled) return;
+      settled = true;
+      filledRef.current();
+    };
+    const markEmpty = () => {
+      if (cancelled || settled) return;
+      settled = true;
+      emptyRef.current();
+    };
+    host.innerHTML = "";
+    const script = document.createElement("script");
+    script.src = MONETAG_DISPLAY_SRC;
+    script.async = true;
+    script.setAttribute("data-zone", MONETAG_DISPLAY_ZONE);
+    script.setAttribute("data-lp-monetag-display", "1");
+    host.appendChild(script);
+    const timer = window.setTimeout(() => {
+      const creative = host.querySelector("iframe, img, ins, a");
+      if (creative) markFilled();
+      else markEmpty();
+    }, 2800);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      host.innerHTML = "";
+    };
+  }, [slot]);
+
+  return (
+    <div
+      ref={hostRef}
+      className={`absolute inset-0 overflow-hidden flex items-center justify-center ${className}`}
+      data-lp-ad-monetag="1"
+      aria-label="Advertisement"
+    />
+  );
+}
+
 function availableBannerNetworks(
   slot: AdSlotKind,
   canAdSense: boolean,
 ): BannerNetwork[] {
   const list: BannerNetwork[] = [];
-  if (canAdSense) list.push("adsense");
   if (hasAdsterra(slot)) list.push("adsterra");
+  if (hasMonetagDisplay()) list.push("monetag");
   if (hasAdsJumbo()) list.push("adsjumbo");
+  if (canAdSense) list.push("adsense");
   return list;
 }
 
 /**
- * Mediation: AdSense, Adsterra, and AdsJumbo compete for the spot.
- * Vertical side rails give AdSense and Adsterra the first look, then AdsJumbo.
+ * Mediation: Adsterra, Monetag, and AdsJumbo compete first.
+ * AdSense is requested last because Google is still reviewing the site
+ * and is not sending ads yet.
  * House shows first so slots are never empty while networks load / review.
  */
 export default function WebAdSlot({
@@ -553,10 +627,21 @@ export default function WebAdSlot({
   filledRef.current = networkFilled;
 
   const passSpot = () => {
+    const current = modeRef.current;
+    const host = hostRef.current;
+    // AdSense can report unfilled after an empty iframe appeared. Release the
+    // hold so a later request cannot keep a blank Google unit on the spot.
+    if (
+      current === "adsense" &&
+      adsenseUnfilled(host?.querySelector("ins.adsbygoogle") ?? null)
+    ) {
+      heldRef.current = false;
+      filledRef.current = false;
+      setNetworkFilled(false);
+    }
     // A real network already filled this spot. Closing or refreshing that
     // creative must not bring the house ad back.
     if (heldRef.current || filledRef.current) return;
-    const current = modeRef.current;
     if (current !== "house") {
       recordMediationResult("banner", current, false, slot);
     }
@@ -639,7 +724,7 @@ export default function WebAdSlot({
         keepSpot();
         return true;
       }
-      if (ins.getAttribute("data-ad-status") === "unfilled") {
+      if (adsenseUnfilled(ins)) {
         passSpot();
         return false;
       }
@@ -693,7 +778,7 @@ export default function WebAdSlot({
         window.clearInterval(pushTimer);
         return;
       }
-      if (ins?.getAttribute("data-ad-status") === "unfilled") {
+      if (adsenseUnfilled(ins)) {
         passSpot();
         return;
       }
@@ -724,7 +809,7 @@ export default function WebAdSlot({
       setNetworkFilled(false);
       return;
     }
-    if (mode === "adsjumbo") return;
+    if (mode === "adsjumbo" || mode === "monetag") return;
     const host = hostRef.current;
     if (!host) return;
     let cancelled = false;
@@ -760,6 +845,7 @@ export default function WebAdSlot({
   const isBanner = slot === "banner";
   const showAdSense = mode === "adsense" && canAdSense;
   const showAdsterra = mode === "adsterra" && hasAdsterra(slot);
+  const showMonetag = mode === "monetag";
   const showAdsJumbo = mode === "adsjumbo" && hasAdsJumbo();
 
   // One stable outer shell for every mode — swapping roots was collapsing the
@@ -822,6 +908,15 @@ export default function WebAdSlot({
           slot={slot}
           fillRail={fillRail}
           embed
+          className={`z-[1] ${networkFilled ? "" : "pointer-events-none opacity-0"}`}
+        />
+      ) : null}
+
+      {showMonetag ? (
+        <MonetagBanner
+          slot={slot}
+          onFilled={keepSpot}
+          onEmpty={passSpot}
           className={`z-[1] ${networkFilled ? "" : "pointer-events-none opacity-0"}`}
         />
       ) : null}
