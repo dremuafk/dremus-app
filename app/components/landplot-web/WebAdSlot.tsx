@@ -67,6 +67,20 @@ const SIZES: Record<
 
 /** Wait for AdSense fill before keeping Google; else keep house ad. */
 const ADSENSE_WAIT_MS = 2800;
+/** Side rails often paint after the map. Give Adsterra a longer first look. */
+const ADSTERRA_WAIT_MS = 2800;
+const ADSTERRA_VERTICAL_WAIT_MS = 5200;
+
+function slotIsVisible(host: HTMLElement | null): boolean {
+  if (!host) return false;
+  const rect = host.getBoundingClientRect();
+  if (rect.width < 8 || rect.height < 8) return false;
+  if (typeof window.getComputedStyle === "function") {
+    const style = window.getComputedStyle(host);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+  }
+  return true;
+}
 
 type HouseCreative = {
   brand: string;
@@ -620,9 +634,11 @@ export default function WebAdSlot({
   const [networkFilled, setNetworkFilled] = useState(false);
   const stretch = fillRail && slot === "vertical";
   const queueRef = useRef<BannerNetwork[]>([]);
+  const queueIndexRef = useRef(-1);
   const modeRef = useRef(mode);
   const filledRef = useRef(false);
   const heldRef = useRef(false);
+  const [adsterraAttempt, setAdsterraAttempt] = useState(0);
   modeRef.current = mode;
   filledRef.current = networkFilled;
 
@@ -646,10 +662,12 @@ export default function WebAdSlot({
       recordMediationResult("banner", current, false, slot);
     }
     const order = queueRef.current;
-    const idx = current === "house" ? -1 : order.indexOf(current);
-    const next = order[idx + 1];
+    const nextIndex = queueIndexRef.current + 1;
+    queueIndexRef.current = nextIndex;
+    const next = order[nextIndex];
     setNetworkFilled(false);
     setProbing(Boolean(next));
+    if (next === "adsterra") setAdsterraAttempt((n) => n + 1);
     setMode(next ?? "house");
   };
 
@@ -668,26 +686,44 @@ export default function WebAdSlot({
   };
 
   // After mount: start the mediation order. Wait for map first paint to settle
-  // so the rail size does not thrash (black half-screen flash).
+  // so the rail size does not thrash (black half-screen flash). Hidden rails
+  // (display:none tabs, or a window narrower than lg) wait until they are
+  // actually on screen so Adsterra is not asked for a 0×0 slot.
   useEffect(() => {
     if (sample || ADSENSE_SAMPLE) return;
+    let started = false;
+    let poll = 0;
     const startAds = () => {
+      if (started) return;
       if (!adsAllowed()) return;
+      if (!slotIsVisible(hostRef.current)) return;
+      started = true;
+      window.clearInterval(poll);
       heldRef.current = false;
-      const order = bannerMediationOrder(
+      let order = bannerMediationOrder(
         slot,
         availableBannerNetworks(slot, canAdSense),
       );
+      // Side rails: ask Adsterra twice before passing the spot on.
+      if (slot === "vertical" && order[0] === "adsterra") {
+        order = ["adsterra", ...order];
+      }
       queueRef.current = order;
+      queueIndexRef.current = 0;
       if (!order[0]) return;
+      setAdsterraAttempt((n) => n + 1);
       setProbing(true);
       setMode(order[0]);
     };
-    const start = window.setTimeout(startAds, 1800);
+    const start = window.setTimeout(() => {
+      startAds();
+      if (!started) poll = window.setInterval(startAds, 400);
+    }, 1800);
     const onConsent = () => startAds();
     window.addEventListener("dremu-consent", onConsent);
     return () => {
       window.clearTimeout(start);
+      window.clearInterval(poll);
       window.removeEventListener("dremu-consent", onConsent);
     };
   }, [canAdSense, sample, slot]);
@@ -823,19 +859,21 @@ export default function WebAdSlot({
     };
     check();
     const poll = window.setInterval(check, 400);
+    const waitMs =
+      slot === "vertical" ? ADSTERRA_VERTICAL_WAIT_MS : ADSTERRA_WAIT_MS;
     const fallback = window.setTimeout(() => {
       if (cancelled) return;
       check();
       if (mode === "adsterra" && !adsterraFilled(host) && !filledRef.current) {
         passSpot();
       }
-    }, 2800);
+    }, waitMs);
     return () => {
       cancelled = true;
       window.clearInterval(poll);
       window.clearTimeout(fallback);
     };
-  }, [mode, slot]);
+  }, [mode, slot, adsterraAttempt]);
 
   if (collapseUntilReady && !canAdSense && mode === "house") {
     return null;
@@ -905,6 +943,7 @@ export default function WebAdSlot({
 
       {showAdsterra ? (
         <AdsterraBanner
+          key={`adsterra-${adsterraAttempt}`}
           slot={slot}
           fillRail={fillRail}
           embed

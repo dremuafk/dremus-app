@@ -27,8 +27,9 @@ export function hasMonetagVignette(): boolean {
 
 /**
  * Optional Monetag display zone for mapper rails / banners.
- * Vignette cannot fill a 160×600 side rail, so rails only request Monetag
- * when a display zone is configured.
+ * Monetag has no 160×600 / 728×90 / 300×250 boxes. Vignette and In-Page Push
+ * cannot fill a side rail, so rails only request Monetag when a display zone
+ * is configured.
  */
 export const MONETAG_DISPLAY_ZONE =
   process.env.NEXT_PUBLIC_MONETAG_DISPLAY_ZONE?.trim() || "";
