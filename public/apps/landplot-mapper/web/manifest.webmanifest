@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "LandPlot Mapper",
+  "short_name": "LandPlot",
+  "description": "Map land plots, save coordinates, and export reports.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F7F5F2",
+  "theme_color": "#1F4E5F",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "../icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

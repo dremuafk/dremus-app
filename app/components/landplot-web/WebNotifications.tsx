@@ -61,8 +61,12 @@ export default function WebNotifications({
     let cancelled = false;
     const stored = loadStoredAnnouncements();
     setItems(stored);
+    const shortcutCoach =
+      typeof window !== "undefined" &&
+      (new URLSearchParams(window.location.search).get("shortcut") === "1" ||
+        new URLSearchParams(window.location.search).get("install") === "1");
     const newestUnread = stored.find((item) => !item.read);
-    if (newestUnread) setPopup(newestUnread);
+    if (newestUnread && !shortcutCoach) setPopup(newestUnread);
 
     const pull = async () => {
       try {

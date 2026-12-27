@@ -14,6 +14,7 @@ export const metadata: Metadata = {
     title: "LandPlot Mapper",
     statusBarStyle: "default",
   },
+  manifest: "/apps/landplot-mapper/web/manifest.webmanifest",
   icons: {
     apple: "/apps/landplot-mapper/icon-512.png",
   },

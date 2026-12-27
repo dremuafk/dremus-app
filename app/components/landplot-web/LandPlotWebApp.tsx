@@ -2842,7 +2842,7 @@ How your work is kept
 ${copy.howWorkIsKept}
 
 iPhone
-Open this web app in Safari, tap Share, then Add to Home Screen. LandPlot Mapper then opens from the phone like an app. Plots stay in that browser.
+On the app page, tap iPhone shortcut. Then in Safari tap Share, Add to Home Screen, and Add. LandPlot Mapper then opens from the phone like an app. Plots stay in that browser.
 
 How the measurements are made
 Area on a projected grid uses the shoelace method in meters. Geographic coordinates are transformed with published datum parameters, including WGS 84 and Adindan where that system is selected, and a local transverse Mercator. The international foot is the exact factor 0.3048 m. These are the published formulas used for this kind of coordinate work.
