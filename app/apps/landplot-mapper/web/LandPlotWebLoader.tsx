@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import AdClickGuard from "@/app/components/landplot-web/AdClickGuard";
 import InstallWebAppHint from "@/app/components/landplot-web/InstallWebAppHint";
+import MapperAdRuntime from "@/app/components/landplot-web/MapperAdRuntime";
 import WebInterstitialAd from "@/app/components/landplot-web/WebInterstitialAd";
 import { preloadLeaflet } from "@/lib/landplot-web/leaflet-loader";
 
@@ -41,6 +42,7 @@ export default function LandPlotWebLoader() {
   return (
     <>
       <AdClickGuard />
+      <MapperAdRuntime />
       <LandPlotWebApp />
       <WebInterstitialAd />
       <InstallWebAppHint />

@@ -3,16 +3,16 @@
 import { useEffect } from "react";
 import { ADSENSE_CLIENT } from "@/lib/adsense";
 import { adsAllowed } from "@/lib/consent";
+import { isLandPlotMapperWeb } from "@/lib/landplot-web/mapper-path";
 
 /**
- * Loads AdSense after first paint and only once the user has scrolled
- * or a few seconds have passed — keeps ads working without fighting
- * the home hero for bandwidth.
+ * Loads AdSense on the online LandPlot Mapper after first paint.
  */
 export default function DeferredAdSense() {
   useEffect(() => {
     if (!ADSENSE_CLIENT) return;
     if (typeof document === "undefined") return;
+    if (!isLandPlotMapperWeb()) return;
 
     let cancelled = false;
     let idleId: number | undefined;
@@ -22,7 +22,7 @@ export default function DeferredAdSense() {
 
     const inject = () => {
       if (cancelled || injected) return;
-      if (!adsAllowed()) return;
+      if (!adsAllowed() || !isLandPlotMapperWeb()) return;
       if (document.querySelector("script[data-lp-adsense]")) return;
       injected = true;
       const s = document.createElement("script");
@@ -47,15 +47,15 @@ export default function DeferredAdSense() {
     };
 
     const arm = () => {
-      if (cancelled || armed || !adsAllowed()) return;
+      if (cancelled || armed || !adsAllowed() || !isLandPlotMapperWeb()) return;
       if (document.querySelector("script[data-lp-adsense]")) return;
       armed = true;
       window.addEventListener("scroll", onScroll, { passive: true, once: true });
       window.addEventListener("pointerdown", onPointer, { once: true });
       if ("requestIdleCallback" in window) {
-        idleId = window.requestIdleCallback(inject, { timeout: 5000 });
+        idleId = window.requestIdleCallback(inject, { timeout: 2500 });
       } else {
-        timeoutId = setTimeout(inject, 4500) as unknown as number;
+        timeoutId = setTimeout(inject, 1800) as unknown as number;
       }
     };
 
@@ -67,6 +67,9 @@ export default function DeferredAdSense() {
       cancelled = true;
       cleanupTriggers();
       window.removeEventListener("dremu-consent", onConsent);
+      document
+        .querySelectorAll("script[data-lp-adsense]")
+        .forEach((node) => node.remove());
     };
   }, []);
 

@@ -91,7 +91,13 @@ const EXPORT_SUPPRESSED_ATTR = "data-lp-export-suppressed";
 
 function isNetworkOverlayFrame(el: HTMLIFrameElement): boolean {
   if (el.closest("[data-lp-interstitial]")) return false;
-  if (el.closest("[data-lp-ad-slot], [data-lp-ad-adsterra]")) return false;
+  if (
+    el.closest(
+      "[data-lp-ad-slot], [data-lp-ad-adsterra], [data-lp-ad-adsjumbo], .adsjumbo-ad",
+    )
+  ) {
+    return false;
+  }
   if (el.getAttribute(EXPORT_SUPPRESSED_ATTR) === "1") return false;
   const box = visibleBox(el);
   if (!box) return false;
@@ -118,6 +124,13 @@ export function networkInterstitialVisible(): boolean {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   if (vw < 8 || vh < 8) return false;
+  const jumbo = document.getElementById("adsjumbo-interstitial");
+  if (
+    jumbo?.getAttribute("data-lp-adsjumbo-filled") === "1" &&
+    jumbo.querySelector("iframe")
+  ) {
+    return true;
+  }
   return fullscreenNetworkFrames().length > 0;
 }
 

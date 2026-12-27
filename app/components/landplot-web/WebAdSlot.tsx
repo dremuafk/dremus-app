@@ -14,6 +14,17 @@ import {
   adsterraSizeFor,
   hasAdsterra,
 } from "@/lib/adsterra";
+import {
+  ADSJUMBO_APP_ID,
+  adsJumboSizeFor,
+  hasAdsJumbo,
+  loadAdsJumbo,
+} from "@/lib/adsjumbo";
+import {
+  bannerMediationOrder,
+  recordMediationResult,
+  type BannerNetwork,
+} from "@/lib/landplot-web/ad-mediation";
 import { apps } from "@/lib/apps";
 import { HOUSE_AD_TAB } from "@/lib/landplot-web/ad-click";
 import { houseAdHref, openHouseAd } from "@/lib/landplot-web/house-ad";
@@ -424,16 +435,93 @@ function AdsterraBanner({
   );
 }
 
-function nextFallback(
-  from: "adsense" | "adsterra",
+function AdsJumboBanner({
+  slot,
+  className,
+  onFilled,
+  onEmpty,
+}: {
+  slot: AdSlotKind;
+  className: string;
+  onFilled: () => void;
+  onEmpty: () => void;
+}) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const filledRef = useRef(onFilled);
+  const emptyRef = useRef(onEmpty);
+  filledRef.current = onFilled;
+  emptyRef.current = onEmpty;
+  const size = adsJumboSizeFor(slot);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host || !hasAdsJumbo() || !adsAllowed()) return;
+    let cancelled = false;
+    let settled = false;
+    const markFilled = () => {
+      if (cancelled || settled) return;
+      settled = true;
+      filledRef.current();
+    };
+    const markEmpty = () => {
+      if (cancelled || settled) return;
+      settled = true;
+      emptyRef.current();
+    };
+
+    const mount = () => {
+      if (cancelled || !hostRef.current) return;
+      hostRef.current.innerHTML = "";
+      const unit = document.createElement("div");
+      unit.className = "adsjumbo-ad";
+      unit.setAttribute("data-app", ADSJUMBO_APP_ID);
+      unit.setAttribute("data-size", size);
+      unit.setAttribute("data-refresh", "60000");
+      unit.addEventListener("adsjumbo:loaded", markFilled);
+      unit.addEventListener("adsjumbo:noad", markEmpty);
+      hostRef.current.appendChild(unit);
+      window.AdsJumbo?.refresh?.();
+    };
+
+    void loadAdsJumbo().then(mount);
+    const timer = window.setTimeout(() => {
+      const frame = hostRef.current?.querySelector("iframe");
+      if (frame) markFilled();
+      else markEmpty();
+    }, 3200);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      host.innerHTML = "";
+    };
+  }, [size, slot]);
+
+  if (!hasAdsJumbo()) return null;
+
+  return (
+    <div
+      ref={hostRef}
+      className={`absolute inset-0 overflow-hidden flex items-center justify-center ${className}`}
+      data-lp-ad-adsjumbo="1"
+      aria-label="Advertisement"
+    />
+  );
+}
+
+function availableBannerNetworks(
   slot: AdSlotKind,
-): "adsterra" | "house" {
-  if (from === "adsense" && hasAdsterra(slot)) return "adsterra";
-  return "house";
+  canAdSense: boolean,
+): BannerNetwork[] {
+  const list: BannerNetwork[] = [];
+  if (canAdSense) list.push("adsense");
+  if (hasAdsterra(slot)) list.push("adsterra");
+  if (hasAdsJumbo()) list.push("adsjumbo");
+  return list;
 }
 
 /**
- * Waterfall: AdSense (when Ready) → Adsterra banners → house ads (your apps).
+ * Mediation: AdSense, Adsterra, and AdsJumbo compete for the spot.
  * House shows first so slots are never empty while networks load / review.
  */
 export default function WebAdSlot({
@@ -451,24 +539,56 @@ export default function WebAdSlot({
   const unit = unitFor(slot);
   const { width, height } = SIZES[slot];
   const canAdSense = Boolean(client && unit) && !sample && !ADSENSE_SAMPLE;
-  // House first so the slot is never empty while AdSense is “Getting ready”.
-  const [mode, setMode] = useState<"house" | "adsense" | "adsterra">("house");
+  // House first so the slot is never empty while networks compete.
+  const [mode, setMode] = useState<"house" | BannerNetwork>("house");
   const [probing, setProbing] = useState(false);
   const [networkFilled, setNetworkFilled] = useState(false);
   const stretch = fillRail && slot === "vertical";
+  const queueRef = useRef<BannerNetwork[]>([]);
+  const modeRef = useRef(mode);
+  const filledRef = useRef(false);
+  modeRef.current = mode;
+  filledRef.current = networkFilled;
 
-  // After mount: try AdSense, else Adsterra. Wait for map first paint to settle
+  const passSpot = () => {
+    const current = modeRef.current;
+    if (current !== "house") {
+      recordMediationResult("banner", current, false, slot);
+    }
+    const order = queueRef.current;
+    const idx = current === "house" ? -1 : order.indexOf(current);
+    const next = order[idx + 1];
+    setNetworkFilled(false);
+    setProbing(Boolean(next));
+    setMode(next ?? "house");
+  };
+
+  const keepSpot = () => {
+    const current = modeRef.current;
+    if (current === "house" || filledRef.current) {
+      setNetworkFilled(true);
+      setProbing(false);
+      return;
+    }
+    recordMediationResult("banner", current, true, slot);
+    setNetworkFilled(true);
+    setProbing(false);
+  };
+
+  // After mount: start the mediation order. Wait for map first paint to settle
   // so the rail size does not thrash (black half-screen flash).
   useEffect(() => {
     if (sample || ADSENSE_SAMPLE) return;
     const startAds = () => {
       if (!adsAllowed()) return;
-      if (canAdSense) {
-        setProbing(true);
-        setMode("adsense");
-        return;
-      }
-      if (hasAdsterra(slot)) setMode("adsterra");
+      const order = bannerMediationOrder(
+        slot,
+        availableBannerNetworks(slot, canAdSense),
+      );
+      queueRef.current = order;
+      if (!order[0]) return;
+      setProbing(true);
+      setMode(order[0]);
     };
     const start = window.setTimeout(startAds, 1800);
     const onConsent = () => startAds();
@@ -508,12 +628,11 @@ export default function WebAdSlot({
       if (!ins) return false;
       if (alreadyFilled(ins)) {
         pushedThisIns = true;
-        setProbing(false);
+        keepSpot();
         return true;
       }
       if (ins.getAttribute("data-ad-status") === "unfilled") {
-        setMode(nextFallback("adsense", slot));
-        setProbing(false);
+        passSpot();
         return false;
       }
       if (!visibleEnough()) return false;
@@ -562,13 +681,12 @@ export default function WebAdSlot({
     const pushTimer = window.setInterval(() => {
       const ins = currentIns();
       if (alreadyFilled(ins)) {
-        setProbing(false);
+        keepSpot();
         window.clearInterval(pushTimer);
         return;
       }
       if (ins?.getAttribute("data-ad-status") === "unfilled") {
-        setMode(nextFallback("adsense", slot));
-        setProbing(false);
+        passSpot();
         return;
       }
       tryPush();
@@ -578,11 +696,10 @@ export default function WebAdSlot({
       if (cancelled || generation !== pushGeneration.current) return;
       const ins = currentIns();
       if (alreadyFilled(ins)) {
-        setProbing(false);
+        keepSpot();
         return;
       }
-      setMode(nextFallback("adsense", slot));
-      setProbing(false);
+      passSpot();
     }, ADSENSE_WAIT_MS);
 
     return () => {
@@ -599,27 +716,25 @@ export default function WebAdSlot({
       setNetworkFilled(false);
       return;
     }
+    if (mode === "adsjumbo") return;
     const host = hostRef.current;
     if (!host) return;
     let cancelled = false;
     const check = () => {
       if (cancelled) return;
       if (mode === "adsense") {
-        setNetworkFilled(alreadyFilled(host.querySelector("ins.adsbygoogle")));
+        if (alreadyFilled(host.querySelector("ins.adsbygoogle"))) keepSpot();
         return;
       }
-      if (mode === "adsterra") {
-        setNetworkFilled(adsterraFilled(host));
-      }
+      if (mode === "adsterra" && adsterraFilled(host)) keepSpot();
     };
     check();
     const poll = window.setInterval(check, 400);
     const fallback = window.setTimeout(() => {
       if (cancelled) return;
       check();
-      if (mode === "adsterra" && !adsterraFilled(host)) {
-        setMode("house");
-        setNetworkFilled(false);
+      if (mode === "adsterra" && !adsterraFilled(host) && !filledRef.current) {
+        passSpot();
       }
     }, 2800);
     return () => {
@@ -637,6 +752,7 @@ export default function WebAdSlot({
   const isBanner = slot === "banner";
   const showAdSense = mode === "adsense" && canAdSense;
   const showAdsterra = mode === "adsterra" && hasAdsterra(slot);
+  const showAdsJumbo = mode === "adsjumbo" && hasAdsJumbo();
 
   // One stable outer shell for every mode — swapping roots was collapsing the
   // map (black half-screen) when real ads replaced house creatives.
@@ -661,7 +777,7 @@ export default function WebAdSlot({
     >
       <div
         className={`absolute inset-0 z-0 ${
-          networkFilled ? "pointer-events-none opacity-90" : ""
+          networkFilled ? "pointer-events-none invisible" : ""
         }`}
       >
         <HouseAd
@@ -698,6 +814,15 @@ export default function WebAdSlot({
           slot={slot}
           fillRail={fillRail}
           embed
+          className={`z-[1] ${networkFilled ? "" : "pointer-events-none opacity-0"}`}
+        />
+      ) : null}
+
+      {showAdsJumbo ? (
+        <AdsJumboBanner
+          slot={slot}
+          onFilled={keepSpot}
+          onEmpty={passSpot}
           className={`z-[1] ${networkFilled ? "" : "pointer-events-none opacity-0"}`}
         />
       ) : null}

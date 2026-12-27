@@ -18,7 +18,7 @@ const en: Dict = {
   skip: "Skip to content",
   cookieTitle: "Cookies and ads",
   cookieBody:
-    "This site shows ads from Google AdSense, Adsterra, and Monetag while you use it. Those networks may use cookies and similar data. See the privacy policy for details.",
+    "The online LandPlot Mapper shows ads from Google AdSense, Adsterra, AdsJumbo, and Monetag. Those networks may use cookies and similar data. See the privacy policy for details.",
   cookieOk: "OK",
   backTop: "Back to top",
   notFoundTitle: "Page not found",

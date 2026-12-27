@@ -3,16 +3,22 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { dismissAdsNotice, readAdsNoticeDismissed } from "@/lib/consent";
+import { isLandPlotMapperWeb } from "@/lib/landplot-web/mapper-path";
 import { useLang } from "./LanguageProvider";
 
 export default function CookieConsentBanner() {
   const { tx } = useLang();
+  const pathname = usePathname();
   const [visible, setVisible] = useState(false);
   const [host, setHost] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
-    setVisible(!readAdsNoticeDismissed());
+    setVisible(isLandPlotMapperWeb(pathname) && !readAdsNoticeDismissed());
+  }, [pathname]);
+
+  useEffect(() => {
     const node = document.createElement("div");
     node.id = "dremu-ads-notice-host";
     document.documentElement.appendChild(node);

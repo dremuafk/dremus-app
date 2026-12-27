@@ -2,18 +2,53 @@
 
 import { useEffect, useState } from "react";
 import {
+  dismissAdsJumboInterstitial,
+  hasAdsJumbo,
+  showAdsJumboInterstitial,
+} from "@/lib/adsjumbo";
+import {
   fullscreenNetworkFrames,
+  hasAdsterraSocialBar,
+  loadAdsterraSocialBar,
   lowerFullscreenNetworkFrames,
   networkInterstitialVisible,
   restoreFullscreenNetworkFrames,
   suppressFullscreenNetworkFrames,
 } from "@/lib/adsterra";
 import { adsAllowed } from "@/lib/consent";
-import { loadMonetagVignette } from "@/lib/monetag";
+import {
+  fullscreenMediationOrder,
+  recordMediationResult,
+  type FullscreenNetwork,
+} from "@/lib/landplot-web/ad-mediation";
+import { hasMonetagVignette, loadMonetagVignette } from "@/lib/monetag";
 import { bindWebInterstitial } from "@/lib/landplot-web/web-interstitial";
 import WebInterstitialFill from "./WebInterstitialFill";
 
-const NETWORK_WAIT_MS = 7000;
+const NETWORK_WAIT_MS = 4800;
+
+function availableFullscreenNetworks(): FullscreenNetwork[] {
+  const list: FullscreenNetwork[] = [];
+  if (hasMonetagVignette()) list.push("monetag");
+  if (hasAdsJumbo()) list.push("adsjumbo");
+  if (hasAdsterraSocialBar()) list.push("adsterra");
+  return list;
+}
+
+function requestFullscreenNetwork(network: FullscreenNetwork): void {
+  if (network === "monetag") {
+    const monetagLoaded = Boolean(
+      document.querySelector("script[data-lp-monetag]"),
+    );
+    loadMonetagVignette({ reload: monetagLoaded });
+    return;
+  }
+  if (network === "adsterra") {
+    loadAdsterraSocialBar({ reload: true });
+    return;
+  }
+  void showAdsJumboInterstitial({ closeAfter: 4, timeoutMs: 4500 });
+}
 
 /** Full-screen interstitial shown before export / save-file / report PDF. */
 export default function WebInterstitialAd() {
@@ -43,8 +78,6 @@ export default function WebInterstitialAd() {
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    // Social Bar already injects a full-page iframe for a small card.
-    // That leftover must not count as the export fullscreen ad.
     const monetagLoaded = Boolean(
       document.querySelector("script[data-lp-monetag]"),
     );
@@ -56,25 +89,57 @@ export default function WebInterstitialAd() {
       const baseline = fullscreenNetworkFrames();
       suppressFullscreenNetworkFrames(baseline);
       setPhase("wait");
-      loadMonetagVignette({ reload: monetagLoaded });
     }
 
-    let sawNetwork = false;
-    const started = Date.now();
+    const order = fullscreenMediationOrder(availableFullscreenNetworks());
+    let index = 0;
+    let sawNetwork = vignetteAlreadyOnScreen;
+    let requestedAt = Date.now();
+    let active: FullscreenNetwork | null = vignetteAlreadyOnScreen
+      ? "monetag"
+      : null;
+    let auctionDone = false;
+
+    const askNext = () => {
+      dismissAdsJumboInterstitial();
+      const next = order[index];
+      index += 1;
+      if (!next) {
+        auctionDone = true;
+        setPhase("house");
+        return;
+      }
+      active = next;
+      requestedAt = Date.now();
+      requestFullscreenNetwork(next);
+    };
+
+    if (!vignetteAlreadyOnScreen) askNext();
+
     const sync = () => {
       if (networkInterstitialVisible()) {
+        if (!sawNetwork && active) {
+          recordMediationResult("fullscreen", active, true);
+        }
         sawNetwork = true;
         lowerFullscreenNetworkFrames();
         setPhase("network");
         return;
       }
-      setPhase((current) => {
-        if (sawNetwork || current === "network") return "done";
-        if (current === "wait" && Date.now() - started > NETWORK_WAIT_MS) {
-          return "house";
-        }
-        return current;
-      });
+      if (sawNetwork) {
+        setPhase("done");
+        return;
+      }
+      if (auctionDone) return;
+      if (Date.now() - requestedAt <= NETWORK_WAIT_MS) return;
+      if (active) recordMediationResult("fullscreen", active, false);
+      if (index < order.length) {
+        setPhase("wait");
+        askNext();
+        return;
+      }
+      auctionDone = true;
+      setPhase("house");
     };
 
     const timer = window.setInterval(sync, 200);
@@ -91,12 +156,14 @@ export default function WebInterstitialAd() {
       window.clearInterval(timer);
       observer.disconnect();
       restoreFullscreenNetworkFrames();
+      dismissAdsJumboInterstitial();
     };
   }, [open]);
 
   if (!open) return null;
 
   const close = () => {
+    dismissAdsJumboInterstitial();
     setOpen(false);
     setPhase("wait");
     finish?.();
