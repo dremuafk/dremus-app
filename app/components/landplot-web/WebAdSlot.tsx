@@ -522,6 +522,7 @@ function availableBannerNetworks(
 
 /**
  * Mediation: AdSense, Adsterra, and AdsJumbo compete for the spot.
+ * Vertical side rails give AdSense and Adsterra the first look, then AdsJumbo.
  * House shows first so slots are never empty while networks load / review.
  */
 export default function WebAdSlot({
@@ -547,10 +548,14 @@ export default function WebAdSlot({
   const queueRef = useRef<BannerNetwork[]>([]);
   const modeRef = useRef(mode);
   const filledRef = useRef(false);
+  const heldRef = useRef(false);
   modeRef.current = mode;
   filledRef.current = networkFilled;
 
   const passSpot = () => {
+    // A real network already filled this spot. Closing or refreshing that
+    // creative must not bring the house ad back.
+    if (heldRef.current || filledRef.current) return;
     const current = modeRef.current;
     if (current !== "house") {
       recordMediationResult("banner", current, false, slot);
@@ -565,7 +570,9 @@ export default function WebAdSlot({
 
   const keepSpot = () => {
     const current = modeRef.current;
-    if (current === "house" || filledRef.current) {
+    if (current === "house") return;
+    heldRef.current = true;
+    if (filledRef.current) {
       setNetworkFilled(true);
       setProbing(false);
       return;
@@ -581,6 +588,7 @@ export default function WebAdSlot({
     if (sample || ADSENSE_SAMPLE) return;
     const startAds = () => {
       if (!adsAllowed()) return;
+      heldRef.current = false;
       const order = bannerMediationOrder(
         slot,
         availableBannerNetworks(slot, canAdSense),
@@ -777,7 +785,7 @@ export default function WebAdSlot({
     >
       <div
         className={`absolute inset-0 z-0 ${
-          networkFilled ? "pointer-events-none invisible" : ""
+          networkFilled ? "pointer-events-none invisible hidden" : ""
         }`}
       >
         <HouseAd

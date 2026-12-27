@@ -2,9 +2,10 @@
  * Client mediation for LandPlot Mapper web ads.
  *
  * These networks do not expose a live bid price to the page, so each spot
- * runs a fill auction: networks take turns in a weighted order, a filled
- * network keeps the spot, and a miss passes it to the next network.
- * Recent fills raise a network's chance to get the first look.
+ * runs a fill auction: networks take turns, a filled network keeps the spot,
+ * and a miss passes it to the next network. Recent fills raise a network's
+ * chance to get the first look. Vertical side rails try AdSense and Adsterra
+ * before AdsJumbo.
  */
 
 export type BannerNetwork = "adsense" | "adsterra" | "adsjumbo";
@@ -71,6 +72,18 @@ export function bannerMediationOrder(
   slot: string,
   available: BannerNetwork[],
 ): BannerNetwork[] {
+  // Home, new plot, and saved side rails: other networks fill first.
+  // AdsJumbo only takes the rail after those networks miss.
+  if (slot === "vertical") {
+    const preferred = available.filter((network) => network !== "adsjumbo");
+    const ordered: BannerNetwork[] = orderByScore(
+      preferred,
+      BANNER_WEIGHT,
+      `banner:${slot}`,
+    );
+    if (available.includes("adsjumbo")) ordered.push("adsjumbo");
+    return ordered;
+  }
   return orderByScore(available, BANNER_WEIGHT, `banner:${slot}`);
 }
 

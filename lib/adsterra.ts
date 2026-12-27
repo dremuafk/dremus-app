@@ -91,6 +91,7 @@ const EXPORT_SUPPRESSED_ATTR = "data-lp-export-suppressed";
 
 function isNetworkOverlayFrame(el: HTMLIFrameElement): boolean {
   if (el.closest("[data-lp-interstitial]")) return false;
+  if (el.closest("#adsjumbo-interstitial")) return false;
   if (
     el.closest(
       "[data-lp-ad-slot], [data-lp-ad-adsterra], [data-lp-ad-adsjumbo], .adsjumbo-ad",
@@ -145,6 +146,18 @@ export function suppressFullscreenNetworkFrames(
     frame.setAttribute(EXPORT_SUPPRESSED_ATTR, "1");
     frame.style.setProperty("visibility", "hidden", "important");
     frame.style.setProperty("pointer-events", "none", "important");
+  }
+}
+
+/**
+ * Drop leftover full-page network iframes so a later vignette cannot reuse a
+ * hidden frame and sit on top of the house fallback after the user closes it.
+ */
+export function dismissFullscreenNetworkFrames(
+  frames: Iterable<HTMLIFrameElement> = fullscreenNetworkFrames(),
+): void {
+  for (const frame of frames) {
+    frame.remove();
   }
 }
 
