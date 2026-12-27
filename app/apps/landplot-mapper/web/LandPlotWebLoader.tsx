@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import DeferredMonetag from "@/app/components/DeferredMonetag";
 import AdClickGuard from "@/app/components/landplot-web/AdClickGuard";
 import InstallWebAppHint from "@/app/components/landplot-web/InstallWebAppHint";
 import WebInterstitialAd from "@/app/components/landplot-web/WebInterstitialAd";
@@ -42,7 +41,6 @@ export default function LandPlotWebLoader() {
   return (
     <>
       <AdClickGuard />
-      <DeferredMonetag />
       <LandPlotWebApp />
       <WebInterstitialAd />
       <InstallWebAppHint />

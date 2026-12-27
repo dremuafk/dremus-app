@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   fullscreenNetworkFrames,
+  lowerFullscreenNetworkFrames,
   networkInterstitialVisible,
   restoreFullscreenNetworkFrames,
   suppressFullscreenNetworkFrames,
@@ -12,7 +13,7 @@ import { loadMonetagVignette } from "@/lib/monetag";
 import { bindWebInterstitial } from "@/lib/landplot-web/web-interstitial";
 import WebInterstitialFill from "./WebInterstitialFill";
 
-const NETWORK_WAIT_MS = 12000;
+const NETWORK_WAIT_MS = 7000;
 
 /** Full-screen interstitial shown before export / save-file / report PDF. */
 export default function WebInterstitialAd() {
@@ -44,16 +45,26 @@ export default function WebInterstitialAd() {
 
     // Social Bar already injects a full-page iframe for a small card.
     // That leftover must not count as the export fullscreen ad.
-    const baseline = fullscreenNetworkFrames();
-    suppressFullscreenNetworkFrames(baseline);
-    setPhase("wait");
-    loadMonetagVignette({ reload: true });
+    const monetagLoaded = Boolean(
+      document.querySelector("script[data-lp-monetag]"),
+    );
+    const vignetteAlreadyOnScreen =
+      monetagLoaded && networkInterstitialVisible();
+    if (vignetteAlreadyOnScreen) {
+      setPhase("network");
+    } else {
+      const baseline = fullscreenNetworkFrames();
+      suppressFullscreenNetworkFrames(baseline);
+      setPhase("wait");
+      loadMonetagVignette({ reload: monetagLoaded });
+    }
 
     let sawNetwork = false;
     const started = Date.now();
     const sync = () => {
       if (networkInterstitialVisible()) {
         sawNetwork = true;
+        lowerFullscreenNetworkFrames();
         setPhase("network");
         return;
       }
@@ -145,7 +156,7 @@ export default function WebInterstitialAd() {
           <button
             type="button"
             onClick={close}
-            className="h-11 px-4 rounded-lg text-[13px] font-semibold bg-white"
+            className="relative z-[2147483647] h-11 px-4 rounded-lg text-[13px] font-semibold bg-white"
             style={{ color: "#1F4E5F" }}
           >
             Close and continue

@@ -135,6 +135,19 @@ export function suppressFullscreenNetworkFrames(
   }
 }
 
+const EXPORT_LOWERED_ATTR = "data-lp-export-lowered";
+
+/** Keep the export close button above a max z-index vignette iframe. */
+export function lowerFullscreenNetworkFrames(
+  frames: Iterable<HTMLIFrameElement> = fullscreenNetworkFrames(),
+): void {
+  for (const frame of frames) {
+    if (frame.getAttribute(EXPORT_LOWERED_ATTR) === "1") continue;
+    frame.setAttribute(EXPORT_LOWERED_ATTR, "1");
+    frame.style.setProperty("z-index", "2147483645", "important");
+  }
+}
+
 export function restoreFullscreenNetworkFrames(): void {
   if (typeof document === "undefined") return;
   document
@@ -144,6 +157,13 @@ export function restoreFullscreenNetworkFrames(): void {
       frame.removeAttribute(EXPORT_SUPPRESSED_ATTR);
       frame.style.removeProperty("visibility");
       frame.style.removeProperty("pointer-events");
+    });
+  document
+    .querySelectorAll(`iframe[${EXPORT_LOWERED_ATTR}="1"]`)
+    .forEach((node) => {
+      const frame = node as HTMLIFrameElement;
+      frame.removeAttribute(EXPORT_LOWERED_ATTR);
+      frame.style.removeProperty("z-index");
     });
 }
 

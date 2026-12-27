@@ -8,8 +8,9 @@
  * We only support Vignette (overlay with a Close button) — never popunder/push.
  * Paste the numeric zone id from Monetag → Zones → Get tag.
  *
- * Official tag is inserted near the end of the page. Export requests the
- * vignette again if it is not already covering the screen.
+ * Official tag is inserted near the end of the page. The mapper requests
+ * the vignette on export / save-file / report PDF so the visit impression
+ * is still available at that moment.
  */
 
 export const MONETAG_VIGNETTE_ZONE =
@@ -26,7 +27,7 @@ export function hasMonetagVignette(): boolean {
 
 const MONETAG_ATTR = "data-lp-monetag";
 
-/** Load Monetag Vignette. Pass reload to request another fullscreen overlay on export. */
+/** Load Monetag Vignette. Pass reload to insert the tag again if it is already on the page. */
 export function loadMonetagVignette(opts?: { reload?: boolean }): void {
   if (typeof document === "undefined") return;
   if (!hasMonetagVignette()) return;
