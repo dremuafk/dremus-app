@@ -112,21 +112,6 @@ export default function AppDownloadActions({
                 {playLabel}
               </a>
             ) : null}
-            {wantsWeb && app.id === "landplot-mapper" && webHref ? (
-              <button
-                type="button"
-                onClick={() => {
-                  const join = webHref.includes("?") ? "&" : "?";
-                  const opened = window.open(`${webHref}${join}shortcut=1`, "_blank");
-                  if (opened) opened.opener = null;
-                  else window.location.assign(`${webHref}${join}shortcut=1`);
-                }}
-                className="inline-flex items-center gap-2 whitespace-nowrap px-4 sm:px-5 h-11 rounded-[60px] bg-[#111827] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase hover:opacity-90 transition-opacity"
-              >
-                <Icon icon="mdi:apple" className="w-5 h-5 shrink-0" />
-                iPhone shortcut
-              </button>
-            ) : null}
           </>
         )}
       </div>

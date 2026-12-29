@@ -535,7 +535,7 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
                     {item.question}
                     <span className="text-[#3d7ea6]">+</span>
                   </summary>
-                  <p className="pb-4 text-[15px] leading-relaxed text-[#152238]/75">{item.answer}</p>
+                  <p className="pb-4 whitespace-pre-line text-[15px] leading-relaxed text-[#152238]/75">{item.answer}</p>
                 </details>
               ))}
             </div>

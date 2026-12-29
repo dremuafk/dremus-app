@@ -188,6 +188,42 @@ function defaultCaptions(app: AppPageSource): string[] {
   return appPictures(app).map((_, index) => `Screenshot ${index + 1}`);
 }
 
+const LANDPLOT_MAPPER_WEB_URL =
+  "https://dremuafk.github.io/dremus-app/apps/landplot-mapper/web/";
+
+export const LANDPLOT_IPHONE_HOME_FAQ: AppFaqItem = {
+  question: "How do I add LandPlot Mapper to my iPhone Home Screen?",
+  answer: `LandPlot Mapper can sit on your iPhone Home Screen as a web app shortcut. You make that shortcut in Safari with Share, then Add to Home Screen. After that, the icon opens the mapper like an app.
+
+1. On the iPhone, open Safari.
+2. Open the LandPlot Mapper page on this site and tap Use online, or go straight to ${LANDPLOT_MAPPER_WEB_URL}.
+3. Wait until the mapper has loaded.
+4. Tap Share. On iPhone this is the square with an arrow pointing up. It usually sits in the Safari bar at the bottom of the screen. If you only see the address field, tap the bottom edge to show the toolbar. On some iOS versions, tap the three dots, then Share.
+5. In the Share list, scroll down the grey action rows until you see Add to Home Screen. It has a plus icon.
+6. Leave the name as LandPlot Mapper. If iOS shows Open as Web App, leave that switch on so the shortcut opens full screen.
+7. Tap Add in the top-right corner.
+
+The LandPlot Mapper icon then appears on the Home Screen. Tap it whenever you want to open the mapper.
+
+If the page opened from Telegram, WhatsApp, Chrome, Instagram, or another in-app browser, copy the address, paste it into Safari, then follow the same Share steps. The Home Screen shortcut is made from Safari.
+
+Saved plots stay in that iPhone browser. Open the same Home Screen shortcut each time so your plots stay together.
+
+To remove the shortcut later, touch and hold the icon, then choose Remove App or Delete Bookmark.
+
+The same steps work on iPad. On iPad, Share is often at the top of Safari.`,
+};
+
+function isLandplotIphoneFaq(question: string): boolean {
+  return /iphone|home screen|add to home/i.test(question);
+}
+
+/** Keep the detailed iPhone Home Screen answer on the LandPlot Mapper page, even if saved FAQs are older. */
+export function withLandplotIphoneFaq(appId: string, faqs: AppFaqItem[]): AppFaqItem[] {
+  if (appId !== "landplot-mapper") return faqs;
+  return [LANDPLOT_IPHONE_HOME_FAQ, ...faqs.filter((item) => !isLandplotIphoneFaq(item.question))];
+}
+
 export function defaultAppPage(app: AppPageSource): AppPageContent {
   const pictures = appPictures(app);
   const landplot = app.id === "landplot-mapper";
@@ -282,6 +318,7 @@ export function defaultAppPage(app: AppPageSource): AppPageContent {
     faqTitle: "Frequently asked questions",
     faqs: landplot
       ? [
+          LANDPLOT_IPHONE_HOME_FAQ,
           {
             question: "Is it accurate enough for legal surveys?",
             answer:
@@ -472,7 +509,7 @@ export function resolveAppPage(app: AppPageSource): AppPageContent {
       : base.paymentMethods,
     showFaq: asBool(data.showFaq, base.showFaq),
     faqTitle: asString(data.faqTitle, base.faqTitle),
-    faqs: mapFaqs(data.faqs, base.faqs),
+    faqs: withLandplotIphoneFaq(app.id, mapFaqs(data.faqs, base.faqs)),
     showVideos: asBool(data.showVideos, base.showVideos),
     videosTitle: asString(data.videosTitle, base.videosTitle),
     showNotes: asBool(data.showNotes, base.showNotes),
