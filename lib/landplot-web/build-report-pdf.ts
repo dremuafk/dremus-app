@@ -106,7 +106,7 @@ export async function buildReportPdfBlob(
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(8);
     pdf.setTextColor(...muted);
-    pdf.text("dremuafk.github.io", pageW - margin, fy, { align: "right" });
+    pdf.text("landplot-mapper.pages.dev", pageW - margin, fy, { align: "right" });
   };
 
   const drawRoundedBox = (

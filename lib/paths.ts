@@ -2,7 +2,8 @@
 export const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
 
 /** Live site base when env basePath is empty (local admin / bad Firestore seeds). */
-const FALLBACK_BASE = "/dremus-app";
+const FALLBACK_BASE =
+  process.env.NEXT_PUBLIC_HOST === "cloudflare" ? "" : "/dremus-app";
 
 /** Prefix a root-relative public asset path with the site basePath. */
 export function asset(path: string): string {
@@ -18,8 +19,18 @@ export function asset(path: string): string {
   return `${basePath}${normalized}`;
 }
 
+function publicOrigin(): string {
+  if (process.env.NEXT_PUBLIC_HOST === "cloudflare") {
+    return (
+      process.env.NEXT_PUBLIC_SITE_ORIGIN?.trim() ||
+      "https://landplot-mapper.pages.dev"
+    );
+  }
+  return "https://dremuafk.github.io";
+}
+
 function fixGithubPagesPath(url: string): string {
-  const root = `https://dremuafk.github.io${basePath || FALLBACK_BASE}`;
+  const root = `${publicOrigin()}${basePath || FALLBACK_BASE}`;
   return url
     .replace("https://dremuafk.github.io/downloads/", `${root}/downloads/`)
     .replace("https://dremuafk.github.io/apps/", `${root}/apps/`);
@@ -42,9 +53,9 @@ export function resolvePublicUrl(pathOrUrl: string | undefined, fallbackPath?: s
     return prefixed;
   }
   // Absolute URL for <a download> / phrase redeem (works even if basePath was empty at seed time).
-  const origin = "https://dremuafk.github.io";
+  const origin = publicOrigin();
   const withBase =
-    prefixed.startsWith(FALLBACK_BASE) || basePath
+    (FALLBACK_BASE && prefixed.startsWith(FALLBACK_BASE)) || basePath
       ? prefixed
       : `${FALLBACK_BASE}${prefixed.startsWith("/") ? prefixed : `/${prefixed}`}`;
   return `${origin}${withBase.startsWith("/") ? withBase : `/${withBase}`}`;

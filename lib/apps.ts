@@ -1,3 +1,4 @@
+import { mapperOnlineHref } from "./mapper-online";
 import { asset, basePath } from "./paths";
 
 export type AppPlatform = "windows" | "android" | "web";
@@ -71,7 +72,7 @@ export const apps: AppItem[] = [
     windowsDownloadUrl: "private",
     playStoreUrl:
       "https://play.google.com/store/apps/details?id=com.landplotmapper.landplot_mapper",
-    webAppUrl: "/apps/landplot-mapper/web/",
+    webAppUrl: mapperOnlineHref(),
     accent: "#3d7ea6",
     icon: asset("/apps/landplot-mapper/icon-transparent.webp"),
     cover: asset("/apps/landplot-mapper/promo-landscape.webp"),

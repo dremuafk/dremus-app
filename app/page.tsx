@@ -9,12 +9,18 @@ import DeferredHomeSections from "./components/DeferredHomeSections";
 import DeferredSmoothScroll from "./components/DeferredSmoothScroll";
 import Footer from "./components/Footer";
 import ScrollToTop from "./components/ScrollToTop";
+import CloudflareMapperHome from "./components/CloudflareMapperHome";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN, SITE_URL } from "@/lib/site";
 import { appDetailPath, apps } from "@/lib/apps";
+import { isCloudflareHost } from "@/lib/mapper-online";
 import { asset } from "@/lib/paths";
 
 export const metadata: Metadata = {
-  title: { absolute: `${SITE_NAME} — Desktop, Android & web` },
+  title: {
+    absolute: isCloudflareHost()
+      ? `${SITE_NAME} online — map a plot in the browser`
+      : `${SITE_NAME} — Desktop, Android & web`,
+  },
   description: SITE_DESCRIPTION,
   alternates: { canonical: "/" },
 };
@@ -57,6 +63,9 @@ const softwareJsonLd = {
 };
 
 export default function Home() {
+  if (isCloudflareHost()) {
+    return <CloudflareMapperHome />;
+  }
   const heroPreload = asset("/apps/landplot-mapper/promo-landscape.webp");
   const iconPreload = asset("/apps/landplot-mapper/icon-transparent.webp");
   return (

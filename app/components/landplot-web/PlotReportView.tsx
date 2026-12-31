@@ -186,7 +186,7 @@ function ReportFooter({ logoSrc }: { logoSrc: string }) {
           </p>
         </div>
       </div>
-      <span className="text-[10px] opacity-60 shrink-0">dremuafk.github.io</span>
+      <span className="text-[10px] opacity-60 shrink-0">landplot-mapper.pages.dev</span>
     </div>
   );
 }

@@ -43,8 +43,9 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-2xl font-medium">Ads and visitor lookups</h2>
           <p className="mt-3">
-            The free LandPlot Mapper web tool is supported by ads. This website also
-            loads the Google AdSense script so Google can review the site and, after
+            The free LandPlot Mapper web tool is supported by ads. The online mapper
+            is hosted at landplot-mapper.pages.dev. This website also loads the
+            Google AdSense script so Google can review the site and, after
             approval, serve ads. On the online mapper, Adsterra currently fills the
             visible ad spots. Ad networks can use cookies, device data, and your IP
             address to choose and measure ads. The ads notice tells you this; it

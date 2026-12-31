@@ -5,6 +5,7 @@ import {
   LANDPLOT_SYSTEM_REQUIREMENTS,
 } from "./trust";
 import { CONTACT_EMAIL, CONTACT_TELEGRAM, type AppPromoVideo } from "./apps";
+import { mapperOnlineHref } from "./mapper-online";
 
 export type AppPageSource = {
   id: string;
@@ -189,7 +190,7 @@ function defaultCaptions(app: AppPageSource): string[] {
 }
 
 const LANDPLOT_MAPPER_WEB_URL =
-  "https://dremuafk.github.io/dremus-app/apps/landplot-mapper/web/";
+  "https://landplot-mapper.pages.dev/apps/landplot-mapper/web/";
 
 export const LANDPLOT_IPHONE_HOME_FAQ: AppFaqItem = {
   question: "How do I add LandPlot Mapper to my iPhone Home Screen?",
@@ -288,7 +289,7 @@ export function defaultAppPage(app: AppPageSource): AppPageContent {
             amount: "Free to try",
             features: ["Use LandPlot Mapper in the browser", "Android app on Google Play", "Draw, measure, and save plots"],
             ctaLabel: "Try on web",
-            ctaHref: app.webAppUrl || "/apps/landplot-mapper/web/",
+            ctaHref: app.webAppUrl || mapperOnlineHref(),
             highlight: false,
           },
           {

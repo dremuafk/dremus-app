@@ -204,7 +204,7 @@ export const guides: Guide[] = [
       {
         heading: "Open the mapper",
         paragraphs: [
-          "Go to the LandPlot Mapper page and choose Use online, or open the mapper address directly. Wait until the map tiles appear. On a slow connection the first load takes longer because the map library has to arrive.",
+          "Open https://landplot-mapper.pages.dev/apps/landplot-mapper/web/, or choose Use online on the LandPlot Mapper catalog page. Wait until the map tiles appear. On a slow connection the first load takes longer because the map library has to arrive.",
           "On iPhone, open the page in Safari if you want a Home Screen shortcut. In-app browsers inside Telegram or WhatsApp often block Add to Home Screen.",
         ],
       },
