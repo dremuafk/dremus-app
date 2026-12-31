@@ -3,16 +3,22 @@
 import { useEffect } from "react";
 import { CLOUDFLARE_MAPPER_URL } from "@/lib/mapper-online";
 
+async function clearGithubCaches() {
+  if (!("caches" in window)) return;
+  const keys = await caches.keys();
+  await Promise.all(keys.map((key) => caches.delete(key)));
+}
+
 async function retireGithubWebApp() {
   try {
     if ("serviceWorker" in navigator) {
-      const registrations = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(registrations.map((registration) => registration.unregister()));
+      const registration = await navigator.serviceWorker.getRegistration();
+      await registration?.update();
     }
-    if ("caches" in window) {
-      const keys = await caches.keys();
-      await Promise.all(keys.map((key) => caches.delete(key)));
-    }
+    await clearGithubCaches();
+    window.setTimeout(() => {
+      void clearGithubCaches();
+    }, 1500);
   } catch {
     /* The move notice still shows if cache cleanup fails. */
   }

@@ -16,7 +16,17 @@ self.addEventListener("activate", (event) => {
       const keys = await caches.keys();
       await Promise.all(keys.map((key) => caches.delete(key)));
       if (onGithub) {
+        await self.clients.claim();
+        const windows = await self.clients.matchAll({
+          type: "window",
+          includeUncontrolled: true,
+        });
         await self.registration.unregister();
+        await Promise.all(
+          windows.map((client) =>
+            "navigate" in client ? client.navigate(client.url) : Promise.resolve(),
+          ),
+        );
         return;
       }
       await self.clients.claim();
