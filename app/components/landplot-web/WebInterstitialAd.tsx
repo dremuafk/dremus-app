@@ -2,11 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  dismissAdsJumboInterstitial,
-  hasAdsJumbo,
-  showAdsJumboInterstitial,
-} from "@/lib/adsjumbo";
-import {
   dismissFullscreenNetworkFrames,
   hasAdsterraSocialBar,
   loadAdsterraSocialBar,
@@ -20,38 +15,22 @@ import {
   recordMediationResult,
   type FullscreenNetwork,
 } from "@/lib/landplot-web/ad-mediation";
-import { hasMonetagVignette, loadMonetagVignette } from "@/lib/monetag";
 import { bindWebInterstitial } from "@/lib/landplot-web/web-interstitial";
-import WebInterstitialFill from "./WebInterstitialFill";
 
 const NETWORK_WAIT_MS = 4800;
 const AUCTION_MAX_MS = 16000;
 
 function availableFullscreenNetworks(): FullscreenNetwork[] {
-  const list: FullscreenNetwork[] = [];
-  if (hasMonetagVignette()) list.push("monetag");
-  if (hasAdsJumbo()) list.push("adsjumbo");
-  if (hasAdsterraSocialBar()) list.push("adsterra");
-  return list;
+  return hasAdsterraSocialBar() ? ["adsterra"] : [];
 }
 
 function requestFullscreenNetwork(network: FullscreenNetwork): void {
-  if (network === "monetag") {
-    const monetagLoaded = Boolean(
-      document.querySelector("script[data-lp-monetag]"),
-    );
-    loadMonetagVignette({ reload: monetagLoaded });
-    return;
-  }
   if (network === "adsterra") {
     loadAdsterraSocialBar({ reload: true });
-    return;
   }
-  void showAdsJumboInterstitial({ closeAfter: 4, timeoutMs: 4500 });
 }
 
 function clearNetworkOverlays(): void {
-  dismissAdsJumboInterstitial();
   dismissFullscreenNetworkFrames();
 }
 
@@ -99,7 +78,7 @@ export default function WebInterstitialAd() {
     let index = 0;
     let sawNetwork = alreadyOnScreen;
     let requestedAt = Date.now();
-    let active: FullscreenNetwork | null = alreadyOnScreen ? "monetag" : null;
+    let active: FullscreenNetwork | null = alreadyOnScreen ? "adsterra" : null;
     let auctionDone = false;
     let closed = false;
     const auctionStarted = Date.now();
@@ -115,12 +94,11 @@ export default function WebInterstitialAd() {
     };
 
     const askNext = () => {
-      dismissAdsJumboInterstitial();
       const next = order[index];
       index += 1;
       if (!next) {
         auctionDone = true;
-        setPhase("house");
+        complete();
         return;
       }
       active = next;
@@ -150,7 +128,7 @@ export default function WebInterstitialAd() {
       if (auctionDone) return;
       if (Date.now() - auctionStarted >= AUCTION_MAX_MS) {
         auctionDone = true;
-        setPhase("house");
+        complete();
         return;
       }
       if (Date.now() - requestedAt <= NETWORK_WAIT_MS) return;
@@ -161,7 +139,7 @@ export default function WebInterstitialAd() {
         return;
       }
       auctionDone = true;
-      setPhase("house");
+      complete();
     };
 
     const timer = window.setInterval(sync, 200);
@@ -214,7 +192,6 @@ export default function WebInterstitialAd() {
       data-lp-interstitial="1"
       data-lp-interstitial-phase={phase}
     >
-      {phase === "house" ? <WebInterstitialFill /> : null}
       {waiting ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-white">
           <p className="text-[12px] uppercase tracking-[0.16em] text-white/80">

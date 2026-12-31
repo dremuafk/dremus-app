@@ -3,9 +3,9 @@
  *
  * These networks do not expose a live bid price to the page, so each spot
  * runs a fill auction: networks take turns, a filled network keeps the spot,
- * and a miss passes it to the next network. Adsterra, Monetag, and AdsJumbo
- * get the first look. AdSense is requested last while Google is still
- * reviewing the site and returning no ads.
+ * and a miss passes it to the next network. The mapper asks Adsterra only.
+ * AdSense is off while Google still says the site is not ready. Monetag has
+ * no approved display unit here. AdsJumbo is a Windows app network.
  */
 
 export type BannerNetwork = "adsense" | "adsterra" | "monetag" | "adsjumbo";
@@ -73,26 +73,14 @@ export function bannerMediationOrder(
   slot: string,
   available: BannerNetwork[],
 ): BannerNetwork[] {
-  // Every mapper spot asks Adsterra, Monetag, then AdsJumbo. AdSense is last.
-  const preferred: BannerNetwork[] = ["adsterra", "monetag", "adsjumbo"];
-  const ordered = preferred.filter((network) => available.includes(network));
-  for (const network of orderByScore(
-    available.filter(
-      (network) => network !== "adsense" && !ordered.includes(network),
-    ),
-    BANNER_WEIGHT,
-    `banner:${slot}`,
-  )) {
-    ordered.push(network);
-  }
-  if (available.includes("adsense")) ordered.push("adsense");
-  return ordered;
+  void slot;
+  return available.includes("adsterra") ? ["adsterra"] : [];
 }
 
 export function fullscreenMediationOrder(
   available: FullscreenNetwork[],
 ): FullscreenNetwork[] {
-  return orderByScore(available, FULLSCREEN_WEIGHT, "fullscreen");
+  return available.includes("adsterra") ? ["adsterra"] : [];
 }
 
 export function recordMediationResult(

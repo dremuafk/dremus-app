@@ -45,11 +45,10 @@ export default function PrivacyPage() {
           <p className="mt-3">
             The free LandPlot Mapper web tool is supported by ads. Ads run on the online mapper
             and on the iPhone Home Screen shortcut for that mapper. The home page and the other
-            site pages do not load ad networks. On the mapper, Adsterra, Monetag, and AdsJumbo
-            are asked first for each ad spot. Google AdSense is asked last. The network that
-            fills first keeps that spot, and a house ad stays visible if none of them fill.
-            Those networks can use cookies, device data, and your IP address to choose and
-            measure ads. The ads notice tells you this; it does not turn ads off.
+            site pages do not load ad networks. On the mapper, Adsterra is the
+            only ad network shown. Adsterra can use cookies, device data, and your
+            IP address to choose and measure ads. The ads notice tells you this; it
+            does not turn ads off.
           </p>
         </section>
         <section>

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Montserrat } from "next/font/google";
 import localFont from "next/font/local";
+import { ADSENSE_CLIENT } from "@/lib/adsense";
 import {
   GOOGLE_SITE_VERIFICATION,
   SITE_ALTERNATE_NAMES,
@@ -141,6 +142,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <head>
+        {ADSENSE_CLIENT ? (
+          <meta name="google-adsense-account" content={ADSENSE_CLIENT} />
+        ) : null}
         <link rel="sitemap" type="application/xml" href={`${SITE_URL}/sitemap.xml`} />
         <script
           type="application/ld+json"

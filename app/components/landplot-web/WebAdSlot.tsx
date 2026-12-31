@@ -3,23 +3,18 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   ADSENSE_CLIENT,
+  ADSENSE_ENABLED,
   ADSENSE_SAMPLE,
   ADSENSE_SLOT_BANNER,
   ADSENSE_SLOT_RECTANGLE,
   ADSENSE_SLOT_VERTICAL,
 } from "@/lib/adsense";
 import {
+  adsterraBannerPageUrl,
   adsterraKeyFor,
-  adsterraScriptUrl,
   adsterraSizeFor,
   hasAdsterra,
 } from "@/lib/adsterra";
-import {
-  ADSJUMBO_APP_ID,
-  adsJumboSizeFor,
-  hasAdsJumbo,
-  loadAdsJumbo,
-} from "@/lib/adsjumbo";
 import {
   bannerMediationOrder,
   recordMediationResult,
@@ -66,10 +61,10 @@ const SIZES: Record<
 };
 
 /** Wait for AdSense fill before keeping Google; else keep house ad. */
-const ADSENSE_WAIT_MS = 2800;
+const ADSENSE_WAIT_MS = 6000;
 /** Side rails often paint after the map. Give Adsterra a longer first look. */
-const ADSTERRA_WAIT_MS = 2800;
-const ADSTERRA_VERTICAL_WAIT_MS = 5200;
+const ADSTERRA_WAIT_MS = 6500;
+const ADSTERRA_VERTICAL_WAIT_MS = 7500;
 
 function slotIsVisible(host: HTMLElement | null): boolean {
   if (!host) return false;
@@ -116,12 +111,9 @@ function adsterraFilled(host: Element | null): boolean {
   try {
     const doc = frame.contentDocument;
     if (!doc?.body) return false;
-    return Boolean(
-      doc.querySelector("iframe, img, a, ins, canvas") ||
-        doc.body.children.length > 2,
-    );
+    return Boolean(doc.querySelector("iframe, img, a, ins, canvas"));
   } catch {
-    // Real Adsterra creatives navigate the frame cross-origin.
+    // A filled Adsterra creative can navigate the frame cross-origin.
     return frame.getBoundingClientRect().height > 20;
   }
 }
@@ -370,21 +362,20 @@ function AdsterraBanner({
   const key = adsterraKeyFor(slot);
   const { width, height } = adsterraSizeFor(slot);
   const stretch = fillRail && slot === "vertical";
+  const pageUrl = adsterraBannerPageUrl(slot);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host || !key || !adsAllowed()) return;
     host.innerHTML = "";
 
-    // Adsterra’s invoke.js uses document.write + a shared atOptions global.
-    // appendChild on the main page fails after React mounts (document closed),
-    // and two rails overwrite each other’s options. Write into a fresh iframe
-    // document so each zone is isolated and document.write still works.
-    const scriptUrl = adsterraScriptUrl(key);
+    // Run the banner on a real page of this site. A blank iframe has no
+    // publisher URL, so Adsterra can miss the fill or record a $0 impression.
     const frame = document.createElement("iframe");
     frame.title = "Advertisement";
+    frame.src = pageUrl;
     frame.setAttribute("scrolling", "no");
-    frame.setAttribute("referrerpolicy", "no-referrer-when-downgrade");
+    frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
     frame.style.cssText = [
       "border:0",
       "margin:0",
@@ -400,28 +391,10 @@ function AdsterraBanner({
       .join(";");
     host.appendChild(frame);
 
-    const doc = frame.contentWindow?.document;
-    if (doc) {
-      doc.open();
-      doc.write(
-        `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style></head><body>` +
-          `<script type="text/javascript">atOptions=${JSON.stringify({
-            key,
-            format: "iframe",
-            height,
-            width,
-            params: {},
-          })};<\/script>` +
-          `<script type="text/javascript" src="${scriptUrl}"><\/script>` +
-          `</body></html>`,
-      );
-      doc.close();
-    }
-
     return () => {
       host.innerHTML = "";
     };
-  }, [key, width, height, slot, stretch]);
+  }, [key, width, height, slot, stretch, pageUrl]);
 
   if (!key) return null;
 
@@ -451,80 +424,6 @@ function AdsterraBanner({
       }}
       data-lp-ad-slot={slot}
       data-lp-ad-adsterra="1"
-      aria-label="Advertisement"
-    />
-  );
-}
-
-function AdsJumboBanner({
-  slot,
-  className,
-  onFilled,
-  onEmpty,
-}: {
-  slot: AdSlotKind;
-  className: string;
-  onFilled: () => void;
-  onEmpty: () => void;
-}) {
-  const hostRef = useRef<HTMLDivElement | null>(null);
-  const filledRef = useRef(onFilled);
-  const emptyRef = useRef(onEmpty);
-  filledRef.current = onFilled;
-  emptyRef.current = onEmpty;
-  const size = adsJumboSizeFor(slot);
-
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host || !hasAdsJumbo() || !adsAllowed()) return;
-    let cancelled = false;
-    let settled = false;
-    const markFilled = () => {
-      if (cancelled || settled) return;
-      settled = true;
-      filledRef.current();
-    };
-    const markEmpty = () => {
-      if (cancelled || settled) return;
-      settled = true;
-      emptyRef.current();
-    };
-
-    const mount = () => {
-      if (cancelled || !hostRef.current) return;
-      hostRef.current.innerHTML = "";
-      const unit = document.createElement("div");
-      unit.className = "adsjumbo-ad";
-      unit.setAttribute("data-app", ADSJUMBO_APP_ID);
-      unit.setAttribute("data-size", size);
-      unit.setAttribute("data-refresh", "60000");
-      unit.addEventListener("adsjumbo:loaded", markFilled);
-      unit.addEventListener("adsjumbo:noad", markEmpty);
-      hostRef.current.appendChild(unit);
-      window.AdsJumbo?.refresh?.();
-    };
-
-    void loadAdsJumbo().then(mount);
-    const timer = window.setTimeout(() => {
-      const frame = hostRef.current?.querySelector("iframe");
-      if (frame) markFilled();
-      else markEmpty();
-    }, 3200);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      host.innerHTML = "";
-    };
-  }, [size, slot]);
-
-  if (!hasAdsJumbo()) return null;
-
-  return (
-    <div
-      ref={hostRef}
-      className={`absolute inset-0 overflow-hidden flex items-center justify-center ${className}`}
-      data-lp-ad-adsjumbo="1"
       aria-label="Advertisement"
     />
   );
@@ -599,19 +498,13 @@ function availableBannerNetworks(
   slot: AdSlotKind,
   canAdSense: boolean,
 ): BannerNetwork[] {
-  const list: BannerNetwork[] = [];
-  if (hasAdsterra(slot)) list.push("adsterra");
-  if (hasMonetagDisplay()) list.push("monetag");
-  if (hasAdsJumbo()) list.push("adsjumbo");
-  if (canAdSense) list.push("adsense");
-  return list;
+  void canAdSense;
+  return hasAdsterra(slot) ? ["adsterra"] : [];
 }
 
 /**
- * Mediation: Adsterra, Monetag, and AdsJumbo compete first.
- * AdSense is requested last because Google is still reviewing the site
- * and is not sending ads yet.
- * House shows first so slots are never empty while networks load / review.
+ * The mapper shows Adsterra only. AdSense stays off until Google approves
+ * the site. House creatives are not used as the visible ad.
  */
 export default function WebAdSlot({
   slot = "banner",
@@ -627,8 +520,8 @@ export default function WebAdSlot({
   const client = ADSENSE_CLIENT;
   const unit = unitFor(slot);
   const { width, height } = SIZES[slot];
-  const canAdSense = Boolean(client && unit) && !sample && !ADSENSE_SAMPLE;
-  // House first so the slot is never empty while networks compete.
+  const canAdSense =
+    ADSENSE_ENABLED && Boolean(client && unit) && !sample && !ADSENSE_SAMPLE;
   const [mode, setMode] = useState<"house" | BannerNetwork>("house");
   const [probing, setProbing] = useState(false);
   const [networkFilled, setNetworkFilled] = useState(false);
@@ -845,7 +738,7 @@ export default function WebAdSlot({
       setNetworkFilled(false);
       return;
     }
-    if (mode === "adsjumbo" || mode === "monetag") return;
+    if (mode === "monetag") return;
     const host = hostRef.current;
     if (!host) return;
     let cancelled = false;
@@ -884,7 +777,6 @@ export default function WebAdSlot({
   const showAdSense = mode === "adsense" && canAdSense;
   const showAdsterra = mode === "adsterra" && hasAdsterra(slot);
   const showMonetag = mode === "monetag";
-  const showAdsJumbo = mode === "adsjumbo" && hasAdsJumbo();
 
   // One stable outer shell for every mode — swapping roots was collapsing the
   // map (black half-screen) when real ads replaced house creatives.
@@ -907,17 +799,15 @@ export default function WebAdSlot({
       data-lp-ad-mode={mode}
       data-lp-ad-filled={networkFilled ? "1" : "0"}
     >
-      <div
-        className={`absolute inset-0 z-0 ${
-          networkFilled ? "pointer-events-none invisible hidden" : ""
-        }`}
-      >
-        <HouseAd
-          slot={slot}
-          fillRail={fillRail}
-          className="!max-w-none !w-full !h-full !min-h-0 !max-h-none !rounded-none !border-0 !shadow-none"
-        />
-      </div>
+      {sample || ADSENSE_SAMPLE ? (
+        <div className="absolute inset-0 z-0">
+          <HouseAd
+            slot={slot}
+            fillRail={fillRail}
+            className="!max-w-none !w-full !h-full !min-h-0 !max-h-none !rounded-none !border-0 !shadow-none"
+          />
+        </div>
+      ) : null}
 
       {showAdSense ? (
         <ins
@@ -931,8 +821,8 @@ export default function WebAdSlot({
             minWidth: isBanner ? "320px" : isVertical ? `${width}px` : "250px",
             minHeight: isBanner ? "90px" : `${height}px`,
             maxHeight: isBanner ? "90px" : `${height}px`,
-            pointerEvents: networkFilled ? "auto" : "none",
-            opacity: networkFilled ? 1 : 0,
+            pointerEvents: "auto",
+            opacity: 1,
           }}
           data-ad-client={client}
           data-ad-slot={unit}
@@ -947,21 +837,12 @@ export default function WebAdSlot({
           slot={slot}
           fillRail={fillRail}
           embed
-          className={`z-[1] ${networkFilled ? "" : "pointer-events-none opacity-0"}`}
+          className="z-[1]"
         />
       ) : null}
 
       {showMonetag ? (
         <MonetagBanner
-          slot={slot}
-          onFilled={keepSpot}
-          onEmpty={passSpot}
-          className={`z-[1] ${networkFilled ? "" : "pointer-events-none opacity-0"}`}
-        />
-      ) : null}
-
-      {showAdsJumbo ? (
-        <AdsJumboBanner
           slot={slot}
           onFilled={keepSpot}
           onEmpty={passSpot}

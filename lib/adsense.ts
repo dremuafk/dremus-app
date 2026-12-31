@@ -13,6 +13,12 @@ export const ADSENSE_SLOT_VERTICAL =
   process.env.NEXT_PUBLIC_ADSENSE_SLOT_VERTICAL?.trim() || "1093302692";
 
 /**
+ * AdSense said the site is not ready, so the mapper does not request Google ads.
+ * The publisher meta tag stays so Google can keep reviewing the site.
+ */
+export const ADSENSE_ENABLED = false;
+
+/**
  * Sample / test creatives (no real AdSense fill).
  * Default: live AdSense. Set NEXT_PUBLIC_ADSENSE_SAMPLE=1 only for local layout tests.
  */

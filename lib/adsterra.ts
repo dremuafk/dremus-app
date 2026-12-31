@@ -1,3 +1,5 @@
+import { asset } from "@/lib/paths";
+
 /**
  * Adsterra display banners plus the Social Bar unit.
  * Social Bar rotates In-Page Push, Interstitial, icons, and widgets.
@@ -206,6 +208,22 @@ export function adsterraKeyFor(kind: AdsterraSlotKind): string {
 
 export function adsterraScriptUrl(key: string): string {
   return ADSTERRA_SCRIPT_PATTERN.replace("{key}", key);
+}
+
+/**
+ * Same-origin page that runs the Adsterra banner tag.
+ * A blank iframe has no site URL, so Adsterra can show nothing or pay nothing.
+ */
+export function adsterraBannerPageUrl(kind: AdsterraSlotKind): string {
+  const key = adsterraKeyFor(kind);
+  const { width, height } = adsterraSizeFor(kind);
+  const params = new URLSearchParams({
+    key,
+    w: String(width),
+    h: String(height),
+    src: adsterraScriptUrl(key),
+  });
+  return `${asset("/ads/adsterra-banner.html")}?${params.toString()}`;
 }
 
 export function adsterraSizeFor(kind: AdsterraSlotKind): {

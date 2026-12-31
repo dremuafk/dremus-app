@@ -15,7 +15,6 @@ export default function DeferredAdSense() {
     if (!isLandPlotMapperWeb()) return;
 
     let cancelled = false;
-    let idleId: number | undefined;
     let timeoutId: number | undefined;
     let injected = false;
     let armed = false;
@@ -31,32 +30,14 @@ export default function DeferredAdSense() {
       s.crossOrigin = "anonymous";
       s.dataset.lpAdsense = "1";
       document.head.appendChild(s);
-      cleanupTriggers();
-    };
-
-    const onScroll = () => inject();
-    const onPointer = () => inject();
-
-    const cleanupTriggers = () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("pointerdown", onPointer);
-      if (idleId != null && "cancelIdleCallback" in window) {
-        window.cancelIdleCallback(idleId);
-      }
-      if (timeoutId != null) clearTimeout(timeoutId);
     };
 
     const arm = () => {
       if (cancelled || armed || !adsAllowed() || !isLandPlotMapperWeb()) return;
       if (document.querySelector("script[data-lp-adsense]")) return;
       armed = true;
-      window.addEventListener("scroll", onScroll, { passive: true, once: true });
-      window.addEventListener("pointerdown", onPointer, { once: true });
-      if ("requestIdleCallback" in window) {
-        idleId = window.requestIdleCallback(inject, { timeout: 2500 });
-      } else {
-        timeoutId = setTimeout(inject, 1800) as unknown as number;
-      }
+      // Load on open so Google can review and fill the mapper units.
+      timeoutId = window.setTimeout(inject, 400);
     };
 
     const onConsent = () => arm();
@@ -65,7 +46,7 @@ export default function DeferredAdSense() {
 
     return () => {
       cancelled = true;
-      cleanupTriggers();
+      if (timeoutId != null) window.clearTimeout(timeoutId);
       window.removeEventListener("dremu-consent", onConsent);
       document
         .querySelectorAll("script[data-lp-adsense]")

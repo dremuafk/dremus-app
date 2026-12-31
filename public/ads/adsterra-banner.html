@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Advertisement</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: transparent;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      (function () {
+        var allowed = {
+          "73a988e2091d10a21fbbb1ef294f1b4e": true,
+          "58a90fecac55e18ad347a55888799243": true,
+          "76c18c69d1c44f04aa99f450ce9356d5": true,
+        };
+        var params = new URLSearchParams(location.search);
+        var key = params.get("key") || "";
+        var width = Number(params.get("w") || "0");
+        var height = Number(params.get("h") || "0");
+        var src = params.get("src") || "";
+        if (!allowed[key]) return;
+        if (!(width >= 120 && width <= 800 && height >= 50 && height <= 700)) return;
+        if (!/^https:\/\//i.test(src) || src.indexOf(key) === -1) return;
+        window.atOptions = {
+          key: key,
+          format: "iframe",
+          height: height,
+          width: width,
+          params: {},
+        };
+        var container = document.createElement("div");
+        container.id = "atContainer-" + key;
+        document.body.appendChild(container);
+        document.write(
+          '<script type="text/javascript" src="' + src + '"><\/script>',
+        );
+      })();
+    </script>
+  </body>
+</html>

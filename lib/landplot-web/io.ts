@@ -18,9 +18,16 @@ function uid() {
 }
 
 function parseNumber(raw: string): number | null {
-  const cleaned = raw.trim().replace(/,/g, "");
-  if (!cleaned) return null;
-  const n = Number(cleaned);
+  let text = raw.trim().replace(/\s+/g, "").replace(/"/g, "");
+  if (!text) return null;
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) {
+    text = text.replace(/,/g, "");
+  } else if (/^-?\d+,\d+$/.test(text)) {
+    text = text.replace(",", ".");
+  } else {
+    text = text.replace(/,/g, "");
+  }
+  const n = Number(text);
   return Number.isFinite(n) ? n : null;
 }
 
@@ -572,8 +579,18 @@ export async function downloadBytes(
 
 function splitRow(line: string): string[] {
   if (line.includes("\t")) return line.split("\t").map((c) => c.trim());
+  if (line.includes("|")) {
+    return line
+      .split("|")
+      .map((c) => c.trim())
+      .filter((c) => c && !/^[-:]+$/.test(c));
+  }
   if (line.includes(";")) return line.split(";").map((c) => c.trim());
   if (line.includes(",")) {
+    // "542730,25 6715234,78" is a decimal comma, not a CSV break.
+    if (/\d,\d/.test(line) && /\s/.test(line) && !/\s,|,\s/.test(line)) {
+      return line.split(/\s+/).map((c) => c.trim());
+    }
     return line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
   }
   return line.split(/\s+/).map((c) => c.trim());
@@ -678,10 +695,10 @@ export function parseCoordinateText(input: string): {
     warnings.push("Header row found; metadata above it was skipped.");
     start = i + 1;
     cells.forEach((c, idx) => {
-      const k = c.toLowerCase();
-      if (/^point$|^name$/.test(k)) nameIdx = idx;
-      if (/east/.test(k)) eastIdx = idx;
-      if (/north/.test(k)) northIdx = idx;
+      const k = c.toLowerCase().replace(/[^a-z0-9]+/g, "");
+      if (/^point$|^name$|^pt$|^id$/.test(k)) nameIdx = idx;
+      if (k === "x" || /east/.test(k)) eastIdx = idx;
+      if (k === "y" || /north/.test(k)) northIdx = idx;
       if (/^lat/.test(k)) latIdx = idx;
       if (/^lon|^long/.test(k)) lonIdx = idx;
     });

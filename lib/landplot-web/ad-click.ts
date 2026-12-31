@@ -64,56 +64,13 @@ export function openAdInNewTab(href: string): boolean {
   }
 }
 
-function looksLikeAdNavigation(url: string | URL | undefined): boolean {
-  if (url == null || url === "" || url === "about:blank") return false;
-  try {
-    const next = new URL(String(url), window.location.href);
-    if (next.protocol !== "http:" && next.protocol !== "https:") return false;
-    if (next.origin === window.location.origin) {
-      return !next.pathname.includes("/apps/landplot-mapper/web");
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Network ads often inject a fixed overlay into the mapper page. */
-function injectedAdAnchor(anchor: HTMLAnchorElement): boolean {
-  if (!looksLikeAdNavigation(anchor.href)) return false;
-  let node: Element | null = anchor;
-  while (node && node !== document.body) {
-    const style = window.getComputedStyle(node);
-    const z = Number.parseInt(style.zIndex, 10);
-    if (
-      (style.position === "fixed" || style.position === "sticky") &&
-      Number.isFinite(z) &&
-      z >= 1000
-    ) {
-      return true;
-    }
-    node = node.parentElement;
-  }
-  return false;
-}
-
-/** Force network-ad window.open calls onto a new focused tab. */
+/** Keep house-ad taps on a new tab. Network ads keep their own clicks. */
 export function installAdOpenPatch(): () => void {
   if (typeof window === "undefined") return () => undefined;
   if (document.documentElement.getAttribute(PATCH_FLAG) === "1") {
     return () => undefined;
   }
   document.documentElement.setAttribute(PATCH_FLAG, "1");
-  const original = window.open.bind(window);
-  window.open = ((url?: string | URL, target?: string, features?: string) => {
-    if (looksLikeAdNavigation(url) && (!target || target === "_self" || target === "_top" || target === "_parent")) {
-      return focusWindow(original(url as string, AD_TAB_NAME, features));
-    }
-    if (!target || target === "_blank") {
-      return focusWindow(original(url as string, target || "_blank", features));
-    }
-    return original(url as string, target, features);
-  }) as typeof window.open;
 
   const onClick = (event: MouseEvent) => {
     const target = event.target;
@@ -122,12 +79,10 @@ export function installAdOpenPatch(): () => void {
     if (!anchor || anchor.getAttribute("data-lp-ad-open-helper") === "1") return;
     const href = anchor.getAttribute("href") || "";
     if (!href || href.startsWith("#") || href.startsWith("javascript:")) return;
-    const fromAd = Boolean(
-      anchor.closest(
-        "[data-lp-ad-house], [data-lp-ad-slot], [data-lp-ad-adsterra], [data-lp-interstitial], [data-lp-interstitial-fill], ins.adsbygoogle",
-      ),
-    );
-    if (!fromAd && !injectedAdAnchor(anchor)) return;
+    // Network ads must keep their own click. Intercepting those taps stops
+    // the network from counting the click, so the visit never earns.
+    const fromHouse = Boolean(anchor.closest("[data-lp-ad-house]"));
+    if (!fromHouse) return;
     event.preventDefault();
     event.stopPropagation();
     openAdInNewTab(anchor.href);
@@ -136,7 +91,6 @@ export function installAdOpenPatch(): () => void {
 
   return () => {
     document.removeEventListener("click", onClick, true);
-    window.open = original;
     document.documentElement.removeAttribute(PATCH_FLAG);
   };
 }

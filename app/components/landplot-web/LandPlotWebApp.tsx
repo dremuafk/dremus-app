@@ -1673,7 +1673,7 @@ export default function LandPlotWebApp() {
 
   const isImageImportFile = (file: File) =>
     file.type.startsWith("image/") ||
-    /\.(png|jpe?g|webp|gif)$/i.test(file.name);
+    /\.(png|jpe?g|webp|gif|heic|heif)$/i.test(file.name);
 
   const handleImportChoice = async (
     choice: ImportMenuChoice,
