@@ -192,11 +192,11 @@ export async function ensureWritePermission(dir: DirHandle): Promise<boolean> {
     try {
       const q = await anyDir.queryPermission(opts);
       if (q === "granted") return true;
-      if (q === "denied") return false;
     } catch {
       /* fall through to request */
     }
   }
+  // Denied or prompt: ask again from a Save / Export click.
   if (typeof anyDir.requestPermission === "function") {
     try {
       const r = await anyDir.requestPermission(opts);

@@ -47,6 +47,7 @@ type Props = {
   onClose: () => void;
   onChange: (next: DetailPlot) => void;
   onSave: (plot: DetailPlot) => void;
+  onChangeSystem?: (plot: DetailPlot) => void;
   onEditCoordinates: (plot: DetailPlot) => void;
   onDelete?: (plot: DetailPlot) => void;
   onDuplicate?: (plot: DetailPlot) => void;
@@ -78,6 +79,7 @@ export default function PlotDetailView({
   onClose,
   onChange,
   onSave,
+  onChangeSystem,
   onEditCoordinates,
   onDelete,
   onDuplicate,
@@ -220,6 +222,17 @@ export default function PlotDetailView({
             Area and map use this plot&apos;s stored coordinate system, not the
             current Settings CRS.
           </p>
+          {onChangeSystem ? (
+            <ActionButton
+              onClick={() => onChangeSystem(plot)}
+              className="w-full h-11 rounded-xl border text-[13px] font-semibold inline-flex items-center justify-center gap-2"
+              style={{ borderColor: ink, color: ink }}
+              title="Change this plot's coordinate system"
+            >
+              <Icon icon="mdi:earth" className="w-5 h-5" />
+              Change this plot&apos;s coordinate system
+            </ActionButton>
+          ) : null}
 
           <label className="block text-[13px]">
             Plot name

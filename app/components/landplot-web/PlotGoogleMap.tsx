@@ -59,6 +59,8 @@ type Props = {
   strokeColor?: string;
   /** Called with closed ring vertices; parent owns the Save dialog. */
   onDrawComplete?: (vertices: DrawnVertex[]) => void;
+  /** Return false to cancel starting a new drawing (datum prompt). */
+  onBeforeDraw?: () => boolean | Promise<boolean>;
   onPickPoint?: (point: DrawnVertex) => void;
   onToast?: (text: string, tone?: "success" | "info" | "warn" | "error") => void;
 };
@@ -142,6 +144,7 @@ export default function PlotGoogleMap({
   fillColor = "rgba(31, 78, 95, 0.4)",
   strokeColor = ink,
   onDrawComplete,
+  onBeforeDraw,
   onPickPoint,
   onToast,
 }: Props) {
@@ -160,6 +163,8 @@ export default function PlotGoogleMap({
   const draftRef = useRef<DrawnVertex[]>([]);
   const onDrawCompleteRef = useRef(onDrawComplete);
   onDrawCompleteRef.current = onDrawComplete;
+  const onBeforeDrawRef = useRef(onBeforeDraw);
+  onBeforeDrawRef.current = onBeforeDraw;
   const onPickPointRef = useRef(onPickPoint);
   onPickPointRef.current = onPickPoint;
   const onPlotTapRef = useRef(onPlotTap);
@@ -213,17 +218,6 @@ export default function PlotGoogleMap({
 
     const group = L.layerGroup();
     const latLngs = draft.map((p) => L.latLng(p.lat, p.lng));
-    draft.forEach((_, i) => {
-      group.addLayer(
-        L.circleMarker(latLngs[i], {
-          radius: i === 0 ? 8 : 6,
-          color: "#fff",
-          weight: 2,
-          fillColor: i === 0 ? brass : ink,
-          fillOpacity: 1,
-        }),
-      );
-    });
     if (closedRef.current && latLngs.length >= 3) {
       group.addLayer(
         L.polygon(latLngs, {
@@ -231,6 +225,7 @@ export default function PlotGoogleMap({
           weight: 2,
           fillColor: ink,
           fillOpacity: 0.28,
+          interactive: false,
         }),
       );
     } else if (latLngs.length >= 2) {
@@ -239,9 +234,42 @@ export default function PlotGoogleMap({
           color: ink,
           weight: 2,
           dashArray: "6 6",
+          interactive: false,
         }),
       );
     }
+    draft.forEach((_, i) => {
+      const size = i === 0 ? 16 : 13;
+      const marker = L.marker(latLngs[i], {
+        draggable: true,
+        autoPan: true,
+        keyboard: false,
+        icon: L.divIcon({
+          className: "landplot-draft-handle",
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2],
+          html: `<span style="display:block;width:${size}px;height:${size}px;border-radius:999px;border:2px solid #fff;background:${
+            i === 0 ? brass : ink
+          };box-shadow:0 0 0 1px rgba(0,0,0,.25)"></span>`,
+        }),
+      });
+      marker.on("click", (ev: { originalEvent?: Event }) => {
+        ev.originalEvent?.stopPropagation?.();
+        ev.originalEvent?.preventDefault?.();
+        if (i === 0 && draftRef.current.length >= 3) {
+          closedRef.current = true;
+          syncDraftUi();
+          void redrawDraft();
+        }
+      });
+      marker.on("dragend", () => {
+        const next = marker.getLatLng?.();
+        if (!next || !draftRef.current[i]) return;
+        draftRef.current[i] = { lat: next.lat, lng: next.lng };
+        void redrawDraft();
+      });
+      group.addLayer(marker);
+    });
     group.addTo(map);
     draftLayerRef.current = group;
   };
@@ -558,7 +586,14 @@ export default function PlotGoogleMap({
   // Saved plot overlay(s) after first tiles — keep the basemap free to paint first.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady || !tilesPainted || mode !== "wgs84" || drawing) return;
+    if (!map || !mapReady || !tilesPainted || mode !== "wgs84") return;
+    if (drawing) {
+      if (overlayRef.current) {
+        map.removeLayer(overlayRef.current);
+        overlayRef.current = null;
+      }
+      return;
+    }
 
     let cancelled = false;
     (async () => {
@@ -759,6 +794,11 @@ export default function PlotGoogleMap({
         return;
       }
 
+      // Closed ring: ignore extra taps so dragged corners stay put until Save.
+      if (drawingRef.current && closedRef.current) {
+        return;
+      }
+
       // Tap inside a saved plot → open the home popup (edit / photos / report).
       if (!drawingRef.current && onPlotTapRef.current) {
         const overlays = plotOverlaysRef.current;
@@ -795,9 +835,30 @@ export default function PlotGoogleMap({
   }, [drawing, pickMode]);
 
   const startDraw = () => {
+    void (async () => {
+      if (onBeforeDrawRef.current) {
+        const allowed = await onBeforeDrawRef.current();
+        if (!allowed) return;
+      }
+      drawingRef.current = true;
+      closedRef.current = false;
+      draftRef.current = [];
+      setDrawing(true);
+      syncDraftUi();
+      setLayersOpen(false);
+      if (overlayRef.current && mapRef.current) {
+        mapRef.current.removeLayer(overlayRef.current);
+        overlayRef.current = null;
+      }
+      void redrawDraft();
+    })();
+  };
+
+  const startEdit = (vertices: DrawnVertex[]) => {
+    if (!vertices.length) return;
     drawingRef.current = true;
-    closedRef.current = false;
-    draftRef.current = [];
+    closedRef.current = vertices.length >= 3;
+    draftRef.current = vertices.map((v) => ({ lat: v.lat, lng: v.lng }));
     setDrawing(true);
     syncDraftUi();
     setLayersOpen(false);
@@ -868,11 +929,25 @@ export default function PlotGoogleMap({
     void redrawDraft();
   };
 
-  // Expose reset via custom event so parent can clear without prop drilling complexity.
   useEffect(() => {
-    const handler = () => resetDrawAfterDialog();
-    window.addEventListener("landplot-draw-reset", handler);
-    return () => window.removeEventListener("landplot-draw-reset", handler);
+    if (!mapReady || !drawingRef.current) return;
+    void redrawDraft();
+  }, [mapReady]);
+
+  // Expose reset / edit via custom events so parent can drive drawing without prop drilling.
+  useEffect(() => {
+    const reset = () => resetDrawAfterDialog();
+    const edit = (event: Event) => {
+      const detail = (event as CustomEvent<DrawnVertex[]>).detail;
+      if (!Array.isArray(detail) || detail.length < 3) return;
+      startEdit(detail);
+    };
+    window.addEventListener("landplot-draw-reset", reset);
+    window.addEventListener("landplot-draw-edit", edit);
+    return () => {
+      window.removeEventListener("landplot-draw-reset", reset);
+      window.removeEventListener("landplot-draw-edit", edit);
+    };
   });
 
   if (mode === "meters") {

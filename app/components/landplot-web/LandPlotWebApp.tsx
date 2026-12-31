@@ -12,7 +12,6 @@ import dynamic from "next/dynamic";
 import { Icon } from "@iconify/react";
 import {
   assessFromCrs,
-  assessPolygon,
   type PlotPoint,
 } from "@/lib/landplot-web/geometry";
 import {
@@ -23,9 +22,12 @@ import {
   DEFAULT_CRS,
   describeCrs,
   isGeographic,
+  makeGeographic,
+  makeUtm,
   sameCrs,
   systemsForCountry,
   utmZoneKeepingDatum,
+  zoneOf,
   type CoordinateSettings,
   type CountryRegion,
 } from "@/lib/landplot-web/crs";
@@ -41,7 +43,14 @@ import {
   hydratePlotPictures,
   persistPicturesSafe,
 } from "@/lib/landplot-web/picture-store";
-import { pointsForMap } from "@/lib/landplot-web/transform";
+import { fromWgs84Points, pointsForMap } from "@/lib/landplot-web/transform";
+import {
+  adindanShiftAt,
+  crsForDrawSave,
+  defaultDrawSaveKind,
+  drawCentroid,
+  type DrawSaveKind,
+} from "@/lib/landplot-web/draw-save";
 import type { ImportMenuChoice } from "./ImportMenu";
 import type { DetailPlot } from "./PlotDetailView";
 import PlotGoogleMap, {
@@ -321,8 +330,20 @@ export default function LandPlotWebApp() {
   const [exportPickId, setExportPickId] = useState<string>("");
   const [drawSaveOpen, setDrawSaveOpen] = useState(false);
   const [pendingDraw, setPendingDraw] = useState<DrawnVertex[] | null>(null);
-  const [drawName, setDrawName] = useState("Drawn plot");
+  const [drawName, setDrawName] = useState("");
   const [drawNotes, setDrawNotes] = useState("");
+  const [drawEditId, setDrawEditId] = useState<string | null>(null);
+  const [drawSaveKind, setDrawSaveKind] = useState<DrawSaveKind>("wgsUtm");
+  const [drawAsNew, setDrawAsNew] = useState(false);
+  const [datumPromptOpen, setDatumPromptOpen] = useState(false);
+  const [datumChoice, setDatumChoice] = useState<"wgs84" | "adindan">("wgs84");
+  const datumResolveRef = useRef<((ok: boolean) => void) | null>(null);
+  const [crsReturn, setCrsReturn] = useState<Tab | "detail" | null>(null);
+  const [crsPickForPlot, setCrsPickForPlot] = useState(false);
+  const [crsReturnDetail, setCrsReturnDetail] = useState<DetailPlot | null>(
+    null,
+  );
+  const [crsReturnTab, setCrsReturnTab] = useState<Tab>("new");
   const [dragPlotId, setDragPlotId] = useState<string | null>(null);
   const [dragOverPlotId, setDragOverPlotId] = useState<string | null>(null);
   const dragFromHandleRef = useRef(false);
@@ -413,6 +434,11 @@ export default function LandPlotWebApp() {
       setExportFolderPermission("none");
     }
   }, []);
+
+  // Check folder permission on open without prompting. Ask again on Save/Export.
+  useEffect(() => {
+    void refreshExportFolderLabel();
+  }, [refreshExportFolderLabel]);
 
   useEffect(() => {
     if (tab !== "settings") return;
@@ -618,6 +644,7 @@ export default function LandPlotWebApp() {
 
   const homePlotOverlays = useMemo((): MapPlotOverlay[] => {
     return plots
+      .filter((p) => p.id !== drawEditId)
       .map((p) => {
         const geo = pointsForMap(p.points, crsForPlotMemo(p));
         if (geo.length < 2) return null;
@@ -630,7 +657,7 @@ export default function LandPlotWebApp() {
         };
       })
       .filter(Boolean) as MapPlotOverlay[];
-  }, [plots, crsForPlotMemo]);
+  }, [plots, crsForPlotMemo, drawEditId]);
 
   const mapPopupPlot = useMemo(
     () => (mapPopupId ? plots.find((p) => p.id === mapPopupId) ?? null : null),
@@ -750,6 +777,127 @@ export default function LandPlotWebApp() {
       }
     }
     showToast(`Using ${describeCrs(next)} for New plot.`, "success");
+  };
+
+  const returnFromCrsPick = () => {
+    if (crsReturn === "detail" && crsReturnDetail) {
+      setDetail(crsReturnDetail);
+      setCrsReturnDetail(null);
+      setCrsPickForPlot(false);
+      setTab(crsReturnTab);
+      setCrsReturn(null);
+      return;
+    }
+    if (crsReturn && crsReturn !== "detail") {
+      setTab(crsReturn);
+    }
+    setCrsReturn(null);
+    setCrsPickForPlot(false);
+  };
+
+  const applyPlotCrs = (next: CoordinateSettings) => {
+    const current = crsReturnDetail;
+    if (!current) {
+      applyCrs(next);
+      returnFromCrsPick();
+      return;
+    }
+    const assessed = assessFromCrs(current.points, next);
+    setDetail({
+      ...current,
+      crs: next,
+      mode: isGeographic(next) ? "wgs84" : "meters",
+      areaLabel: formatAreaPref(assessed.areaSquareMeters, display.areaUnit),
+      perimeterLabel: formatLengthPref(
+        assessed.perimeterMeters,
+        display.lengthUnit,
+      ),
+    });
+    setCrsReturnDetail(null);
+    setCrsPickForPlot(false);
+    setCrsReturn(null);
+    setTab(crsReturnTab);
+    showToast("Tap Save to keep this coordinate system.", "info");
+  };
+
+  const pickCrs = (
+    next: CoordinateSettings,
+    opts?: { keepCountry?: boolean },
+  ) => {
+    if (crsPickForPlot) {
+      applyPlotCrs(next);
+      return;
+    }
+    applyCrs(next, opts);
+    returnFromCrsPick();
+  };
+
+  const openCrsFrom = (from: Tab) => {
+    setCrsPickForPlot(false);
+    setCrsReturnDetail(null);
+    setCrsReturn(from);
+    setCrsReturnTab(from);
+    setTab("settings");
+  };
+
+  const openPlotCrs = (plot: DetailPlot) => {
+    setCrsReturnDetail(plot);
+    setCrsPickForPlot(true);
+    setCrsReturn("detail");
+    setCrsReturnTab(tab);
+    setDetail(null);
+    setTab("settings");
+  };
+
+  const adindanCountry =
+    display.countryCode === "ET" ||
+    display.countryCode === "ER" ||
+    display.countryCode === "SD" ||
+    display.countryCode === "SS";
+
+  const askDrawDatum = () =>
+    new Promise<boolean>((resolve) => {
+      datumResolveRef.current = resolve;
+      setDatumChoice(
+        adindanCountry && crs.datumFamily === "adindan" ? "adindan" : "wgs84",
+      );
+      setDatumPromptOpen(true);
+    });
+
+  const finishDatumPrompt = (accepted: boolean) => {
+    setDatumPromptOpen(false);
+    const resolve = datumResolveRef.current;
+    datumResolveRef.current = null;
+    if (!accepted) {
+      resolve?.(false);
+      return;
+    }
+    const zone = crs.utmZone && crs.utmZone >= 1 ? crs.utmZone : 37;
+    const hemi = crs.hemisphere ?? "N";
+    if (datumChoice === "adindan" && adindanCountry) {
+      const shift =
+        display.countryCode === "ET" &&
+        (crs.transformationId === "epsg-1103" ||
+          crs.transformationId === "epsg-1100")
+          ? crs.transformationId
+          : display.countryCode === "ET"
+            ? "epsg-1103"
+            : "epsg-1100";
+      const next =
+        crs.projection === "geographic"
+          ? makeGeographic("adindan", shift, crs.linearUnit ?? "meters")
+          : makeUtm("adindan", zone, "N", shift, crs.linearUnit ?? "meters");
+      setCrs(next);
+      persistCrs(next);
+    } else {
+      const next =
+        crs.projection === "geographic"
+          ? makeGeographic("wgs84", null, crs.linearUnit ?? "meters")
+          : makeUtm("wgs84", zone, hemi, null, crs.linearUnit ?? "meters");
+      setCrs(next);
+      persistCrs(next);
+    }
+    resolve?.(true);
   };
 
   const updateRow = (id: string, patch: Partial<PlotPoint>) => {
@@ -1677,12 +1825,37 @@ export default function LandPlotWebApp() {
     window.dispatchEvent(new Event("landplot-draw-reset"));
   };
 
+  const startMapEdit = (plot: SavedPlot) => {
+    const geo = pointsForMap(plot.points, crsForPlot(plot));
+    if (geo.length < 3) {
+      showToast("This plot needs at least 3 points to edit on the map.", "warn");
+      return;
+    }
+    setDrawEditId(plot.id);
+    setMapPopupId(null);
+    setMapMenuOpen(false);
+    setDetail(null);
+    setTab("home");
+    const vertices = geo.map((p) => ({ lat: p.y, lng: p.x }));
+    window.setTimeout(() => {
+      window.dispatchEvent(
+        new CustomEvent("landplot-draw-edit", { detail: vertices }),
+      );
+    }, 40);
+  };
+
   const onDrawComplete = (vertices: DrawnVertex[]) => {
     if (!vertices || vertices.length < 3) return;
     const copy = vertices.map((v) => ({ lat: v.lat, lng: v.lng }));
+    const existing = drawEditId
+      ? plots.find((p) => p.id === drawEditId) ?? null
+      : null;
+    const existingCrs = existing ? crsForPlot(existing) : null;
     setPendingDraw(copy);
-    setDrawName(`Drawn plot ${plots.length + 1}`);
-    setDrawNotes("");
+    setDrawName(existing?.name && existing.name !== "Untitled plot" ? existing.name : "");
+    setDrawNotes(existing?.notes ?? "");
+    setDrawAsNew(false);
+    setDrawSaveKind(defaultDrawSaveKind(copy, existingCrs));
     // Open dialog on next frame so it paints above the map.
     window.setTimeout(() => setDrawSaveOpen(true), 0);
   };
@@ -1690,6 +1863,8 @@ export default function LandPlotWebApp() {
   const cancelDrawSave = () => {
     setDrawSaveOpen(false);
     setPendingDraw(null);
+    setDrawEditId(null);
+    setDrawAsNew(false);
     resetDrawTools();
   };
 
@@ -1699,28 +1874,65 @@ export default function LandPlotWebApp() {
       showToast("Nothing to save. Draw at least 3 points first.", "warn");
       return;
     }
+    const existing = drawEditId
+      ? plots.find((p) => p.id === drawEditId) ?? null
+      : null;
+    const keepExisting = Boolean(existing) && !drawAsNew;
+    const trimmed = drawName.trim();
+    if (!keepExisting && !trimmed) {
+      showToast("Enter a plot name to save.", "warn");
+      return;
+    }
     try {
-      const nextRows: PlotPoint[] = current.map((v, i) => ({
-        id: uid(),
-        name: `P${i + 1}`,
-        x: Number(v.lng),
-        y: Number(v.lat),
-      }));
-      const result = assessPolygon(nextRows, "wgs84");
-      const plotName = (drawName.trim() || "Drawn plot").slice(0, 120);
+      const center = drawCentroid(current);
+      const shift = adindanShiftAt(center.lat, center.lng);
+      const kind =
+        drawSaveKind === "adindan" && !shift ? "wgsUtm" : drawSaveKind;
+      const settings = crsForDrawSave(
+        kind,
+        current,
+        shift,
+        existing ? crsForPlot(existing).linearUnit ?? "meters" : crs.linearUnit ?? "meters",
+      );
+      const nextRows = fromWgs84Points(
+        current.map((v, i) => ({
+          name: existing?.points[i]?.name || `P${i + 1}`,
+          lat: v.lat,
+          lng: v.lng,
+        })),
+        settings,
+      ).map((p) => ({ ...p, id: uid() }));
+      if (nextRows.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) {
+        showToast("The drawn corners could not be converted.", "error");
+        return;
+      }
+      const result = assessFromCrs(nextRows, settings);
+      if (result.errors.length) {
+        showToast(result.errors[0], "error");
+        return;
+      }
+      const plotName = (trimmed || existing?.name || "Drawn plot").slice(0, 120);
       const plot: SavedPlot = {
-        id: uid(),
+        id: keepExisting && existing ? existing.id : uid(),
         name: plotName,
-        notes: drawNotes.trim(),
-        mode: "wgs84",
-        crsId: DEFAULT_CRS.id,
+        referenceNumber: keepExisting ? existing?.referenceNumber : "",
+        notes: drawNotes.trim() || (keepExisting ? existing?.notes ?? "" : ""),
+        mode: isGeographic(settings) ? "wgs84" : "meters",
+        crsId: settings.id,
+        crs: settings,
         points: nextRows,
         areaSquareMeters: result.areaSquareMeters,
         perimeterMeters: result.perimeterMeters,
-        createdAt: new Date().toISOString(),
+        createdAt:
+          keepExisting && existing
+            ? existing.createdAt
+            : new Date().toISOString(),
+        pictures: keepExisting ? existing?.pictures : undefined,
+        fillColor: keepExisting ? existing?.fillColor : undefined,
+        strokeColor: keepExisting ? existing?.strokeColor : undefined,
       };
       setPlots((prev) => {
-        const next = [plot, ...prev];
+        const next = [plot, ...prev.filter((p) => p.id !== plot.id)];
         try {
           savePlots(next);
         } catch {
@@ -1729,13 +1941,18 @@ export default function LandPlotWebApp() {
         return next;
       });
       setSelectedId(plot.id);
+      rememberFocus(plot.id, plot);
+      // Put the Google edits back onto the New plot inputs in the saved CRS.
       setRows(nextRows);
-      setName(plot.name);
+      setName(plot.name === "Untitled plot" ? "" : plot.name);
       setNotes(plot.notes);
-      setCrs(DEFAULT_CRS);
-      persistCrs(DEFAULT_CRS);
+      setReference(plot.referenceNumber ?? "");
+      setCrs(settings);
+      persistCrs(settings);
       setPendingDraw(null);
       setDrawSaveOpen(false);
+      setDrawEditId(null);
+      setDrawAsNew(false);
       resetDrawTools();
       showToast(
         `Saved · ${formatAreaPref(plot.areaSquareMeters, display.areaUnit)} · ${formatLengthPref(plot.perimeterMeters, display.lengthUnit)}`,
@@ -1749,15 +1966,32 @@ export default function LandPlotWebApp() {
     }
   };
 
-  const pendingGeometry = useMemo(() => {
+  const pendingDrawCrs = useMemo(() => {
     if (!pendingDraw || pendingDraw.length < 3) return null;
-    const pts = pendingDraw.map((v, i) => ({
-      id: `d${i}`,
-      name: `P${i + 1}`,
-      x: v.lng,
-      y: v.lat,
-    }));
-    return assessPolygon(pts, "wgs84");
+    const center = drawCentroid(pendingDraw);
+    const shift = adindanShiftAt(center.lat, center.lng);
+    const kind = drawSaveKind === "adindan" && !shift ? "wgsUtm" : drawSaveKind;
+    return crsForDrawSave(kind, pendingDraw, shift, crs.linearUnit ?? "meters");
+  }, [pendingDraw, drawSaveKind, crs.linearUnit]);
+
+  const pendingGeometry = useMemo(() => {
+    if (!pendingDraw || pendingDraw.length < 3 || !pendingDrawCrs) return null;
+    const pts = fromWgs84Points(
+      pendingDraw.map((v, i) => ({ name: `P${i + 1}`, lat: v.lat, lng: v.lng })),
+      pendingDrawCrs,
+    );
+    return assessFromCrs(pts, pendingDrawCrs);
+  }, [pendingDraw, pendingDrawCrs]);
+
+  const pendingDrawShift = useMemo(() => {
+    if (!pendingDraw || pendingDraw.length < 3) return null;
+    const center = drawCentroid(pendingDraw);
+    return adindanShiftAt(center.lat, center.lng);
+  }, [pendingDraw]);
+
+  const pendingDrawZone = useMemo(() => {
+    if (!pendingDraw || pendingDraw.length < 3) return 37;
+    return zoneOf(drawCentroid(pendingDraw).lng);
   }, [pendingDraw]);
 
   return (
@@ -1779,7 +2013,19 @@ export default function LandPlotWebApp() {
           className="sticky top-0 z-20 text-white px-4 py-3 flex items-center justify-between gap-3 shrink-0"
           style={{ background: ink }}
         >
-          <div>
+          <div className="flex items-center gap-2 min-w-0">
+            {tab === "settings" && crsReturn ? (
+              <button
+                type="button"
+                onClick={() => returnFromCrsPick()}
+                className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
+                aria-label="Back"
+                title="Back"
+              >
+                <Icon icon="mdi:arrow-left" className="w-6 h-6" />
+              </button>
+            ) : null}
+            <div className="min-w-0">
             <p className="text-[10px] tracking-[0.18em] uppercase opacity-80">
               Online · with ads
             </p>
@@ -1789,9 +2035,12 @@ export default function LandPlotWebApp() {
                 : tab === "saved"
                   ? "Saved plots"
                   : tab === "settings"
-                    ? "Coordinate system"
+                    ? crsPickForPlot
+                      ? "Plot coordinate system"
+                      : "Coordinate system"
                     : "LandPlot Mapper"}
             </h1>
+            </div>
           </div>
           <div className="flex items-center gap-3">
             <button
@@ -1892,6 +2141,7 @@ export default function LandPlotWebApp() {
                 persistMapView(next);
               }}
               onDrawComplete={onDrawComplete}
+              onBeforeDraw={askDrawDatum}
               onToast={showToast}
             />
             {mapPopupPlot && tab === "home" ? (
@@ -2028,10 +2278,9 @@ export default function LandPlotWebApp() {
                   <ActionButton
                     className="h-10 rounded-xl border text-[12px] font-semibold"
                     style={{ borderColor: ink, color: ink }}
-                    title="Edit plot"
+                    title="Edit plot shape"
                     onClick={() => {
-                      openPlotForEdit(mapPopupPlot);
-                      setMapPopupId(null);
+                      startMapEdit(mapPopupPlot);
                     }}
                   >
                     Edit
@@ -2095,7 +2344,7 @@ export default function LandPlotWebApp() {
                   </p>
                   <button
                     type="button"
-                    onClick={() => setTab("settings")}
+                    onClick={() => openCrsFrom("new")}
                     className="mt-1 text-[14px] text-left"
                     style={{ color: ink }}
                   >
@@ -2519,15 +2768,28 @@ export default function LandPlotWebApp() {
 
             {tab === "settings" && (
               <section className="flex-1 min-h-0 overflow-y-auto space-y-3 pb-4">
-                <details className="rounded-2xl border border-[#E2DDD4] bg-white overflow-hidden">
+                <details
+                  className="rounded-2xl border border-[#E2DDD4] bg-white overflow-hidden"
+                  open={crsReturn ? true : undefined}
+                >
                   <summary className="px-4 py-3 font-semibold cursor-pointer list-none flex items-center justify-between">
                     <span>Coordinate system in use</span>
                     <Icon icon="mdi:chevron-down" className="w-5 h-5 opacity-60" />
                   </summary>
                   <div className="px-4 pb-4 space-y-3 border-t border-[#E2DDD4] pt-3">
                     <div className="rounded-xl border border-[#E2DDD4] bg-[#f7f5f2] px-3 py-2 text-[14px] font-bold">
-                      {describeCrs(crs)}
+                      {describeCrs(
+                        crsPickForPlot && crsReturnDetail
+                          ? crsReturnDetail.crs
+                          : crs,
+                      )}
                     </div>
+                    {crsReturn ? (
+                      <p className="text-[12px] opacity-80">
+                        Choose a system, then you return to the page you were
+                        working on.
+                      </p>
+                    ) : null}
                     <p className="text-[12px] opacity-80">
                       Country: <strong>{activeCountry.name}</strong>
                     </p>
@@ -2581,12 +2843,17 @@ export default function LandPlotWebApp() {
                     ) : null}
                     <ul className="space-y-2">
                       {filteredSystems.map((preset) => {
-                        const active = sameCrs(preset, crs);
+                        const active = sameCrs(
+                          preset,
+                          crsPickForPlot && crsReturnDetail
+                            ? crsReturnDetail.crs
+                            : crs,
+                        );
                         return (
                           <li key={preset.id}>
                             <button
                               type="button"
-                              onClick={() => applyCrs(preset)}
+                              onClick={() => pickCrs(preset)}
                               className="w-full text-left rounded-xl px-3 py-3 flex items-center justify-between border"
                               style={{
                                 background: active ? `${ink}14` : "#fff",
@@ -2898,7 +3165,7 @@ Addis Ababa`}
                   <li key={preset.id}>
                     <button
                       type="button"
-                      onClick={() => applyCrs(preset)}
+                      onClick={() => pickCrs(preset)}
                       className="w-full text-left rounded-xl px-3 py-3 flex items-center justify-between gap-2"
                       style={{
                         background: active ? `${ink}14` : undefined,
@@ -2960,7 +3227,9 @@ Addis Ababa`}
                   navigator.geolocation.getCurrentPosition(
                     (pos) => {
                       const next = utmZoneKeepingDatum(
-                        crs,
+                        crsPickForPlot && crsReturnDetail
+                          ? crsReturnDetail.crs
+                          : crs,
                         pos.coords.longitude,
                         pos.coords.latitude,
                       );
@@ -2969,9 +3238,8 @@ Addis Ababa`}
                         { confirmLabel: "Use this zone", danger: false },
                       ).then((ok) => {
                         if (!ok) return;
-                        applyCrs(next, { keepCountry: true });
+                        pickCrs(next, { keepCountry: true });
                         setZoneDetectOpen(false);
-                        setTab("new");
                       });
                     },
                     () => {
@@ -3042,7 +3310,13 @@ Addis Ababa`}
                 display.mapType === "normal" ? "roadmap" : display.mapType
               }
               onPickPoint={(pt) => {
-                const next = utmZoneKeepingDatum(crs, pt.lng, pt.lat);
+                const next = utmZoneKeepingDatum(
+                  crsPickForPlot && crsReturnDetail
+                    ? crsReturnDetail.crs
+                    : crs,
+                  pt.lng,
+                  pt.lat,
+                );
                 void askConfirm(
                   `Use UTM zone ${next.utmZone}${next.hemisphere} with ${describeCrs(next)}?`,
                   {
@@ -3051,9 +3325,8 @@ Addis Ababa`}
                   },
                 ).then((ok) => {
                   if (!ok) return;
-                  applyCrs(next, { keepCountry: true });
+                  pickCrs(next, { keepCountry: true });
                   setZonePickMapOpen(false);
-                  setTab("new");
                 });
               }}
               onToast={showToast}
@@ -3166,6 +3439,7 @@ Addis Ababa`}
             }
           }}
           onSave={persistDetailPlot}
+          onChangeSystem={openPlotCrs}
           onEditCoordinates={openPlotForEdit}
           onDuplicate={(d) => {
             duplicatePlot({
@@ -3384,6 +3658,63 @@ Addis Ababa`}
         />
       ) : null}
 
+      {datumPromptOpen ? (
+        <div className="fixed inset-0 z-[10060] bg-black/45 flex items-center justify-center p-3">
+          <div className="w-full max-w-sm rounded-2xl bg-white shadow-xl p-4 space-y-3">
+            <h3 className="font-bold text-[16px]">Which datum are you plotting?</h3>
+            <p className="text-[13px] opacity-75">
+              Choose the datum of these coordinates before the plot starts.
+            </p>
+            <button
+              type="button"
+              onClick={() => setDatumChoice("wgs84")}
+              className="w-full text-left rounded-xl px-3 py-3 border"
+              style={{
+                borderColor: datumChoice === "wgs84" ? ink : "#E2DDD4",
+                background: datumChoice === "wgs84" ? `${ink}14` : "#fff",
+              }}
+            >
+              WGS 84
+            </button>
+            <button
+              type="button"
+              disabled={!adindanCountry}
+              onClick={() => adindanCountry && setDatumChoice("adindan")}
+              className="w-full text-left rounded-xl px-3 py-3 border disabled:opacity-50"
+              style={{
+                borderColor: datumChoice === "adindan" ? ink : "#E2DDD4",
+                background: datumChoice === "adindan" ? `${ink}14` : "#fff",
+              }}
+            >
+              <span className="block">Adindan</span>
+              <span className="block text-[12px] opacity-70 mt-0.5">
+                {adindanCountry
+                  ? "Ethiopia, Eritrea, Sudan, and South Sudan."
+                  : "Adindan is available for Ethiopia, Eritrea, Sudan, and South Sudan. This country uses WGS 84."}
+              </span>
+            </button>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => finishDatumPrompt(false)}
+                className="h-11 flex-1 rounded-xl border text-[13px]"
+                style={{ borderColor: ink, color: ink }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => finishDatumPrompt(true)}
+                className="h-11 flex-[1.3] rounded-xl text-white text-[13px] font-semibold"
+                style={{ background: ink }}
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* Draw save dialog — like PC/Android Save plot */}
       {drawSaveOpen ? (
         <div
@@ -3393,10 +3724,10 @@ Addis Ababa`}
           }}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white shadow-xl overflow-hidden"
+            className="w-full max-w-md rounded-2xl bg-white shadow-xl overflow-hidden max-h-[90dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-[#E2DDD4]">
+            <div className="px-4 py-3 border-b border-[#E2DDD4] shrink-0">
               <h3 className="font-bold text-[16px]">Save plot</h3>
               <p className="text-[12px] opacity-70 mt-1">
                 {(pendingDraw?.length ?? 0)} points ·{" "}
@@ -3411,13 +3742,64 @@ Addis Ababa`}
                 )}
               </p>
             </div>
-            <div className="p-4 space-y-3">
+            <div className="p-4 space-y-3 overflow-y-auto min-h-0 flex-1">
+              {drawEditId ? (
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawAsNew(false);
+                      const existing = plots.find((p) => p.id === drawEditId);
+                      if (existing) setDrawName(existing.name);
+                    }}
+                    className="w-full text-left rounded-xl px-3 py-2 border"
+                    style={{
+                      borderColor: !drawAsNew ? ink : "#E2DDD4",
+                      background: !drawAsNew ? `${ink}14` : "#fff",
+                    }}
+                  >
+                    <span className="block font-semibold text-[13px]">
+                      Save on this plot
+                    </span>
+                    <span className="block text-[12px] opacity-70">
+                      {plots.find((p) => p.id === drawEditId)?.name || "Saved plot"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawAsNew(true);
+                      const existing = plots.find((p) => p.id === drawEditId);
+                      if (existing) {
+                        setDrawName(`${existing.name} copy`);
+                      }
+                    }}
+                    className="w-full text-left rounded-xl px-3 py-2 border"
+                    style={{
+                      borderColor: drawAsNew ? ink : "#E2DDD4",
+                      background: drawAsNew ? `${ink}14` : "#fff",
+                    }}
+                  >
+                    <span className="block font-semibold text-[13px]">
+                      Save as a new plot
+                    </span>
+                    <span className="block text-[12px] opacity-70">
+                      The original stays, and this one gets its own name.
+                    </span>
+                  </button>
+                </div>
+              ) : null}
               <label className="block text-[12px] uppercase tracking-[0.12em]">
                 Plot name
                 <input
                   autoFocus
                   value={drawName}
                   onChange={(e) => setDrawName(e.target.value)}
+                  placeholder={
+                    drawEditId && !drawAsNew
+                      ? "Leave blank to keep the current name"
+                      : "Plot name"
+                  }
                   className="mt-1 w-full h-10 px-3 rounded-lg border border-[#E2DDD4]"
                 />
               </label>
@@ -3430,10 +3812,58 @@ Addis Ababa`}
                   className="mt-1 w-full px-3 py-2 rounded-lg border border-[#E2DDD4]"
                 />
               </label>
+              {pendingDrawShift ? (
+                <button
+                  type="button"
+                  onClick={() => setDrawSaveKind("adindan")}
+                  className="w-full text-left rounded-xl px-3 py-2 border text-[13px]"
+                  style={{
+                    borderColor: drawSaveKind === "adindan" ? ink : "#E2DDD4",
+                    background: drawSaveKind === "adindan" ? `${ink}14` : "#fff",
+                  }}
+                >
+                  Adindan / UTM zone {pendingDrawZone}N
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setDrawSaveKind("wgsUtm")}
+                className="w-full text-left rounded-xl px-3 py-2 border text-[13px]"
+                style={{
+                  borderColor: drawSaveKind === "wgsUtm" ? ink : "#E2DDD4",
+                  background: drawSaveKind === "wgsUtm" ? `${ink}14` : "#fff",
+                }}
+              >
+                WGS 84 / UTM zone {pendingDrawZone}
+                {pendingDraw && drawCentroid(pendingDraw).lat >= 0 ? "N" : "S"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawSaveKind("wgsGeographic")}
+                className="w-full text-left rounded-xl px-3 py-2 border text-[13px]"
+                style={{
+                  borderColor:
+                    drawSaveKind === "wgsGeographic" ? ink : "#E2DDD4",
+                  background:
+                    drawSaveKind === "wgsGeographic" ? `${ink}14` : "#fff",
+                }}
+              >
+                WGS 84 latitude and longitude
+              </button>
               <p className="text-[12px] opacity-70">
-                Saved as {describeCrs(DEFAULT_CRS)} (map coordinates).
+                Map corners are converted back to{" "}
+                {pendingDrawCrs ? describeCrs(pendingDrawCrs) : "the chosen system"}{" "}
+                before save. You can change the name, then save.
               </p>
-              <div className="flex gap-2 pt-1">
+              {!pendingDrawShift ? (
+                <p className="text-[12px] opacity-70">
+                  Adindan is available for Ethiopia, Eritrea, Sudan, and South
+                  Sudan. This drawing is outside those countries, so it can be
+                  saved as WGS 84.
+                </p>
+              ) : null}
+            </div>
+            <div className="flex gap-2 p-4 pt-2 border-t border-[#E2DDD4] shrink-0">
                 <button
                   type="button"
                   onClick={cancelDrawSave}
@@ -3455,7 +3885,6 @@ Addis Ababa`}
                   {copy.saveOnThisDevice}
                 </button>
               </div>
-            </div>
           </div>
         </div>
       ) : null}
@@ -3477,7 +3906,18 @@ Addis Ababa`}
             return (
               <ActionButton
                 key={id}
-                onClick={() => setTab(id)}
+                onClick={() => {
+                  if (crsPickForPlot && crsReturnDetail) {
+                    setDetail(crsReturnDetail);
+                    setCrsReturnDetail(null);
+                    setCrsPickForPlot(false);
+                    setCrsReturn(null);
+                  } else {
+                    setCrsReturn(null);
+                    setCrsPickForPlot(false);
+                  }
+                  setTab(id);
+                }}
                 className="flex flex-col items-center gap-1 py-2.5 text-[11px] rounded-none hover:scale-100"
                 title={label}
                 style={{

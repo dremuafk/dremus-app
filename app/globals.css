@@ -14,6 +14,10 @@
 .landplot-map-label::before {
   border-right-color: #1f4e5f !important;
 }
+.landplot-draft-handle {
+  background: transparent !important;
+  border: none !important;
+}
 
 /* Report map layout: 2 cols × 4 rows (1.5 km spans rows 3–4) */
 .landplot-report-map-grid {
