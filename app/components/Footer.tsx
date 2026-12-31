@@ -97,6 +97,11 @@ function Footer() {
                       </Link>
                     </li>
                     <li className="mt-[10px]">
+                      <Link className="lg:text-[0.9vw] text-[14px] text-[#a8b6c8]" href="/guides/">
+                        Guides
+                      </Link>
+                    </li>
+                    <li className="mt-[10px]">
                       <Link className="lg:text-[0.9vw] text-[14px] text-[#a8b6c8]" href="/contact/">
                         Contact
                       </Link>

@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { apps, appDetailPath } from "@/lib/apps";
+import { guides } from "@/lib/guides";
 import { SITE_URL } from "@/lib/site";
 
 export const dynamic = "force-static";
@@ -9,9 +10,10 @@ const PAGE_DATES: Record<string, string> = {
   "/apps/": "2026-12-25",
   "/about/": "2026-12-08",
   "/contact/": "2026-12-08",
-  "/privacy/": "2026-12-25",
-  "/terms/": "2026-12-25",
-  "/apps/landplot-mapper/web/": "2026-12-25",
+  "/privacy/": "2026-12-31",
+  "/terms/": "2026-12-31",
+  "/guides/": "2026-12-31",
+  "/apps/landplot-mapper/web/": "2026-12-31",
 };
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -29,5 +31,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.85,
   }));
 
-  return [...pages, ...appPages];
+  const guidePages: MetadataRoute.Sitemap = guides.map((guide) => ({
+    url: `${SITE_URL}/guides/${guide.slug}/`,
+    lastModified: new Date("2026-12-31"),
+    changeFrequency: "monthly",
+    priority: 0.8,
+  }));
+
+  return [...pages, ...appPages, ...guidePages];
 }

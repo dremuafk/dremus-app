@@ -73,6 +73,9 @@ function MobNavbar() {
               <Link href="/apps/" onClick={close}>
                 {tx("apps")}
               </Link>
+              <Link href="/guides/" onClick={close}>
+                {tx("guides")}
+              </Link>
               <Link href="/#platforms" onClick={close}>
                 {tx("platforms")}
               </Link>
@@ -92,9 +95,11 @@ function MobNavbar() {
               >
                 {tx("language")}
               </button>
-              <Link href="/admin/" onClick={close} className="text-[14px] opacity-80">
-                {isAdmin ? tx("adminPanel") : tx("admin")}
-              </Link>
+              {isAdmin ? (
+                <Link href="/admin/" onClick={close} className="text-[14px] opacity-80">
+                  {tx("adminPanel")}
+                </Link>
+              ) : null}
             </nav>
           </motion.div>
         )}

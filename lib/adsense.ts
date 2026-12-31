@@ -13,8 +13,9 @@ export const ADSENSE_SLOT_VERTICAL =
   process.env.NEXT_PUBLIC_ADSENSE_SLOT_VERTICAL?.trim() || "1093302692";
 
 /**
- * AdSense said the site is not ready, so the mapper does not request Google ads.
- * The publisher meta tag stays so Google can keep reviewing the site.
+ * Keep display units off until AdSense marks the site Ready.
+ * The site-wide adsbygoogle.js tag and publisher meta stay in the HTML so
+ * Google can verify ownership and review the pages.
  */
 export const ADSENSE_ENABLED = false;
 

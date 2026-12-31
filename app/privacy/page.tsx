@@ -7,7 +7,7 @@ import { CONTACT_EMAIL, CONTACT_TELEGRAM } from "@/lib/apps";
 export const metadata: Metadata = pageMetadata({
   title: "Privacy policy",
   description:
-    "How Dremu's App handles contact messages, phrase downloads, ads, cookies, and visitor IP addresses.",
+    "How Dremu's App handles contact messages, phrase downloads, Google AdSense, ads, cookies, and visitor IP addresses.",
   path: "/privacy/",
 });
 
@@ -43,20 +43,69 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-2xl font-medium">Ads and visitor lookups</h2>
           <p className="mt-3">
-            The free LandPlot Mapper web tool is supported by ads. Ads run on the online mapper
-            and on the iPhone Home Screen shortcut for that mapper. The home page and the other
-            site pages do not load ad networks. On the mapper, Adsterra is the
-            only ad network shown. Adsterra can use cookies, device data, and your
-            IP address to choose and measure ads. The ads notice tells you this; it
+            The free LandPlot Mapper web tool is supported by ads. This website also
+            loads the Google AdSense script so Google can review the site and, after
+            approval, serve ads. On the online mapper, Adsterra currently fills the
+            visible ad spots. Ad networks can use cookies, device data, and your IP
+            address to choose and measure ads. The ads notice tells you this; it
             does not turn ads off.
+          </p>
+          <p className="mt-3">
+            Third party vendors, including Google, use cookies to serve ads based on
+            a user&apos;s prior visits to this website or other websites. Google&apos;s use of
+            advertising cookies enables it and its partners to serve ads to users
+            based on their visit to this site and/or other sites on the Internet.
+            Users may opt out of personalized advertising by visiting{" "}
+            <a
+              href="https://www.google.com/settings/ads"
+              className="underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Google Ads Settings
+            </a>
+            . You can also opt out of some third-party vendors&apos; use of cookies for
+            personalized advertising at{" "}
+            <a
+              href="https://www.aboutads.info/"
+              className="underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              www.aboutads.info
+            </a>
+            .
+          </p>
+          <p className="mt-3">
+            Other vendors that may serve ads on the mapper include Adsterra. See{" "}
+            <a
+              href="https://adsterra.com/privacy-policy/"
+              className="underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Adsterra&apos;s privacy policy
+            </a>{" "}
+            for that network&apos;s cookie and opt-out options. How Google uses data
+            when you use partner sites is explained at{" "}
+            <a
+              href="https://policies.google.com/technologies/partner-sites"
+              className="underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              How Google uses information from sites or apps that use our services
+            </a>
+            .
           </p>
         </section>
         <section>
           <h2 className="text-2xl font-medium">Cookies and local storage</h2>
           <p className="mt-3">
             Essential storage remembers the ads notice, language, LandPlot drafts, and similar
-            on-device settings. Ad networks may also set their own cookies while ads are shown.
-            You can clear site data in your browser at any time.
+            on-device settings. Third parties, including Google, may place and read cookies on
+            your browser, or use web beacons or IP addresses, as a result of ad serving on this
+            website. You can clear site data in your browser at any time.
           </p>
         </section>
         <section>

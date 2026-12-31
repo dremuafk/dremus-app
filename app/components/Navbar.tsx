@@ -51,6 +51,14 @@ function Navbar() {
           </li>
           <li className="px-[12px]">
             <Link
+              href="/guides/"
+              className="py-[2px] lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center uppercase text-[#f4f7fb]"
+            >
+              {tx("guides")}
+            </Link>
+          </li>
+          <li className="px-[12px]">
+            <Link
               href="/#platforms"
               className="py-[2px] lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center uppercase text-[#f4f7fb]"
             >
@@ -90,14 +98,16 @@ function Navbar() {
               {tx("language")}
             </button>
           </li>
-          <li className="pl-[8px]">
-            <Link
-              href="/admin/"
-              className="lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center uppercase text-[#f4f7fb]/80 whitespace-nowrap"
-            >
-              {isAdmin ? tx("adminPanel") : tx("admin")}
-            </Link>
-          </li>
+          {isAdmin ? (
+            <li className="pl-[8px]">
+              <Link
+                href="/admin/"
+                className="lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center uppercase text-[#f4f7fb]/80 whitespace-nowrap"
+              >
+                {tx("adminPanel")}
+              </Link>
+            </li>
+          ) : null}
         </ul>
       </nav>
     </div>

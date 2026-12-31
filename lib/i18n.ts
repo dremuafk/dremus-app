@@ -7,6 +7,7 @@ type Dict = Record<string, string>;
 const en: Dict = {
   about: "About",
   apps: "Apps",
+  guides: "Guides",
   platforms: "Platforms",
   contact: "Get In Touch",
   admin: "Admin",
@@ -18,7 +19,7 @@ const en: Dict = {
   skip: "Skip to content",
   cookieTitle: "Cookies and ads",
   cookieBody:
-    "The online LandPlot Mapper shows ads from Adsterra. That network may use cookies and similar data. See the privacy policy for details.",
+    "This site uses Google AdSense. The online LandPlot Mapper also shows ads from Adsterra. Those networks may use cookies and similar data. See the privacy policy for details.",
   cookieOk: "OK",
   backTop: "Back to top",
   notFoundTitle: "Page not found",
@@ -30,6 +31,7 @@ const en: Dict = {
 const am: Dict = {
   about: "ስለ እኛ",
   apps: "መተግበሪያዎች",
+  guides: "መመሪያዎች",
   platforms: "መድረኮች",
   contact: "ያግኙን",
   admin: "አስተዳዳሪ",

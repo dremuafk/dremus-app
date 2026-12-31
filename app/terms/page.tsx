@@ -45,8 +45,10 @@ export default function TermsPage() {
         <section>
           <h2 className="text-2xl font-medium">Ads and third parties</h2>
           <p className="mt-3">
-            The online LandPlot Mapper shows ads. Google Play, maps, and ad networks have their
-            own terms. We are not responsible for third-party sites we link to.
+            The online LandPlot Mapper shows ads. This website also loads Google
+            AdSense for review and, after approval, ad serving. Google Play, maps,
+            and ad networks have their own terms. We are not responsible for
+            third-party sites we link to.
           </p>
         </section>
         <section>
