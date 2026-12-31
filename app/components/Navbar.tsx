@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { isCloudflareHost } from "@/lib/mapper-online";
 import { useAuth } from "./AuthProvider";
 import { useLang } from "./LanguageProvider";
 
@@ -14,6 +15,7 @@ function Navbar() {
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isHome = pathname === "/" || pathname === "";
   const solid = !isHome || isScrolled;
+  const platformsHref = isCloudflareHost() ? "/apps/" : "/#platforms";
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 10);
@@ -59,7 +61,7 @@ function Navbar() {
           </li>
           <li className="px-[12px]">
             <Link
-              href="/#platforms"
+              href={platformsHref}
               className="py-[2px] lg:text-[0.75vw] text-[11.5px] font-normal leading-[1.2vw] text-center uppercase text-[#f4f7fb]"
             >
               {tx("platforms")}

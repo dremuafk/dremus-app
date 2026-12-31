@@ -123,12 +123,20 @@ export default function CloudflareMapperHome() {
             Ads support the free online mapper. Read the{" "}
             <Link href="/privacy/" className="underline">
               privacy policy
-            </Link>{" "}
-            and{" "}
+            </Link>
+            ,{" "}
             <Link href="/terms/" className="underline">
               terms
             </Link>
-            . Questions: {CONTACT_EMAIL} or Telegram {CONTACT_TELEGRAM}. The
+            ,{" "}
+            <Link href="/about/" className="underline">
+              about
+            </Link>
+            , and{" "}
+            <Link href="/contact/" className="underline">
+              contact
+            </Link>{" "}
+            pages. Questions: {CONTACT_EMAIL} or Telegram {CONTACT_TELEGRAM}. The
             catalog, Windows download, and other apps remain at{" "}
             <a href="https://dremuafk.github.io/dremus-app/" className="underline">
               dremuafk.github.io/dremus-app

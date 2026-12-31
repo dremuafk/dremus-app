@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "@iconify/react";
 import { AnimatePresence, motion } from "framer-motion";
+import { isCloudflareHost } from "@/lib/mapper-online";
 import { useAuth } from "./AuthProvider";
 import { useLang } from "./LanguageProvider";
 
@@ -17,6 +18,7 @@ function MobNavbar() {
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isHome = pathname === "/" || pathname === "";
   const solid = !isHome || isScrolled;
+  const platformsHref = isCloudflareHost() ? "/apps/" : "/#platforms";
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 40);
@@ -76,7 +78,7 @@ function MobNavbar() {
               <Link href="/guides/" onClick={close}>
                 {tx("guides")}
               </Link>
-              <Link href="/#platforms" onClick={close}>
+              <Link href={platformsHref} onClick={close}>
                 {tx("platforms")}
               </Link>
               <Link href="/contact/" onClick={close}>

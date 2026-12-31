@@ -17,7 +17,7 @@ export default function PrivacyPage() {
       <PageHero
         eyebrow="Legal"
         title="Privacy"
-        subtitle="What this website stores, why ads appear, and how download phrases are checked."
+        subtitle="What this website stores, why ads appear, and how download phrases are checked. Last updated 31 December 2026."
       />
       <article className="lg:px-[80px] px-[24px] lg:py-[90px] py-[60px] max-w-[760px] text-[#152238] space-y-8 text-[15px] leading-[1.7]">
         <section>
