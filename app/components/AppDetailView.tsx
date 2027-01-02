@@ -509,12 +509,17 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
       {page.showPricing && app.requiresPhrase ? (
         <section id="pay" className="scroll-mt-36 lg:px-[80px] px-[24px] pb-16">
           <div className="max-w-[720px] mx-auto rounded-2xl bg-white p-6 shadow-sm border border-[#d5deea] text-center">
-            <h2 className="text-[24px] font-medium">Buy a full Windows license</h2>
+            <h2 className="text-[24px] font-medium">Buying is under maintenance</h2>
             <p className="mt-3 text-[15px] leading-relaxed text-[#152238]/75">
-              Open Windows PC, tap Buy, and follow the payment wall. After payment is confirmed
-              you will get a phrase code. Come back, enter that phrase, and Verify & download
-              will appear.
+              Paid checkout is paused for now. Open Windows PC and request a trial phrase, or
+              contact the admins on the Get in touch page.
             </p>
+            <Link
+              href="/contact/"
+              className="mt-5 inline-flex h-11 items-center justify-center rounded-[60px] bg-[#152238] px-5 text-[12px] tracking-[0.15em] uppercase text-white"
+            >
+              Contact admin
+            </Link>
           </div>
         </section>
       ) : null}

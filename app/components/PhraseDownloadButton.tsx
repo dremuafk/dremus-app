@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Icon } from "@iconify/react";
 import {
   beginPhraseDownload,
@@ -10,7 +11,6 @@ import {
   requestTrialPhrase,
   type SiteApp,
 } from "@/lib/catalog";
-import PaymentWall from "./PaymentWall";
 
 type Props = {
   app: SiteApp;
@@ -357,8 +357,8 @@ export default function PhraseDownloadButton({
                 <h3 className="mt-1 text-xl font-medium text-[#152238]">{app.name}</h3>
                 <p className="mt-2 text-lg font-black text-[#152238]">{priceLabel}</p>
                 <p className="mt-2 text-sm text-[#152238]/75">
-                  Buy a full license, or enter a phrase code you already have. You can also
-                  request a trial phrase. If this PC already has the app and the license ended,
+                  Paid checkout is under maintenance. Request a trial phrase, or enter a phrase
+                  code you already have. If this PC already has the app and the license ended,
                   open the app and request a new phrase there. That renewal phrase works only
                   on the same computer.
                 </p>
@@ -447,13 +447,52 @@ export default function PhraseDownloadButton({
         </div>
       )}
       {payOpen ? (
-        <PaymentWall
-          app={app}
-          onClose={() => {
-            setPayOpen(false);
-            closeModal();
-          }}
-        />
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-[#f4f7fb] p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[11px] tracking-[0.2em] uppercase text-[#152238]/60">
+                  Under maintenance
+                </p>
+                <h3 className="mt-1 text-xl font-medium text-[#152238]">Buying is paused</h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setPayOpen(false)}
+                className="text-[#152238]"
+              >
+                <Icon icon="mdi:close" className="w-6 h-6" />
+              </button>
+            </div>
+            <div className="mt-4 flex items-start gap-3 rounded-xl border border-[#3d7ea6]/30 bg-white px-4 py-3">
+              <Icon icon="mdi:loading" className="mt-0.5 h-5 w-5 animate-spin text-[#3d7ea6]" />
+              <p className="text-sm leading-relaxed text-[#152238]/80">
+                The payment system is under maintenance. Please try the trial app, or contact
+                the admins if you need a full license.
+              </p>
+            </div>
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => {
+                  setPayOpen(false);
+                  void onRequestTrial();
+                }}
+                disabled={trialBusy || trialActive}
+                className="h-11 flex-1 rounded-[60px] bg-[#152238] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase disabled:opacity-60"
+              >
+                {trialBusy ? "Requesting…" : "Try the trial"}
+              </button>
+              <Link
+                href="/contact/"
+                className="inline-flex h-11 flex-1 items-center justify-center rounded-[60px] border border-[#152238] text-[#152238] text-[12px] tracking-[0.12em] uppercase"
+              >
+                Contact admin
+              </Link>
+            </div>
+          </div>
+        </div>
       ) : null}
     </>
   );
