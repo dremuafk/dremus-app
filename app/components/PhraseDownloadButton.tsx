@@ -23,7 +23,19 @@ type TrialState = {
   expiresAt: number;
 };
 
-function saveTrialTicket(
+function triggerBlobDownload(blob: Blob, fileName: string) {
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download = fileName;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+}
+
+function trialTicketBlob(
   appId: string,
   confirmed: {
     trial?: boolean;
@@ -31,9 +43,9 @@ function saveTrialTicket(
     phraseCode?: string;
     licenseExpiresAt?: string | null;
   },
-) {
-  if (!confirmed.trial || !confirmed.activationToken) return;
-  const blob = new Blob(
+): Blob | null {
+  if (!confirmed.trial || !confirmed.activationToken) return null;
+  return new Blob(
     [
       JSON.stringify(
         {
@@ -48,26 +60,34 @@ function saveTrialTicket(
     ],
     { type: "application/json" },
   );
-  const objectUrl = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = objectUrl;
-  a.download = `DremuTrial-${appId}.json`;
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
 }
 
-function installerFileName(downloadUrl: string): string {
-  try {
-    const path = new URL(downloadUrl, window.location.href).pathname;
-    const name = path.split("/").filter(Boolean).pop();
-    if (name && /\.exe$/i.test(name)) return decodeURIComponent(name);
-  } catch {
-    /* ignore */
+function installerFileName(app: SiteApp): string {
+  if (app.id === "landplot-mapper") {
+    return app.version ? `LandPlotMapper-Setup-${app.version}.exe` : "LandPlotMapper-Setup.exe";
   }
-  return "LandPlotMapper-Setup.exe";
+  return `${app.id}-Setup.exe`;
+}
+
+async function fetchInstallerBlob(downloadUrl: string): Promise<Blob> {
+  const response = await fetch(downloadUrl);
+  const contentType = String(response.headers.get("content-type") || "").toLowerCase();
+  if (!response.ok || contentType.includes("application/json")) {
+    let message = "The installer is not available for download yet.";
+    try {
+      const data = (await response.json()) as { error?: string };
+      if (data.error) message = data.error;
+    } catch {
+      /* keep default */
+    }
+    throw new Error(message);
+  }
+  const blob = await response.blob();
+  const magic = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+  if (blob.size < 1024 * 1024 || magic[0] !== 0x4d || magic[1] !== 0x5a) {
+    throw new Error("The download was not the Windows installer. Try again.");
+  }
+  return blob;
 }
 
 function trialStorageKey(appId: string): string {
@@ -119,6 +139,8 @@ export default function PhraseDownloadButton({
   const [now, setNow] = useState(() => Date.now());
   const [downloadFinished, setDownloadFinished] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
+  const [installerBlob, setInstallerBlob] = useState<Blob | null>(null);
+  const [trialTicket, setTrialTicket] = useState<Blob | null>(null);
   const priceLabel = formatLicensePrice(app);
   const hasPhrase = !!phrase.trim();
 
@@ -152,6 +174,8 @@ export default function PhraseDownloadButton({
     setTrialBusy(false);
     setDownloadFinished(false);
     setPayOpen(false);
+    setInstallerBlob(null);
+    setTrialTicket(null);
   }
 
   function closeModal() {
@@ -226,48 +250,9 @@ export default function PhraseDownloadButton({
         return;
       }
       reservationId = started.reservationId;
-      setStatus("Starting download…");
+      setStatus("Downloading the Windows installer…");
 
-      // Fetch the installer, then hand it to the browser download UI.
-      // (Direct <a download> often fails for cross-origin Storage / CDN URLs.)
-      let blob: Blob | null = null;
-      try {
-        const response = await fetch(started.downloadUrl);
-        if (response.ok) blob = await response.blob();
-      } catch {
-        blob = null;
-      }
-
-      if (!blob || !blob.size) {
-        // Cross-origin signed URLs may block fetch; opening the short-lived link still downloads.
-        const confirmed = await confirmPhraseDownload(reservationId);
-        reservationId = "";
-        if (!confirmed.ok) {
-          setError(confirmed.error);
-          setStatus("");
-          setBusy(false);
-          return;
-        }
-        const a = document.createElement("a");
-        a.href = started.downloadUrl;
-        a.download = installerFileName(started.downloadUrl);
-        a.rel = "noopener";
-        a.target = "_blank";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        saveTrialTicket(app.id, confirmed);
-        writeStoredTrial(app.id, null);
-        setBusy(false);
-        setDownloadFinished(true);
-        setStatus(
-          confirmed.trial
-            ? "Download finished. Keep the trial activation file in Downloads, then tap X to close."
-            : "Download finished. Tap X to close.",
-        );
-        return;
-      }
-
+      const blob = await fetchInstallerBlob(started.downloadUrl);
       const confirmed = await confirmPhraseDownload(reservationId);
       reservationId = "";
       if (!confirmed.ok) {
@@ -276,26 +261,24 @@ export default function PhraseDownloadButton({
         setBusy(false);
         return;
       }
-      saveTrialTicket(app.id, confirmed);
 
-      const objectUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = objectUrl;
-      a.download = installerFileName(started.downloadUrl);
-      a.rel = "noopener";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      // Revoke after the browser has a chance to start the save dialog.
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      const ticket = trialTicketBlob(app.id, confirmed);
+      setInstallerBlob(blob);
+      setTrialTicket(ticket);
+      triggerBlobDownload(blob, installerFileName(app));
+      if (ticket) {
+        window.setTimeout(() => {
+          triggerBlobDownload(ticket, `DremuTrial-${app.id}.json`);
+        }, 400);
+      }
 
       writeStoredTrial(app.id, null);
       setBusy(false);
       setDownloadFinished(true);
       setStatus(
         confirmed.trial
-          ? "Download finished. Keep the trial activation file in Downloads, then tap X to close."
-          : "Download finished. Tap X to close.",
+          ? "The Windows installer is downloading. Keep the trial activation file in Downloads, then tap X to close."
+          : "The Windows installer is downloading. Tap X to close.",
       );
     } catch (err) {
       if (reservationId) {
@@ -411,6 +394,28 @@ export default function PhraseDownloadButton({
 
               {error && <p className="text-sm text-red-700">{error}</p>}
               {status && <p className="text-sm text-emerald-800">{status}</p>}
+              {downloadFinished && installerBlob && (
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={() => triggerBlobDownload(installerBlob, installerFileName(app))}
+                    className="h-11 flex-1 rounded-[60px] bg-[#152238] text-[#f4f7fb] text-[12px] tracking-[0.12em] uppercase"
+                  >
+                    Download installer again
+                  </button>
+                  {trialTicket && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        triggerBlobDownload(trialTicket, `DremuTrial-${app.id}.json`)
+                      }
+                      className="h-11 flex-1 rounded-[60px] border border-[#152238] text-[#152238] text-[12px] tracking-[0.12em] uppercase"
+                    >
+                      Save trial file again
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div className="flex flex-col gap-2 sm:flex-row">
                 <button
