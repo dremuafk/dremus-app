@@ -32,6 +32,7 @@ import {
   listLicensePayments,
   listPhrases,
   rejectLicensePayment,
+  removeLicenseReceipt,
   loadAllAppsAdmin,
   phraseStatusLabel,
   phraseUseStatus,
@@ -796,6 +797,22 @@ export default function AdminPage() {
           <Link href="/apps/" className="underline opacity-80">
             Apps
           </Link>
+          <a
+            href="https://console.firebase.google.com/project/landplot-mapper-field/firestore"
+            target="_blank"
+            rel="noreferrer"
+            className="underline opacity-80"
+          >
+            Firestore
+          </a>
+          <a
+            href="https://console.firebase.google.com/project/landplot-mapper-field/storage"
+            target="_blank"
+            rel="noreferrer"
+            className="underline opacity-80"
+          >
+            Storage
+          </a>
           <button type="button" onClick={() => void logout()} className="underline opacity-80">
             Sign out
           </button>
@@ -1455,6 +1472,31 @@ export default function AdminPage() {
                       ) : (
                         <p className="text-sm opacity-60">Screenshot unavailable</p>
                       )}
+                      {item.storagePath || receiptUrls[item.id] ? (
+                        <button
+                          type="button"
+                          className="mt-2 px-4 h-10 rounded-full border text-[12px] tracking-[0.12em] uppercase"
+                          onClick={async () => {
+                            const ok = window.confirm(
+                              "Remove this receipt screenshot from Storage? The payment record will stay.",
+                            );
+                            if (!ok) return;
+                            setBusy(true);
+                            setBusyLabel("Removing receipt…");
+                            setError("");
+                            const result = await removeLicenseReceipt(item.id);
+                            setBusy(false);
+                            if (!result.ok) {
+                              setError(result.error);
+                              return;
+                            }
+                            flashNotice("Receipt removed.");
+                            await refresh({ quiet: true });
+                          }}
+                        >
+                          Remove receipt
+                        </button>
+                      ) : null}
                     </div>
                     <div className="text-sm grid gap-1">
                       <p className="font-medium">

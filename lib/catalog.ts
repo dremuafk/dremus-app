@@ -1170,6 +1170,23 @@ export async function rejectLicensePayment(
   }
 }
 
+export async function removeLicenseReceipt(
+  paymentId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const data = await postAdminFunction<{ ok?: boolean; error?: string }>(
+      "removeLicenseReceipt",
+      { paymentId },
+    );
+    if (!data.ok) {
+      return { ok: false, error: data.error || "Could not remove that receipt." };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not remove that receipt." };
+  }
+}
+
 /** Cancel a held seat when the browser could not finish downloading the file. */
 export async function cancelPhraseDownload(reservationId: string): Promise<void> {
   if (!reservationId) return;
