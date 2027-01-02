@@ -26,9 +26,12 @@ import {
   deletePhrase,
   deletePhrases,
   deleteSiteApp,
+  approveLicensePayment,
   listActivations,
   listDownloads,
+  listLicensePayments,
   listPhrases,
+  rejectLicensePayment,
   loadAllAppsAdmin,
   phraseStatusLabel,
   phraseUseStatus,
@@ -48,6 +51,7 @@ import {
   upsertPhrase,
   type DownloadLog,
   type LicenseIntervalUnit,
+  type LicensePayment,
   type PhraseCode,
   type SiteApp,
 } from "@/lib/catalog";
@@ -81,6 +85,7 @@ type Tab =
   | "phrases"
   | "downloads"
   | "activations"
+  | "payments"
   | "apps"
   | "interest"
   | "about"
@@ -97,6 +102,8 @@ export default function AdminPage() {
   const [activations, setActivations] = useState<
     Awaited<ReturnType<typeof listActivations>>
   >([]);
+  const [payments, setPayments] = useState<LicensePayment[]>([]);
+  const [receiptUrls, setReceiptUrls] = useState<Record<string, string>>({});
   const [selectedActivationIds, setSelectedActivationIds] = useState<string[]>([]);
   const [batchIntervalAmount, setBatchIntervalAmount] = useState(14);
   const [batchIntervalUnit, setBatchIntervalUnit] =
@@ -485,11 +492,12 @@ export default function AdminPage() {
     setError("");
     try {
       await seedAppsFromStatic();
-      const [p, d, a, appsList, about, partners, home, interest] =
+      const [p, d, a, pay, appsList, about, partners, home, interest] =
         await Promise.all([
           listPhrases(),
           listDownloads(500),
           listActivations(150),
+          listLicensePayments().catch(() => [] as LicensePayment[]),
           loadAllAppsAdmin(),
           loadAboutContent(),
           loadPartnersContent(),
@@ -499,11 +507,25 @@ export default function AdminPage() {
       setPhrases(p);
       setDownloads(d);
       setActivations(a);
+      setPayments(pay);
       setApps(appsList);
       setAboutForm(about);
       setPartnersForm(partners);
       setHomeForm(home);
       setInterestCounts(interest);
+      const urls: Record<string, string> = {};
+      await Promise.all(
+        pay
+          .filter((item) => item.storagePath)
+          .map(async (item) => {
+            try {
+              urls[item.id] = await getDownloadURL(ref(storage, item.storagePath));
+            } catch {
+              /* receipt may be missing */
+            }
+          }),
+      );
+      setReceiptUrls(urls);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load admin data.");
     } finally {
@@ -786,6 +808,7 @@ export default function AdminPage() {
             ["phrases", "Phrases"],
             ["downloads", "Downloads"],
             ["activations", "PC activations"],
+            ["payments", "Payments"],
             ["apps", "Apps"],
             ["interest", "Waitlist"],
             ["about", "About page"],
@@ -1155,6 +1178,11 @@ export default function AdminPage() {
                                     Trial
                                   </span>
                                 ) : null}
+                                {p.renewal ? (
+                                  <span className="ml-1 text-[10px] uppercase tracking-wide opacity-50">
+                                    This PC
+                                  </span>
+                                ) : null}
                               </td>
                               <td>{p.company || "—"}</td>
                               <td className={statusTone}>
@@ -1395,6 +1423,102 @@ export default function AdminPage() {
                 </>
               );
             })()}
+          </section>
+        )}
+
+        {tab === "payments" && (
+          <section className="bg-white rounded-2xl p-5 shadow-sm">
+            <h2 className="text-lg font-medium">License payments</h2>
+            <p className="mt-1 text-sm opacity-70">
+              Check the screenshot. Approve to issue a paid phrase. If the buyer
+              sent a PC id, that phrase works only on that computer.
+            </p>
+            <div className="mt-4 grid gap-4">
+              {payments.length === 0 ? (
+                <p className="text-sm opacity-60">No payment requests yet.</p>
+              ) : (
+                payments.map((item) => (
+                  <article
+                    key={item.id}
+                    className="rounded-xl border border-black/10 p-4 grid gap-3 lg:grid-cols-[220px_1fr]"
+                  >
+                    <div>
+                      {receiptUrls[item.id] ? (
+                        <a href={receiptUrls[item.id]} target="_blank" rel="noreferrer">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={receiptUrls[item.id]}
+                            alt={`Receipt from ${item.name}`}
+                            className="w-full rounded-lg border object-contain max-h-56 bg-[#f8fafc]"
+                          />
+                        </a>
+                      ) : (
+                        <p className="text-sm opacity-60">Screenshot unavailable</p>
+                      )}
+                    </div>
+                    <div className="text-sm grid gap-1">
+                      <p className="font-medium">
+                        {item.name} · {item.status}
+                      </p>
+                      <p>{item.email}{item.phone ? ` · ${item.phone}` : ""}</p>
+                      <p>App: {item.appId}</p>
+                      <p>Method: {item.method || "—"}</p>
+                      <p className="font-mono text-xs break-all">
+                        PC id: {item.machineId || "not sent — phrase can download"}
+                      </p>
+                      {item.note ? <p>Note: {item.note}</p> : null}
+                      {item.phraseCode ? (
+                        <p className="font-mono">Phrase: {item.phraseCode}</p>
+                      ) : null}
+                      {item.rejectReason ? <p>Rejected: {item.rejectReason}</p> : null}
+                      <p className="opacity-60">{item.createdAt}</p>
+                      {item.status === "pending" ? (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            className="px-4 h-10 rounded-full bg-[#152238] text-white text-[12px] tracking-[0.12em] uppercase"
+                            onClick={async () => {
+                              setBusy(true);
+                              setBusyLabel("Approving payment…");
+                              setError("");
+                              const result = await approveLicensePayment(item.id);
+                              setBusy(false);
+                              if (!result.ok) {
+                                setError(result.error);
+                                return;
+                              }
+                              flashNotice(`Issued phrase ${result.phraseCode}`);
+                              await refresh({ quiet: true });
+                            }}
+                          >
+                            Approve and issue phrase
+                          </button>
+                          <button
+                            type="button"
+                            className="px-4 h-10 rounded-full border text-[12px] tracking-[0.12em] uppercase"
+                            onClick={async () => {
+                              setBusy(true);
+                              setBusyLabel("Rejecting payment…");
+                              setError("");
+                              const result = await rejectLicensePayment(item.id);
+                              setBusy(false);
+                              if (!result.ok) {
+                                setError(result.error);
+                                return;
+                              }
+                              flashNotice("Payment request rejected");
+                              await refresh({ quiet: true });
+                            }}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  </article>
+                ))
+              )}
+            </div>
           </section>
         )}
 
@@ -1686,6 +1810,9 @@ export default function AdminPage() {
                       downloadsPaused: false,
                       inProgress: false,
                       requiresPhrase: false,
+                      licensePrice: 0,
+                      licenseCurrency: "ETB",
+                      paymentInstructions: "",
                       licenseCheckIntervalMinutes: 14 * 24 * 60,
                       sortOrder: apps.length,
                       lastUpdatedAt: new Date().toISOString(),
@@ -1937,6 +2064,45 @@ export default function AdminPage() {
                     />
                     Require phrase code for Windows download
                   </label>
+                  {(appForm.requiresPhrase || appForm.id === "landplot-mapper") && (
+                    <div className="grid gap-2 text-sm rounded-xl border p-3">
+                      <span className="opacity-70 font-medium">Paid license price</span>
+                      <p className="text-xs opacity-60">
+                        Shown on the download popup and payment wall for this app.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          type="number"
+                          min={0}
+                          step="1"
+                          className="h-10 rounded-xl border px-3 w-32"
+                          value={appForm.licensePrice ?? 0}
+                          onChange={(e) =>
+                            setAppForm({
+                              ...appForm,
+                              licensePrice: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                        />
+                        <input
+                          className="h-10 rounded-xl border px-3 w-24"
+                          value={appForm.licenseCurrency || "ETB"}
+                          onChange={(e) =>
+                            setAppForm({ ...appForm, licenseCurrency: e.target.value.toUpperCase() })
+                          }
+                          maxLength={8}
+                        />
+                      </div>
+                      <textarea
+                        className="min-h-20 rounded-xl border px-3 py-2 text-sm"
+                        placeholder="Payment instructions: Telebirr number, bank account, Telegram…"
+                        value={appForm.paymentInstructions || ""}
+                        onChange={(e) =>
+                          setAppForm({ ...appForm, paymentInstructions: e.target.value })
+                        }
+                      />
+                    </div>
+                  )}
                   {(appForm.requiresPhrase || appForm.id === "landplot-mapper") && (
                     <div className="grid gap-1 text-sm rounded-xl border p-3">
                       <span className="opacity-70 font-medium">

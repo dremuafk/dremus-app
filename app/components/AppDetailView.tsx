@@ -506,6 +506,19 @@ export default function AppDetailView({ app }: { app: SiteApp }) {
         </section>
       )}
 
+      {page.showPricing && app.requiresPhrase ? (
+        <section id="pay" className="scroll-mt-36 lg:px-[80px] px-[24px] pb-16">
+          <div className="max-w-[720px] mx-auto rounded-2xl bg-white p-6 shadow-sm border border-[#d5deea] text-center">
+            <h2 className="text-[24px] font-medium">Buy a full Windows license</h2>
+            <p className="mt-3 text-[15px] leading-relaxed text-[#152238]/75">
+              Open Windows PC, tap Buy, and follow the payment wall. After payment is confirmed
+              you will get a phrase code. Come back, enter that phrase, and Verify & download
+              will appear.
+            </p>
+          </div>
+        </section>
+      ) : null}
+
       {page.showNotes && (app.notes || []).length > 0 && (
         <section className="lg:px-[80px] px-[24px] py-12">
           <div className="max-w-[760px] mx-auto">

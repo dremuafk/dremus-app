@@ -6,9 +6,11 @@ import {
   beginPhraseDownload,
   cancelPhraseDownload,
   confirmPhraseDownload,
+  formatLicensePrice,
   requestTrialPhrase,
   type SiteApp,
 } from "@/lib/catalog";
+import PaymentWall from "./PaymentWall";
 
 type Props = {
   app: SiteApp;
@@ -116,6 +118,9 @@ export default function PhraseDownloadButton({
   const [trial, setTrial] = useState<TrialState | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [downloadFinished, setDownloadFinished] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
+  const priceLabel = formatLicensePrice(app);
+  const hasPhrase = !!phrase.trim();
 
   const paused = app.downloadsPaused;
   const inProgress = app.inProgress === true;
@@ -146,6 +151,7 @@ export default function PhraseDownloadButton({
     setBusy(false);
     setTrialBusy(false);
     setDownloadFinished(false);
+    setPayOpen(false);
   }
 
   function closeModal() {
@@ -199,6 +205,10 @@ export default function PhraseDownloadButton({
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!phrase.trim()) {
+      setPayOpen(true);
+      return;
+    }
     if (trial && phrase.trim().toUpperCase() === trial.code && trialExpired) {
       setError("That trial phrase expired. Request a new trial phrase.");
       return;
@@ -345,10 +355,12 @@ export default function PhraseDownloadButton({
               <div>
                 <p className="text-[11px] tracking-[0.2em] uppercase text-[#152238]/60">Windows PC</p>
                 <h3 className="mt-1 text-xl font-medium text-[#152238]">{app.name}</h3>
+                <p className="mt-2 text-lg font-black text-[#152238]">{priceLabel}</p>
                 <p className="mt-2 text-sm text-[#152238]/75">
-                  Enter a paid phrase code, or request a trial phrase. A trial download also
-                  saves a small activation file. Keep that file in Downloads, install, and the
-                  app activates the one-month trial automatically.
+                  Buy a full license, or enter a phrase code you already have. You can also
+                  request a trial phrase. If this PC already has the app and the license ended,
+                  open the app and request a new phrase there. That renewal phrase works only
+                  on the same computer.
                 </p>
               </div>
               <button
@@ -384,9 +396,10 @@ export default function PhraseDownloadButton({
                 <div className="rounded-xl border border-[#3d7ea6]/30 bg-white px-4 py-3 text-sm text-[#152238]">
                   <p className="font-medium">Trial phrase: {trial?.code}</p>
                   <p className="mt-1 text-[#152238]/75">
-                    Download with this code in the next{" "}
+                    Use this code in the next{" "}
                     <span className="font-mono font-medium">{formatCountdown(trialSecondsLeft)}</span>
-                    . After download, install with the activation file still in Downloads.
+                    . Download for a first install, or enter it in the installed app to extend
+                    an ended license.
                   </p>
                 </div>
               )}
@@ -402,10 +415,19 @@ export default function PhraseDownloadButton({
               <div className="flex flex-col gap-2 sm:flex-row">
                 <button
                   type="submit"
-                  disabled={busy || trialBusy || downloadFinished || !phrase.trim() || (trialExpired && phrase.trim().toUpperCase() === trial?.code)}
+                  disabled={
+                    busy ||
+                    trialBusy ||
+                    downloadFinished ||
+                    (hasPhrase && trialExpired && phrase.trim().toUpperCase() === trial?.code)
+                  }
                   className="h-11 flex-1 rounded-[60px] bg-[#152238] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase disabled:opacity-60"
                 >
-                  {busy ? status || "Starting download…" : "Verify & download"}
+                  {busy
+                    ? status || "Starting download…"
+                    : hasPhrase
+                      ? "Verify & download"
+                      : "Buy"}
                 </button>
                 <button
                   type="button"
@@ -424,6 +446,15 @@ export default function PhraseDownloadButton({
           </div>
         </div>
       )}
+      {payOpen ? (
+        <PaymentWall
+          app={app}
+          onClose={() => {
+            setPayOpen(false);
+            closeModal();
+          }}
+        />
+      ) : null}
     </>
   );
 }

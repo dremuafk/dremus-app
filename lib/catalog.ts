@@ -14,7 +14,7 @@ import {
   deleteField,
   type DocumentData,
 } from "firebase/firestore";
-import { db, FUNCTIONS_BASE } from "./firebase";
+import { auth, db, FUNCTIONS_BASE } from "./firebase";
 import { apps as staticApps, type AppItem } from "./apps";
 import { resolveMediaUrl, resolvePublicUrl } from "./paths";
 import {
@@ -27,6 +27,10 @@ export type SiteApp = AppItem & {
   visible: boolean;
   downloadsPaused: boolean;
   requiresPhrase: boolean;
+  /** Paid Windows license price set in admin. 0 means price on request. */
+  licensePrice?: number;
+  licenseCurrency?: string;
+  paymentInstructions?: string;
   /** Listed publicly but downloads are disabled with an in-progress notice. */
   inProgress: boolean;
   sortOrder: number;
@@ -155,6 +159,24 @@ export type PhraseCode = {
   /** Always true for newly generated one-time codes. */
   singleUse?: boolean;
   trial?: boolean;
+  renewal?: boolean;
+  boundMachineId?: string;
+  createdAt: string;
+};
+
+export type LicensePayment = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  appId: string;
+  machineId: string;
+  method: string;
+  note: string;
+  storagePath: string;
+  status: "pending" | "approved" | "rejected" | string;
+  phraseCode: string;
+  rejectReason: string;
   createdAt: string;
 };
 
@@ -284,6 +306,9 @@ function mapApp(id: string, data: DocumentData): SiteApp {
     inProgress: data.inProgress === true,
     // LandPlot Mapper Windows builds always need an admin phrase seat.
     requiresPhrase: id === "landplot-mapper" ? true : data.requiresPhrase === true,
+    licensePrice: Number.isFinite(Number(data.licensePrice)) ? Number(data.licensePrice) : 0,
+    licenseCurrency: String(data.licenseCurrency || "ETB").trim() || "ETB",
+    paymentInstructions: String(data.paymentInstructions || ""),
     storyRevision:
       typeof data.storyRevision === "number" ? data.storyRevision : 0,
     sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 0,
@@ -356,6 +381,9 @@ function staticAsSiteApps(): SiteApp[] {
     downloadsPaused: false,
     inProgress: app.id === "building-boq",
     requiresPhrase: app.id === "landplot-mapper",
+    licensePrice: 0,
+    licenseCurrency: "ETB",
+    paymentInstructions: "",
     licenseCheckIntervalMinutes: 14 * 24 * 60,
     sortOrder: index,
     notes: app.notes || [],
@@ -530,6 +558,9 @@ export async function saveSiteApp(app: SiteApp): Promise<void> {
     downloadsPaused: !!rest.downloadsPaused,
     inProgress: !!rest.inProgress,
     requiresPhrase: id === "landplot-mapper" ? true : !!rest.requiresPhrase,
+    licensePrice: Number.isFinite(Number(rest.licensePrice)) ? Math.max(0, Number(rest.licensePrice)) : 0,
+    licenseCurrency: String(rest.licenseCurrency || "ETB").trim() || "ETB",
+    paymentInstructions: String(rest.paymentInstructions || "").trim(),
     storyRevision:
       typeof rest.storyRevision === "number" ? rest.storyRevision : 0,
     sortOrder: typeof rest.sortOrder === "number" ? rest.sortOrder : 0,
@@ -584,6 +615,8 @@ export async function listPhrases(): Promise<PhraseCode[]> {
         batchId: data.batchId ? String(data.batchId) : undefined,
         singleUse: data.singleUse === true || Number(data.maxDownloads || 0) === 1,
         trial: data.trial === true,
+        renewal: data.renewal === true,
+        boundMachineId: data.boundMachineId ? String(data.boundMachineId) : undefined,
         createdAt: data.createdAt?.toDate?.()?.toISOString?.() || String(data.createdAt || ""),
       } satisfies PhraseCode;
     })
@@ -976,6 +1009,164 @@ export async function confirmPhraseDownload(reservationId: string): Promise<
     };
   } catch {
     return { ok: false, error: "Could not reach the download service. Try again." };
+  }
+}
+
+export function formatLicensePrice(app: {
+  licensePrice?: number;
+  licenseCurrency?: string;
+}): string {
+  const price = Number(app.licensePrice || 0);
+  const currency = String(app.licenseCurrency || "ETB").trim() || "ETB";
+  if (!Number.isFinite(price) || price <= 0) return "Price on request";
+  return `${currency} ${price.toLocaleString()}`;
+}
+
+export async function submitLicensePayment(input: {
+  name: string;
+  email: string;
+  phone: string;
+  appId: string;
+  machineId: string;
+  method: string;
+  note: string;
+  mime: string;
+  screenshot: string;
+}): Promise<{ ok: true; paymentId: string; message: string } | { ok: false; error: string }> {
+  try {
+    const data = await postFunction<{
+      ok?: boolean;
+      error?: string;
+      message?: string;
+      paymentId?: string;
+    }>("submitLicensePayment", input);
+    if (!data.ok || !data.paymentId) {
+      return { ok: false, error: data.error || "Could not send the payment request." };
+    }
+    return {
+      ok: true,
+      paymentId: data.paymentId,
+      message:
+        data.message ||
+        "Payment screenshot received. After we confirm it, your phrase will appear here.",
+    };
+  } catch {
+    return { ok: false, error: "Could not reach the payment service. Try again." };
+  }
+}
+
+export async function getLicensePaymentStatus(
+  paymentId: string,
+  email: string,
+): Promise<
+  | { ok: true; status: string; phraseCode?: string; rejectReason?: string; emailSent?: boolean }
+  | { ok: false; error: string }
+> {
+  try {
+    const data = await postFunction<{
+      ok?: boolean;
+      error?: string;
+      status?: string;
+      phraseCode?: string;
+      rejectReason?: string;
+      emailSent?: boolean;
+    }>("getLicensePaymentStatus", { paymentId, email });
+    if (!data.ok || !data.status) {
+      return { ok: false, error: data.error || "Could not check payment status." };
+    }
+    return {
+      ok: true,
+      status: data.status,
+      phraseCode: data.phraseCode ? normalizePhrase(data.phraseCode) : undefined,
+      rejectReason: data.rejectReason,
+      emailSent: data.emailSent === true,
+    };
+  } catch {
+    return { ok: false, error: "Could not reach the payment service. Try again." };
+  }
+}
+
+export async function listLicensePayments(): Promise<LicensePayment[]> {
+  const snap = await getDocs(collection(db, "license_payments"));
+  return snap.docs
+    .map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        name: String(data.name || ""),
+        email: String(data.email || ""),
+        phone: String(data.phone || ""),
+        appId: String(data.appId || "landplot-mapper"),
+        machineId: String(data.machineId || ""),
+        method: String(data.method || ""),
+        note: String(data.note || ""),
+        storagePath: String(data.storagePath || ""),
+        status: String(data.status || "pending"),
+        phraseCode: String(data.phraseCode || ""),
+        rejectReason: String(data.rejectReason || ""),
+        createdAt: data.createdAt?.toDate?.()?.toISOString?.() || String(data.createdAt || ""),
+      } satisfies LicensePayment;
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+async function postAdminFunction<T extends { ok?: boolean; error?: string }>(
+  name: string,
+  body: Record<string, unknown>,
+): Promise<T> {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Admin sign-in required.");
+  const token = await user.getIdToken();
+  const res = await fetch(`${FUNCTIONS_BASE}/${name}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(body),
+  });
+  let data: T;
+  try {
+    data = (await res.json()) as T;
+  } catch {
+    throw new Error(`Cloud Function ${name} returned a non-JSON response.`);
+  }
+  return data;
+}
+
+export async function approveLicensePayment(
+  paymentId: string,
+): Promise<{ ok: true; phraseCode: string } | { ok: false; error: string }> {
+  try {
+    const data = await postAdminFunction<{
+      ok?: boolean;
+      error?: string;
+      phraseCode?: string;
+    }>("approveLicensePayment", { paymentId });
+    if (!data.ok || !data.phraseCode) {
+      return { ok: false, error: data.error || "Could not approve that payment." };
+    }
+    return { ok: true, phraseCode: normalizePhrase(data.phraseCode) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not approve that payment." };
+  }
+}
+
+export async function rejectLicensePayment(
+  paymentId: string,
+  reason = "",
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const data = await postAdminFunction<{ ok?: boolean; error?: string }>(
+      "rejectLicensePayment",
+      { paymentId, reason },
+    );
+    if (!data.ok) {
+      return { ok: false, error: data.error || "Could not reject that payment." };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not reject that payment." };
   }
 }
 

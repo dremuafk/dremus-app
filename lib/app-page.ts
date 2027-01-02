@@ -300,8 +300,8 @@ export function defaultAppPage(app: AppPageSource): AppPageContent {
               "Works offline after activation",
               "PDF reports and file import",
             ],
-            ctaLabel: "Get a phrase code",
-            ctaHref: "#contact",
+            ctaLabel: "Pay and send screenshot",
+            ctaHref: "#pay",
             highlight: true,
           },
           {
@@ -341,7 +341,7 @@ export function defaultAppPage(app: AppPageSource): AppPageContent {
           },
           {
             question: "How do I get a Windows phrase code?",
-            answer: `You can request a one-month trial phrase on this page and download within 5 minutes, or message ${CONTACT_TELEGRAM} or ${CONTACT_EMAIL} to buy a phrase. A trial install activates automatically when the activation file stays in Downloads. A paid phrase is entered once in the app.`,
+            answer: `You can request a one-month trial phrase on this page and download within 5 minutes. For a full license, pay by Telegram or email and send the receipt screenshot on this page. After we confirm payment we issue a phrase. If the license ends, request a new phrase in the installed app. That renewal phrase works only on the same PC. You do not need to download again.`,
           },
           {
             question: "Can I move my licence to a new PC?",

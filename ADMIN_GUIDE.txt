@@ -47,6 +47,9 @@ Trial phrases:
 - Trial codes stay on the Admin phrases list
 - The Windows app checks the license at startup and then once an hour while open
 - If the PC is offline, a still-valid local license keeps working
+- When a trial or license ends, the same PC can request a new phrase in the installed app. That phrase is locked to that computer and cannot activate a different PC
+- Full licenses: buyer pays by Telegram/email, uploads a receipt screenshot, admin checks Payments and approves to issue a phrase
+- Automatic card checkout is not connected until a payment provider account is added
 
 Admin can:
 - raise / lower max downloads per phrase

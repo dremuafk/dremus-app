@@ -33,7 +33,9 @@ export default function TermsPage() {
             A Windows phrase is a one-computer license unless the admin issued extra seats.
             You may request a trial phrase for a phrase-gated app. Use that trial code to
             download within 5 minutes. After download the trial is active for one month on
-            the PC that activates it. Do not share, resell, or publish phrase codes.
+            the PC that activates it. If that license ends, request a new phrase in the
+            installed app. That renewal phrase works only on the same PC. Do not share,
+            resell, or publish phrase codes.
             Activation binds the installer to one PC. Copying the install to another computer
             needs another seat.
           </p>

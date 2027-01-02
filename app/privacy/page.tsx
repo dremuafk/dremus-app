@@ -125,7 +125,8 @@ export default function PrivacyPage() {
             Download logs stay until the admin deletes them. Contact messages stay until we
             have answered and no longer need them. Paid phrase codes stay until the admin
             deletes them. Trial phrase codes stay on the admin list. Unused trial codes turn
-            off when the 5-minute download window ends.
+            off when the 5-minute download window ends. Payment screenshots stay until the
+            admin reviews the request. A renewal phrase is stored with the PC id it is locked to.
           </p>
         </section>
         <section>

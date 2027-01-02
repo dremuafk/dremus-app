@@ -1,8 +1,8 @@
-/** Published checksum of LandPlotMapper-Setup-1.0.9.exe (SHA-256). */
+/** Published checksum of LandPlotMapper-Setup-1.0.10.exe (SHA-256). */
 export const LANDPLOT_INSTALLER_SHA256 =
-  "8133BA276CF8277DE8020CA06013DE09E7BCA3868C6671D6F6019446678F4D16";
+  "94DF6B21E5B5C07A882C0BD2A31B75571FC4C26DBF67CC348FD335099BE598B6";
 
-export const LANDPLOT_INSTALLER_FILE = "LandPlotMapper-Setup-1.0.9.exe";
+export const LANDPLOT_INSTALLER_FILE = "LandPlotMapper-Setup-1.0.10.exe";
 
 export const LANDPLOT_SYSTEM_REQUIREMENTS = [
   "Windows 10 or Windows 11, 64-bit",
@@ -12,6 +12,14 @@ export const LANDPLOT_SYSTEM_REQUIREMENTS = [
 ];
 
 export const LANDPLOT_CHANGELOG = [
+  {
+    version: "1.0.10",
+    date: "2027-01",
+    notes: [
+      "An ended license can be extended on the same PC without downloading again",
+      "A renewal phrase works only on the computer that requested it",
+    ],
+  },
   {
     version: "1.0.9",
     date: "2027-01",
