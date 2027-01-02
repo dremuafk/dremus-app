@@ -39,6 +39,15 @@ HOW PHRASE DOWNLOADS WORK
 5. That download seat is consumed; app works offline on that PC only
 6. Copying to another PC fails; that PC needs another download seat
 
+Trial phrases:
+- Any phrase-gated Windows app can issue a trial from the download window
+- The visitor must download within 5 minutes, or request a new trial phrase
+- After download the site also saves DremuTrial-<app>.json in Downloads
+- Keep that file in Downloads, install, and the app activates the one-month trial automatically
+- Trial codes stay on the Admin phrases list
+- The Windows app checks the license at startup and then once an hour while open
+- If the PC is offline, a still-valid local license keeps working
+
 Admin can:
 - raise / lower max downloads per phrase
 - turn phrases on/off

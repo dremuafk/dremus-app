@@ -944,7 +944,8 @@ export default function AdminPage() {
               <h2 className="text-lg font-medium">All phrases</h2>
               <p className="mt-1 text-sm opacity-70">
                 Unused → not used yet. Downloaded → installer taken. Activated → PC licensed.
-                Off → revoked / spent.
+                Off → revoked / spent. Trial phrases stay on this list so you can see who
+                requested them. Unused trial codes turn off after 5 minutes.
               </p>
 
               {(() => {
@@ -1147,7 +1148,14 @@ export default function AdminPage() {
                                   }
                                 />
                               </td>
-                              <td className="font-mono text-xs sm:text-sm">{p.code}</td>
+                              <td className="font-mono text-xs sm:text-sm">
+                                {p.code}
+                                {p.trial ? (
+                                  <span className="ml-1 text-[10px] uppercase tracking-wide opacity-50">
+                                    Trial
+                                  </span>
+                                ) : null}
+                              </td>
                               <td>{p.company || "—"}</td>
                               <td className={statusTone}>
                                 {phraseStatusLabel(status)}
@@ -1567,7 +1575,13 @@ export default function AdminPage() {
                           </button>
                         </div>
                       </td>
-                      <td>{a.revoked ? "Revoked" : "Active"}</td>
+                      <td>
+                        {a.revoked
+                          ? "Revoked"
+                          : a.trial
+                            ? `Trial${a.licenseExpiresAt ? ` until ${a.licenseExpiresAt.slice(0, 10)}` : ""}`
+                            : "Active"}
+                      </td>
                       <td className="text-right space-x-2 whitespace-nowrap">
                         <button
                           type="button"

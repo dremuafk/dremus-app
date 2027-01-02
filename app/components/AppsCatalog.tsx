@@ -175,7 +175,7 @@ export default function AppsCatalog({ mode = "page" }: Props) {
                 app.platforms.includes("windows") && (
                   <p className="mt-5 text-[12px] leading-[18px] text-[#152238]/65 max-w-[42ch]">
                     {app.requiresPhrase
-                      ? "Windows download needs a phrase code. After install, enter the same phrase once to activate that PC (then works offline)."
+                      ? "Windows download needs a phrase code. A one-month trial activates automatically after install. Paid phrases are entered once in the app."
                       : "Windows: run the installer. If SmartScreen appears, choose More info → Run anyway."}
                   </p>
                 )

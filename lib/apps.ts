@@ -65,7 +65,7 @@ export const apps: AppItem[] = [
     tagline: "Save land plots, measure area, and share a map report.",
     description:
       "Record a land plot on your phone or PC. Enter coordinates, draw on the map, or import Excel, CSV, KML, or KMZ. Save notes and pictures, measure area and perimeter, and export a shareable map report. Includes Ethiopia coordinate systems used in the field. This is a field notebook for plots — not a survey-grade instrument.",
-    version: "1.0.3",
+    version: "1.0.9",
     category: "Maps & Navigation",
     platforms: ["windows", "android", "web"],
     /** Private installer — Cloud Function issues a short-lived download URL. */

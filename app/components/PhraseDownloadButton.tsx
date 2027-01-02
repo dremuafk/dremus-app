@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
 import {
   beginPhraseDownload,
   cancelPhraseDownload,
   confirmPhraseDownload,
+  requestTrialPhrase,
   type SiteApp,
 } from "@/lib/catalog";
 
@@ -14,6 +15,47 @@ type Props = {
   className?: string;
   label?: string;
 };
+
+type TrialState = {
+  code: string;
+  expiresAt: number;
+};
+
+function saveTrialTicket(
+  appId: string,
+  confirmed: {
+    trial?: boolean;
+    activationToken?: string;
+    phraseCode?: string;
+    licenseExpiresAt?: string | null;
+  },
+) {
+  if (!confirmed.trial || !confirmed.activationToken) return;
+  const blob = new Blob(
+    [
+      JSON.stringify(
+        {
+          appId,
+          activationToken: confirmed.activationToken,
+          phraseCode: confirmed.phraseCode || "",
+          licenseExpiresAt: confirmed.licenseExpiresAt || "",
+        },
+        null,
+        2,
+      ),
+    ],
+    { type: "application/json" },
+  );
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download = `DremuTrial-${appId}.json`;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+}
 
 function installerFileName(downloadUrl: string): string {
   try {
@@ -26,6 +68,40 @@ function installerFileName(downloadUrl: string): string {
   return "LandPlotMapper-Setup.exe";
 }
 
+function trialStorageKey(appId: string): string {
+  return `trial-phrase:${appId}`;
+}
+
+function readStoredTrial(appId: string): TrialState | null {
+  try {
+    const raw = sessionStorage.getItem(trialStorageKey(appId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { code?: string; expiresAt?: number };
+    const code = String(parsed.code || "").trim();
+    const expiresAt = Number(parsed.expiresAt || 0);
+    if (!code || !expiresAt) return null;
+    return { code, expiresAt };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredTrial(appId: string, trial: TrialState | null) {
+  try {
+    if (!trial) sessionStorage.removeItem(trialStorageKey(appId));
+    else sessionStorage.setItem(trialStorageKey(appId), JSON.stringify(trial));
+  } catch {
+    /* ignore */
+  }
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(safe / 60);
+  const seconds = safe % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
 export default function PhraseDownloadButton({
   app,
   className,
@@ -34,8 +110,12 @@ export default function PhraseDownloadButton({
   const [open, setOpen] = useState(false);
   const [phrase, setPhrase] = useState("");
   const [busy, setBusy] = useState(false);
+  const [trialBusy, setTrialBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [trial, setTrial] = useState<TrialState | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [downloadFinished, setDownloadFinished] = useState(false);
 
   const paused = app.downloadsPaused;
   const inProgress = app.inProgress === true;
@@ -44,11 +124,28 @@ export default function PhraseDownloadButton({
     app.platforms.includes("windows") &&
     (app.requiresPhrase || app.id === "landplot-mapper" || !!app.windowsDownloadUrl);
 
+  const trialSecondsLeft = trial ? Math.ceil((trial.expiresAt - now) / 1000) : 0;
+  const trialExpired = !!trial && trialSecondsLeft <= 0;
+  const trialActive = !!trial && trialSecondsLeft > 0;
+
+  useEffect(() => {
+    if (!open || !trial) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [open, trial]);
+
+  useEffect(() => {
+    if (!trialExpired) return;
+    writeStoredTrial(app.id, null);
+  }, [trialExpired, app.id]);
+
   function resetForm() {
     setPhrase("");
     setError("");
     setStatus("");
     setBusy(false);
+    setTrialBusy(false);
+    setDownloadFinished(false);
   }
 
   function closeModal() {
@@ -56,8 +153,56 @@ export default function PhraseDownloadButton({
     resetForm();
   }
 
+  function openModal() {
+    resetForm();
+    const stored = readStoredTrial(app.id);
+    if (stored && stored.expiresAt > Date.now()) {
+      setTrial(stored);
+      setPhrase(stored.code);
+      setNow(Date.now());
+    } else {
+      setTrial(null);
+      writeStoredTrial(app.id, null);
+    }
+    setOpen(true);
+  }
+
+  async function onRequestTrial() {
+    if (busy || trialBusy) return;
+    setTrialBusy(true);
+    setError("");
+    setStatus("Creating a trial phrase…");
+    try {
+      const issued = await requestTrialPhrase(app.id);
+      if (!issued.ok) {
+        setError(issued.error);
+        setStatus("");
+        setTrialBusy(false);
+        return;
+      }
+      const nextTrial = {
+        code: issued.phraseCode,
+        expiresAt: Date.now() + issued.expiresInSeconds * 1000,
+      };
+      setTrial(nextTrial);
+      setPhrase(issued.phraseCode);
+      setNow(Date.now());
+      writeStoredTrial(app.id, nextTrial);
+      setStatus("Trial phrase ready. Download within 5 minutes.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create a trial phrase.");
+      setStatus("");
+    } finally {
+      setTrialBusy(false);
+    }
+  }
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (trial && phrase.trim().toUpperCase() === trial.code && trialExpired) {
+      setError("That trial phrase expired. Request a new trial phrase.");
+      return;
+    }
     setBusy(true);
     setError("");
     setStatus("Checking phrase…");
@@ -101,9 +246,15 @@ export default function PhraseDownloadButton({
         document.body.appendChild(a);
         a.click();
         a.remove();
-        window.setTimeout(() => {
-          closeModal();
-        }, 450);
+        saveTrialTicket(app.id, confirmed);
+        writeStoredTrial(app.id, null);
+        setBusy(false);
+        setDownloadFinished(true);
+        setStatus(
+          confirmed.trial
+            ? "Download finished. Keep the trial activation file in Downloads, then tap X to close."
+            : "Download finished. Tap X to close.",
+        );
         return;
       }
 
@@ -115,6 +266,7 @@ export default function PhraseDownloadButton({
         setBusy(false);
         return;
       }
+      saveTrialTicket(app.id, confirmed);
 
       const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -127,11 +279,14 @@ export default function PhraseDownloadButton({
       // Revoke after the browser has a chance to start the save dialog.
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
 
-      setStatus("Starting download…");
-      // Close as soon as the browser download has been triggered — do not sit open.
-      window.setTimeout(() => {
-        closeModal();
-      }, 450);
+      writeStoredTrial(app.id, null);
+      setBusy(false);
+      setDownloadFinished(true);
+      setStatus(
+        confirmed.trial
+          ? "Download finished. Keep the trial activation file in Downloads, then tap X to close."
+          : "Download finished. Tap X to close.",
+      );
     } catch (err) {
       if (reservationId) {
         await cancelPhraseDownload(reservationId);
@@ -173,10 +328,7 @@ export default function PhraseDownloadButton({
     <>
       <button
         type="button"
-        onClick={() => {
-          resetForm();
-          setOpen(true);
-        }}
+        onClick={openModal}
         className={
           className ||
           "inline-flex items-center gap-2 px-5 h-11 rounded-[60px] bg-[#152238] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase hover:opacity-90 transition-opacity"
@@ -188,23 +340,24 @@ export default function PhraseDownloadButton({
 
       {open && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-[#f4f7fb] p-6 shadow-xl">
+          <div className="w-full max-w-lg rounded-2xl bg-[#f4f7fb] p-6 shadow-xl">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-[11px] tracking-[0.2em] uppercase text-[#152238]/60">Windows PC</p>
                 <h3 className="mt-1 text-xl font-medium text-[#152238]">{app.name}</h3>
                 <p className="mt-2 text-sm text-[#152238]/75">
-                  Enter your phrase code. When the installer is ready, the download starts and this
-                  window closes. Use the same phrase once to activate that PC.
+                  Enter a paid phrase code, or request a trial phrase. A trial download also
+                  saves a small activation file. Keep that file in Downloads, install, and the
+                  app activates the one-month trial automatically.
                 </p>
               </div>
               <button
                 type="button"
                 aria-label="Close"
                 onClick={() => {
-                  if (!busy) closeModal();
+                  if ((!busy && !trialBusy) || downloadFinished) closeModal();
                 }}
-                disabled={busy}
+                disabled={(busy || trialBusy) && !downloadFinished}
                 className="text-[#152238] disabled:opacity-40"
               >
                 <Icon icon="mdi:close" className="w-6 h-6" />
@@ -220,21 +373,53 @@ export default function PhraseDownloadButton({
                   value={phrase}
                   onChange={(e) => setPhrase(e.target.value)}
                   placeholder="PHRASE-CODE"
-                  disabled={busy}
+                  disabled={busy || downloadFinished}
                   autoComplete="off"
                   className="h-11 rounded-xl border border-[#152238]/20 px-4 text-[#152238] uppercase tracking-wider outline-none focus:border-[#3d7ea6] disabled:opacity-60"
                   autoFocus
                 />
               </label>
+
+              {trialActive && (
+                <div className="rounded-xl border border-[#3d7ea6]/30 bg-white px-4 py-3 text-sm text-[#152238]">
+                  <p className="font-medium">Trial phrase: {trial?.code}</p>
+                  <p className="mt-1 text-[#152238]/75">
+                    Download with this code in the next{" "}
+                    <span className="font-mono font-medium">{formatCountdown(trialSecondsLeft)}</span>
+                    . After download, install with the activation file still in Downloads.
+                  </p>
+                </div>
+              )}
+              {trialExpired && (
+                <p className="text-sm text-red-700">
+                  That trial phrase expired. Request a new trial phrase to download.
+                </p>
+              )}
+
               {error && <p className="text-sm text-red-700">{error}</p>}
               {status && <p className="text-sm text-emerald-800">{status}</p>}
-              <button
-                type="submit"
-                disabled={busy || !phrase.trim()}
-                className="h-11 rounded-[60px] bg-[#152238] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase disabled:opacity-60"
-              >
-                {busy ? status || "Starting download…" : "Verify & download"}
-              </button>
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="submit"
+                  disabled={busy || trialBusy || downloadFinished || !phrase.trim() || (trialExpired && phrase.trim().toUpperCase() === trial?.code)}
+                  className="h-11 flex-1 rounded-[60px] bg-[#152238] text-[#f4f7fb] text-[12px] tracking-[0.15em] uppercase disabled:opacity-60"
+                >
+                  {busy ? status || "Starting download…" : "Verify & download"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void onRequestTrial()}
+                  disabled={busy || trialBusy || trialActive || downloadFinished}
+                  className="h-11 flex-1 rounded-[60px] border border-[#152238] text-[#152238] text-[12px] tracking-[0.12em] uppercase disabled:opacity-60"
+                >
+                  {trialBusy
+                    ? "Requesting…"
+                    : trialExpired
+                      ? "Request again"
+                      : "Request trial phrase"}
+                </button>
+              </div>
             </form>
           </div>
         </div>

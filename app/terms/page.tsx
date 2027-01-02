@@ -30,9 +30,12 @@ export default function TermsPage() {
         <section>
           <h2 className="text-2xl font-medium">Phrase codes and Windows licenses</h2>
           <p className="mt-3">
-            A LandPlot Mapper Windows phrase is a one-computer license unless the admin issued
-            extra seats. Do not share, resell, or publish phrase codes. Activation binds the
-            installer to one PC. Copying the install to another computer needs another seat.
+            A Windows phrase is a one-computer license unless the admin issued extra seats.
+            You may request a trial phrase for a phrase-gated app. Use that trial code to
+            download within 5 minutes. After download the trial is active for one month on
+            the PC that activates it. Do not share, resell, or publish phrase codes.
+            Activation binds the installer to one PC. Copying the install to another computer
+            needs another seat.
           </p>
         </section>
         <section>

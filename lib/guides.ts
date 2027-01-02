@@ -250,7 +250,7 @@ export const guides: Guide[] = [
         heading: "Windows",
         paragraphs: [
           "Download the Windows installer from the LandPlot Mapper page. The PC app needs a phrase code for that computer. After activation it works offline, which matters in offices with unreliable internet.",
-          "Ask for a phrase by email or Telegram. Send the payment receipt, then enter the phrase once in the app. A phrase is a one-PC license unless extra seats were issued. Copying the install to another computer needs another seat.",
+          "Request a one-month trial phrase on the download window and use it within 5 minutes, or ask for a paid phrase by email or Telegram. Keep the trial activation file in Downloads so the app can activate the trial automatically. A paid phrase is entered once in the app. A phrase is a one-PC license unless extra seats were issued. Copying the install to another computer needs another seat.",
         ],
       },
       {

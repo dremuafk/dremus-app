@@ -56,6 +56,8 @@ export type PcActivation = {
   activatedAt: string;
   /** 0 = never re-check online. */
   licenseCheckIntervalMinutes: number;
+  trial?: boolean;
+  licenseExpiresAt?: string;
 };
 
 /** 0 = infinity (no forced online re-check). Otherwise 1 minute … ~100 years. */
@@ -152,6 +154,7 @@ export type PhraseCode = {
   batchId?: string;
   /** Always true for newly generated one-time codes. */
   singleUse?: boolean;
+  trial?: boolean;
   createdAt: string;
 };
 
@@ -580,6 +583,7 @@ export async function listPhrases(): Promise<PhraseCode[]> {
         active: data.active !== false,
         batchId: data.batchId ? String(data.batchId) : undefined,
         singleUse: data.singleUse === true || Number(data.maxDownloads || 0) === 1,
+        trial: data.trial === true,
         createdAt: data.createdAt?.toDate?.()?.toISOString?.() || String(data.createdAt || ""),
       } satisfies PhraseCode;
     })
@@ -779,6 +783,10 @@ export async function listActivations(limitCount = 100): Promise<PcActivation[]>
       revoked: data.revoked === true,
       activatedAt: data.activatedAt?.toDate?.()?.toISOString?.() || String(data.activatedAt || ""),
       licenseCheckIntervalMinutes: readLicenseCheckIntervalMinutes(data),
+      trial: data.trial === true,
+      licenseExpiresAt:
+        data.licenseExpiresAt?.toDate?.()?.toISOString?.() ||
+        (data.licenseExpiresAt ? String(data.licenseExpiresAt) : undefined),
     } satisfies PcActivation;
   });
 }
@@ -850,6 +858,35 @@ async function postFunction<T extends { ok?: boolean; error?: string }>(
   return data;
 }
 
+/** Request a one-month trial phrase. The code must be used to download within 5 minutes. */
+export async function requestTrialPhrase(appId: string): Promise<
+  | { ok: true; phraseCode: string; expiresAt: string; expiresInSeconds: number }
+  | { ok: false; error: string }
+> {
+  if (!appId) return { ok: false, error: "Missing app." };
+  try {
+    const data = await postFunction<{
+      ok?: boolean;
+      error?: string;
+      phraseCode?: string;
+      expiresAt?: string;
+      expiresInSeconds?: number;
+    }>("requestTrialPhrase", { appId });
+    if (!data.ok || !data.phraseCode) {
+      return { ok: false, error: data.error || "Could not create a trial phrase." };
+    }
+    const expiresInSeconds = Math.max(1, Math.floor(Number(data.expiresInSeconds) || 300));
+    return {
+      ok: true,
+      phraseCode: normalizePhrase(data.phraseCode),
+      expiresAt: String(data.expiresAt || new Date(Date.now() + expiresInSeconds * 1000).toISOString()),
+      expiresInSeconds,
+    };
+  } catch {
+    return { ok: false, error: "Could not reach the download service. Try again." };
+  }
+}
+
 /**
  * Step 1: verify phrase and hold a seat (Cloud Function / Admin SDK).
  * Does NOT count toward downloadCount yet.
@@ -902,7 +939,16 @@ export async function beginPhraseDownload(rawCode: string, appId: string): Promi
  * Step 2: installer bytes were fetched successfully — now count the seat.
  */
 export async function confirmPhraseDownload(reservationId: string): Promise<
-  { ok: true; downloadId: string; phraseCode: string } | { ok: false; error: string }
+  | {
+      ok: true;
+      downloadId: string;
+      phraseCode: string;
+      trial?: boolean;
+      activationToken?: string;
+      licenseExpiresAt?: string | null;
+      appId?: string;
+    }
+  | { ok: false; error: string }
 > {
   if (!reservationId) return { ok: false, error: "Missing download reservation." };
   try {
@@ -911,6 +957,10 @@ export async function confirmPhraseDownload(reservationId: string): Promise<
       error?: string;
       downloadId?: string;
       phraseCode?: string;
+      trial?: boolean;
+      activationToken?: string;
+      licenseExpiresAt?: string | null;
+      appId?: string;
     }>("confirmPhraseDownload", { reservationId });
     if (!data.ok || !data.downloadId) {
       return { ok: false, error: data.error || "Could not finish download." };
@@ -919,6 +969,10 @@ export async function confirmPhraseDownload(reservationId: string): Promise<
       ok: true,
       downloadId: data.downloadId,
       phraseCode: data.phraseCode || "",
+      trial: data.trial === true,
+      activationToken: data.activationToken || "",
+      licenseExpiresAt: data.licenseExpiresAt || null,
+      appId: data.appId || "",
     };
   } catch {
     return { ok: false, error: "Could not reach the download service. Try again." };

@@ -1,17 +1,25 @@
-/** Published checksum of LandPlotMapper-Setup-1.0.0.exe (SHA-256). */
+/** Published checksum of LandPlotMapper-Setup-1.0.9.exe (SHA-256). */
 export const LANDPLOT_INSTALLER_SHA256 =
-  "F0BEE54068FD1DB485BBBEE28A5AF1A926DA2F1366E5F6783ABFA360F7347FF7";
+  "8133BA276CF8277DE8020CA06013DE09E7BCA3868C6671D6F6019446678F4D16";
 
-export const LANDPLOT_INSTALLER_FILE = "LandPlotMapper-Setup-1.0.0.exe";
+export const LANDPLOT_INSTALLER_FILE = "LandPlotMapper-Setup-1.0.9.exe";
 
 export const LANDPLOT_SYSTEM_REQUIREMENTS = [
   "Windows 10 or Windows 11, 64-bit",
   "About 200 MB free disk space",
-  "Internet once to download and activate with a phrase code",
+  "Internet once to download and activate with a phrase code or trial file",
   "After activation the PC app works offline on that computer",
 ];
 
 export const LANDPLOT_CHANGELOG = [
+  {
+    version: "1.0.9",
+    date: "2027-01",
+    notes: [
+      "Trial phrases activate automatically after download and install",
+      "License checks run at startup and once an hour while the app is open",
+    ],
+  },
   {
     version: "1.0.3",
     date: "2026-12",

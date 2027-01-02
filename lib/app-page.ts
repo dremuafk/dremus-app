@@ -341,7 +341,7 @@ export function defaultAppPage(app: AppPageSource): AppPageContent {
           },
           {
             question: "How do I get a Windows phrase code?",
-            answer: `Message ${CONTACT_TELEGRAM} or ${CONTACT_EMAIL}. The price is confirmed when you order. After you receive the phrase, download with that code and activate it once in the app.`,
+            answer: `You can request a one-month trial phrase on this page and download within 5 minutes, or message ${CONTACT_TELEGRAM} or ${CONTACT_EMAIL} to buy a phrase. A trial install activates automatically when the activation file stays in Downloads. A paid phrase is entered once in the app.`,
           },
           {
             question: "Can I move my licence to a new PC?",
@@ -367,7 +367,7 @@ export function defaultAppPage(app: AppPageSource): AppPageContent {
     notesTitle: "Notes",
     showWindowsDetails: landplot,
     windowsTitle: "Windows license",
-    windowsLead: `The Windows installer is a paid one-PC license. Message ${CONTACT_TELEGRAM} or ${CONTACT_EMAIL} to buy a phrase code.`,
+    windowsLead: `The Windows installer needs a phrase code. Request a one-month trial on this page, or message ${CONTACT_TELEGRAM} or ${CONTACT_EMAIL} to buy a license.`,
     systemRequirements: landplot ? [...LANDPLOT_SYSTEM_REQUIREMENTS] : [],
     installerFile: landplot ? LANDPLOT_INSTALLER_FILE : "",
     installerSha256: landplot ? LANDPLOT_INSTALLER_SHA256 : "",

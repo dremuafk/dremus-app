@@ -34,7 +34,8 @@ export default function PrivacyPage() {
             <li>
               Phrase-code download checks: the phrase, app id, browser user agent, and the
               visitor IP address seen by our Cloud Function. We use this to stop phrase sharing
-              and to investigate abuse.
+              and to investigate abuse. Trial phrase requests also store the app id and IP so
+              a one-month trial can be limited. Unused trial codes expire after 5 minutes.
             </li>
             <li>Optional “waiting for it” taps for in-progress apps. Counts stay admin-only.</li>
             <li>Admin sign-in uses Google. Only the listed admin account can open /admin.</li>
@@ -122,8 +123,9 @@ export default function PrivacyPage() {
           <h2 className="text-2xl font-medium">How long we keep data</h2>
           <p className="mt-3">
             Download logs stay until the admin deletes them. Contact messages stay until we
-            have answered and no longer need them. Phrase codes stay until the admin deletes
-            them.
+            have answered and no longer need them. Paid phrase codes stay until the admin
+            deletes them. Trial phrase codes stay on the admin list. Unused trial codes turn
+            off when the 5-minute download window ends.
           </p>
         </section>
         <section>
